@@ -37,7 +37,6 @@ The source code and configuration are organized as follows:
 │   ├── lance_tools/
 │   ├── models/
 │   └── queries/
-├── datasets/
 ├── notebooks/
 └── .venv/
 ```
@@ -53,7 +52,7 @@ The source code and configuration are organized as follows:
 | Polars | DataFrame query and Lance/Parquet comparison |
 | DuckDB | SQL and parallel scan benchmark engine |
 | FastAPI / Uvicorn | HTTP API for datasets and indexed lookups |
-| Table catalog | Planned metadata, namespace, table, and snapshot discovery layer |
+| Lance catalog | Planned metadata, namespace, table, and snapshot discovery layer |
 | SeaweedFS | S3-compatible object-storage provider |
 | Docker Compose | Local API and SeaweedFS environment |
 | `uv` | Python dependency and command management |
@@ -69,6 +68,7 @@ Lance datasets use `UserID`, `EventDate`, `ClientIP`, and `RegionID` BTREE index
           |
           v
      Table catalog
+   (Lance Directory)
           |
           v
         SeaweedFS 
