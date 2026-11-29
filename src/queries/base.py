@@ -12,6 +12,8 @@ from lance_namespace_urllib3_client.models.describe_table_request import (
     DescribeTableRequest,
 )
 
+from lance.dataset import LanceDataset
+
 from constants import (
     COLUMN_VALUE_FORMATS,
     DATASET_NAME,
@@ -241,6 +243,6 @@ class QueryBase:
             )
         return location
 
-    def open_lance_dataset(self, dataset_name: str, namespace: str = "curated"):
+    def open_lance_dataset(self, dataset_name: str, namespace: str = "curated") -> LanceDataset:
         location = self.get_lance_location(dataset_name, namespace)
         return lance.dataset(location, storage_options=self.get_lance_storage_options())

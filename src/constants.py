@@ -19,6 +19,8 @@ COLUMN_VALUE_FORMATS = {
     "EventDate": "date",
 }
 
+PARQUET_LOCATION = "s3://lakehouse/staging/parquet/hits.parquet"
+
 
 def get_parquet_dataset_path(dataset_name: str) -> Path:
     """Return the Parquet path for a dataset name."""

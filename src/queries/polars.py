@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from constants import DATASET_NAME, get_parquet_dataset_path
+from constants import DATASET_NAME, PARQUET_LOCATION
 from queries.base import QueryBase
 
 
@@ -59,10 +59,21 @@ class PolarsQuery(QueryBase):
             lance_dataset = self.open_lance_dataset(args.lance, args.namespace)
             selected_formats.append(("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset)))
         if args.parquet is not None:
-            parquet_path = get_parquet_dataset_path(args.parquet)
-            if not parquet_path.is_file():
-                raise SystemExit(f"Parquet file not found: {parquet_path.resolve()}")
-            selected_formats.append(("Parquet", parquet_path, lambda path: pl.scan_parquet(path)))
+            storage = self.get_lance_storage_options()
+            selected_formats.append((
+                "Parquet",
+                PARQUET_LOCATION,
+                lambda path: pl.scan_parquet(
+                    path,
+                    storage_options={
+                        "aws_access_key_id": storage["aws_access_key_id"],
+                        "aws_secret_access_key": storage["aws_secret_access_key"],
+                        "endpoint_url": storage["endpoint"],
+                        "region": storage["region"],
+                        "allow_http": "true",
+                    },
+                ),
+            ))
         if not selected_formats:
             lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
             lance_dataset = self.open_lance_dataset(DATASET_NAME, args.namespace)

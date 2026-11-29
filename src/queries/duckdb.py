@@ -8,7 +8,7 @@ import duckdb
 import lance
 import pyarrow as pa
 
-from constants import DATASET_NAME, get_parquet_dataset_path
+from constants import DATASET_NAME, PARQUET_LOCATION
 from queries.base import QueryBase
 
 
@@ -61,19 +61,37 @@ class DuckDBQuery(QueryBase):
 
     def query_parquet(
         self,
-        dataset_path: Path,
+        dataset_path: str,
         column_values: dict[str, object],
         indexes: list[str],
         fields: list[str] | None = None,
     ) -> tuple[pa.Table, float]:
         connection = duckdb.connect()
+        storage = self.get_lance_storage_options()
+        endpoint = storage["endpoint"].removeprefix("http://")
+        connection.execute("""
+            CREATE OR REPLACE SECRET seaweedfs (
+                TYPE S3,
+                KEY_ID ?,
+                SECRET ?,
+                REGION ?,
+                ENDPOINT ?,
+                URL_STYLE 'path',
+                USE_SSL false
+            )
+        """, [
+            storage["aws_access_key_id"],
+            storage["aws_secret_access_key"],
+            storage["region"],
+            endpoint,
+        ])
         projection = "*" if fields is None else ", ".join(self.quote_identifier(field) for field in fields)
         conditions = " AND ".join(
             f"{self.quote_identifier(column)} = {self.format_sql_value(value)}"
             for column, value in column_values.items()
         )
         order_by = ", ".join(self.quote_identifier(index) for index in indexes)
-        escaped_path = dataset_path.resolve().as_posix().replace("'", "''")
+        escaped_path = dataset_path.replace("'", "''")
         sql = (
             f"SELECT {projection} FROM read_parquet('{escaped_path}') "
             f"WHERE {conditions} ORDER BY {order_by}"
@@ -110,10 +128,7 @@ class DuckDBQuery(QueryBase):
             lance_location = self.get_lance_location(args.lance, args.namespace)
             selected_formats.append(("Lance", lance_location, self.query_lance))
         if args.parquet is not None:
-            parquet_path = get_parquet_dataset_path(args.parquet)
-            if not parquet_path.is_file():
-                raise SystemExit(f"Parquet file not found: {parquet_path.resolve()}")
-            selected_formats.append(("Parquet", parquet_path, self.query_parquet))
+            selected_formats.append(("Parquet", PARQUET_LOCATION, self.query_parquet))
         if not selected_formats:
             lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
             selected_formats.append(("Lance", lance_location, self.query_lance))

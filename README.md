@@ -422,6 +422,31 @@ A static identity is the simplest SeaweedFS equivalent of a service account. In 
 
 The read-only credentials are configured in `.env` using `SEAWEEDFS_S3_READONLY_ACCESS_KEY` and `SEAWEEDFS_S3_READONLY_SECRET_KEY`. Use unique values outside local development. The static identity configuration is in `docker/s3.json`.
 
+### Upload the Parquet dataset
+
+Load the project S3 settings and upload `datasets/hits.parquet` to the configured SeaweedFS bucket:
+
+```bash
+set -a
+source .env
+set +a
+
+aws s3 cp datasets/hits.parquet \
+  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/hits.parquet" \
+  --endpoint-url "$AWS_ENDPOINT_URL_S3"
+
+aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
+  --endpoint-url "$AWS_ENDPOINT_URL_S3"
+```
+
+This writes the object to:
+
+```text
+s3://lakehouse/staging/parquet/hits.parquet
+```
+
+The destination key should change if the dataset name or benchmark layout changes. Replace `hits.parquet` in both the source and destination when uploading another dataset.
+
 ## 6.3 Query API
 
 The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
