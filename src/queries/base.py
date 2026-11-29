@@ -2,18 +2,22 @@
 
 import argparse
 import ipaddress
+import os
 import re
 from datetime import date
-from pathlib import Path
 
 import lance
+from lance.namespace import DirectoryNamespace
+from lance_namespace_urllib3_client.models.describe_table_request import (
+    DescribeTableRequest,
+)
 
 from constants import (
     COLUMN_VALUE_FORMATS,
     DATASET_NAME,
     INDEX_COLUMN,
     INDEX_VALUE,
-    get_lance_dataset_path,
+    PROJECT_ROOT,
 )
 
 
@@ -24,6 +28,7 @@ class QueryBase:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--lance", nargs="?", const=DATASET_NAME, metavar="DATASET")
         parser.add_argument("--parquet", nargs="?", const=DATASET_NAME, metavar="DATASET")
+        parser.add_argument("--namespace", default="curated", help="Lance catalog namespace")
         parser.add_argument("--indexes", default=INDEX_COLUMN, help="comma-separated index names")
         parser.add_argument("--values", default=str(INDEX_VALUE), metavar="VALUES")
         parser.add_argument("--fields", default="*", help="comma-separated result fields or '*'")
@@ -129,12 +134,15 @@ class QueryBase:
 
     def print_lance_analysis(
         self,
-        dataset_path: Path,
+        dataset_path: str,
         column_values: dict[str, object],
         fields: list[str] | None = None,
     ) -> None:
         lance_filter = self.build_lance_filter(column_values)
-        dataset = lance.dataset(dataset_path)
+        dataset = lance.dataset(
+            dataset_path,
+            storage_options=self.get_lance_storage_options(),
+        )
         scanner = (
             dataset.scanner(filter=lance_filter)
             if fields is None
@@ -161,9 +169,6 @@ class QueryBase:
         else:
             self.print_metrics_table("ScalarIndexQuery", [("indexed", "no")])
 
-    def get_lance_path(self, dataset_name: str) -> Path:
-        return get_lance_dataset_path(dataset_name)
-
     def parse_column_value(self, column: str, raw_value: str) -> object:
         """Convert one human-readable value for Lance and Parquet queries."""
         value_format = COLUMN_VALUE_FORMATS.get(column)
@@ -178,3 +183,64 @@ class QueryBase:
         if value_format == "uint64":
             return self.parse_uint64(raw_value, column)
         return self.parse_value(raw_value)
+
+    def load_env_file(self) -> None:
+        env_file = PROJECT_ROOT / ".env"
+        if not env_file.is_file():
+            return
+        for raw_line in env_file.read_text().splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+    def required_env(self, name: str) -> str:
+        value = os.environ.get(name)
+        if not value:
+            raise SystemExit(f"Required environment variable is missing: {name}")
+        return value
+
+    def get_lance_storage_options(self) -> dict[str, str]:
+        self.load_env_file()
+        return {
+            "endpoint": self.required_env("AWS_ENDPOINT_URL_S3"),
+            "aws_access_key_id": self.required_env("AWS_ACCESS_KEY_ID"),
+            "aws_secret_access_key": self.required_env("AWS_SECRET_ACCESS_KEY"),
+            "region": self.required_env("AWS_REGION"),
+            "allow_http": "true",
+        }
+
+    def get_catalog(self) -> DirectoryNamespace:
+        self.load_env_file()
+        bucket = self.required_env("LANCE_CATALOG_BUCKET")
+        return DirectoryNamespace(
+            root=f"s3://{bucket}/catalog",
+            manifest_enabled="true",
+            dir_listing_enabled="true",
+            **{
+                "storage.endpoint": self.required_env("AWS_ENDPOINT_URL_S3"),
+                "storage.aws_access_key_id": self.required_env("AWS_ACCESS_KEY_ID"),
+                "storage.aws_secret_access_key": self.required_env("AWS_SECRET_ACCESS_KEY"),
+                "storage.region": self.required_env("AWS_REGION"),
+                "storage.allow_http": "true",
+            },
+        )
+
+    def get_lance_location(self, dataset_name: str, namespace: str = "curated") -> str:
+        response = self.get_catalog().describe_table(
+            DescribeTableRequest(
+                id=[namespace, dataset_name],
+                with_table_uri=True,
+            )
+        )
+        location = response.table_uri or response.location
+        if not location:
+            raise SystemExit(
+                f"Catalog table not found: {namespace}.{dataset_name}"
+            )
+        return location
+
+    def open_lance_dataset(self, dataset_name: str, namespace: str = "curated"):
+        location = self.get_lance_location(dataset_name, namespace)
+        return lance.dataset(location, storage_options=self.get_lance_storage_options())

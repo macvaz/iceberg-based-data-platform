@@ -19,7 +19,7 @@ create_indexes = "lance_tools.create_indexes:main"
 query_polars = "queries.polars:main"
 query_duckdb = "queries.duckdb:main"
 drop_indexes = "lance_tools.drop_indexes:main"
-load_hits_catalog = "lance_tools.load_hits_catalog:main"
+register_lance_table = "lance_tools.register_lance_table:main"
 query_native = "queries.native:main"
 api = "api:main"
 

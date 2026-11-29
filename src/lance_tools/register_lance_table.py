@@ -1,17 +1,26 @@
-"""Upload and register the hits Lance table in a Directory Catalog."""
+"""Register an existing Lance table in a Directory Catalog."""
 
 import argparse
 import os
-import subprocess
 from pathlib import Path
 
 from lance.namespace import DirectoryNamespace
-from lance_namespace_urllib3_client.models.create_namespace_request import CreateNamespaceRequest
-from lance_namespace_urllib3_client.models.describe_table_request import DescribeTableRequest
+from lance_namespace.errors import (
+    NamespaceAlreadyExistsError,
+    TableAlreadyExistsError,
+)
+from lance_namespace_urllib3_client.models.create_namespace_request import (
+    CreateNamespaceRequest,
+)
+from lance_namespace_urllib3_client.models.describe_table_request import (
+    DescribeTableRequest,
+)
 from lance_namespace_urllib3_client.models.list_tables_request import ListTablesRequest
-from lance_namespace_urllib3_client.models.register_table_request import RegisterTableRequest
+from lance_namespace_urllib3_client.models.register_table_request import (
+    RegisterTableRequest,
+)
 
-from constants import DATASET_NAME, PROJECT_ROOT, get_lance_dataset_path
+from constants import DATASET_NAME, PROJECT_ROOT
 
 
 def load_env_file(path: Path) -> None:
@@ -35,7 +44,7 @@ def required_env(name: str) -> str:
     return value
 
 
-def build_catalog(namespace: str) -> DirectoryNamespace:
+def build_catalog() -> DirectoryNamespace:
     """Build the configured Lance Directory Catalog."""
     bucket = required_env("LANCE_CATALOG_BUCKET")
     endpoint = required_env("AWS_ENDPOINT_URL_S3")
@@ -53,47 +62,33 @@ def build_catalog(namespace: str) -> DirectoryNamespace:
     return DirectoryNamespace(**properties)
 
 
-def sync_to_s3(source: Path, destination: str, endpoint: str) -> None:
-    """Upload a Lance table directory to SeaweedFS."""
-    source = source.resolve()
-    if not source.is_dir():
-        raise FileNotFoundError(f"Lance dataset not found: {source}")
-
-    command = [
-        "aws",
-        "--endpoint-url",
-        endpoint,
-        "s3",
-        "sync",
-        str(source),
-        destination,
-        "--delete",
-    ]
-    print("Uploading Lance table:", " ".join(command), flush=True)
-    subprocess.run(command, check=True)
-
-
-def load_hits_catalog(namespace: str = "curated", dataset: str = DATASET_NAME) -> object:
-    """Upload and register one Lance table in the catalog."""
+def register_lance_table(
+    namespace: str = "curated",
+    dataset: str = DATASET_NAME,
+) -> object:
+    """Register an existing Lance table in the catalog."""
     load_env_file(PROJECT_ROOT / ".env")
 
     bucket = required_env("LANCE_CATALOG_BUCKET")
-    endpoint = required_env("AWS_ENDPOINT_URL_S3")
-    source = get_lance_dataset_path(dataset)
     table_location = f"s3://{bucket}/catalog/{namespace}/{dataset}.lance"
 
-    sync_to_s3(source, table_location, endpoint)
+    catalog = build_catalog()
+    try:
+        catalog.create_namespace(CreateNamespaceRequest(id=[namespace], mode="create"))
+        print(f"Created namespace: {namespace}")
+    except NamespaceAlreadyExistsError:
+        print(f"Namespace already exists: {namespace}")
 
-    catalog = build_catalog(namespace)
-    catalog.create_namespace(
-        CreateNamespaceRequest(id=[namespace], mode="create")
-    )
-    catalog.register_table(
-        RegisterTableRequest(
-            id=[namespace, dataset],
-            location=table_location,
+    try:
+        catalog.register_table(
+            RegisterTableRequest(
+                id=[namespace, dataset],
+                location=f"{namespace}/{dataset}.lance",
+                mode="create",
+            )
         )
-    )
+    except TableAlreadyExistsError:
+        print(f"Table already registered: {namespace}.{dataset}")
 
     description = catalog.describe_table(
         DescribeTableRequest(id=[namespace, dataset], with_table_uri=True)
@@ -115,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
-    load_hits_catalog(args.namespace, args.dataset)
+    register_lance_table(args.namespace, args.dataset)
 
 
 if __name__ == "__main__":

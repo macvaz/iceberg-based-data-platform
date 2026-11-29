@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from constants import DATASET_NAME, get_lance_dataset_path, get_parquet_dataset_path
+from constants import DATASET_NAME, get_parquet_dataset_path
 from queries.base import QueryBase
 
 
@@ -15,8 +15,8 @@ class PolarsQuery(QueryBase):
 
     def query(
         self,
-        scanner: Callable[[Path], pl.LazyFrame],
-        dataset_path: Path,
+        scanner: Callable[..., pl.LazyFrame],
+        dataset_path: str | Path,
         column_values: dict[str, object],
         indexes: list[str],
         fields: list[str] | None = None,
@@ -36,7 +36,7 @@ class PolarsQuery(QueryBase):
     def format_read_details(
         self,
         name: str,
-        dataset_path: Path,
+        dataset_path: str | Path,
         frame: pl.DataFrame,
         elapsed: float,
     ) -> None:
@@ -53,29 +53,27 @@ class PolarsQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
-        selected_formats: list[tuple[str, Path, Callable[[Path], pl.LazyFrame]]] = []
+        selected_formats: list[tuple[str, str | Path, Callable[..., pl.LazyFrame]]] = []
         if args.lance is not None:
-            lance_path = get_lance_dataset_path(args.lance)
-            if not lance_path.exists():
-                raise SystemExit(f"Lance dataset not found: {lance_path.resolve()}")
-            selected_formats.append(("Lance", lance_path, pl.scan_lance))
+            lance_location = self.get_lance_location(args.lance, args.namespace)
+            lance_dataset = self.open_lance_dataset(args.lance, args.namespace)
+            selected_formats.append(("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset)))
         if args.parquet is not None:
             parquet_path = get_parquet_dataset_path(args.parquet)
             if not parquet_path.is_file():
                 raise SystemExit(f"Parquet file not found: {parquet_path.resolve()}")
-            selected_formats.append(("Parquet", parquet_path, pl.scan_parquet))
+            selected_formats.append(("Parquet", parquet_path, lambda path: pl.scan_parquet(path)))
         if not selected_formats:
-            lance_path = get_lance_dataset_path(DATASET_NAME)
-            if not lance_path.exists():
-                raise SystemExit(f"Lance dataset not found: {lance_path.resolve()}")
-            selected_formats.append(("Lance", lance_path, pl.scan_lance))
+            lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
+            lance_dataset = self.open_lance_dataset(DATASET_NAME, args.namespace)
+            selected_formats.append(("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset)))
 
         results: dict[str, tuple[pl.DataFrame, float]] = {}
         for name, dataset_path, scanner in selected_formats:
             frame, elapsed = self.query(scanner, dataset_path, column_values, indexes, fields)
             results[name] = (frame, elapsed)
             self.format_read_details(name, dataset_path, frame, elapsed)
-            if name == "Lance":
+            if name == "Lance" and isinstance(dataset_path, str):
                 self.print_lance_analysis(dataset_path, column_values, fields)
 
         if len(results) == 2:

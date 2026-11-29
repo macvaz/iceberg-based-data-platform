@@ -8,7 +8,7 @@ import duckdb
 import lance
 import pyarrow as pa
 
-from constants import DATASET_NAME, get_lance_dataset_path, get_parquet_dataset_path
+from constants import DATASET_NAME, get_parquet_dataset_path
 from queries.base import QueryBase
 
 
@@ -27,13 +27,16 @@ class DuckDBQuery(QueryBase):
 
     def query_lance(
         self,
-        dataset_path: Path,
+        dataset_path: str | Path,
         column_values: dict[str, object],
         indexes: list[str],
         fields: list[str] | None = None,
     ) -> tuple[pa.Table, float]:
         connection = duckdb.connect()
-        dataset = lance.dataset(dataset_path)
+        dataset = lance.dataset(
+            dataset_path,
+            storage_options=self.get_lance_storage_options(),
+        )
         lance_filter = self.build_lance_filter(column_values)
         scanner_columns = fields
         if fields is not None:
@@ -85,7 +88,7 @@ class DuckDBQuery(QueryBase):
     def format_read_details(
         self,
         name: str,
-        dataset_path: Path,
+        dataset_path: str | Path,
         table: pa.Table,
         elapsed: float,
     ) -> None:
@@ -102,29 +105,25 @@ class DuckDBQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
-        selected_formats: list[tuple[str, Path, Callable[..., tuple[pa.Table, float]]]] = []
+        selected_formats: list[tuple[str, str | Path, Callable[..., tuple[pa.Table, float]]]] = []
         if args.lance is not None:
-            lance_path = get_lance_dataset_path(args.lance)
-            if not lance_path.exists():
-                raise SystemExit(f"Lance dataset not found: {lance_path.resolve()}")
-            selected_formats.append(("Lance", lance_path, self.query_lance))
+            lance_location = self.get_lance_location(args.lance, args.namespace)
+            selected_formats.append(("Lance", lance_location, self.query_lance))
         if args.parquet is not None:
             parquet_path = get_parquet_dataset_path(args.parquet)
             if not parquet_path.is_file():
                 raise SystemExit(f"Parquet file not found: {parquet_path.resolve()}")
             selected_formats.append(("Parquet", parquet_path, self.query_parquet))
         if not selected_formats:
-            lance_path = get_lance_dataset_path(DATASET_NAME)
-            if not lance_path.exists():
-                raise SystemExit(f"Lance dataset not found: {lance_path.resolve()}")
-            selected_formats.append(("Lance", lance_path, self.query_lance))
+            lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
+            selected_formats.append(("Lance", lance_location, self.query_lance))
 
         results: dict[str, tuple[pa.Table, float]] = {}
         for name, dataset_path, query_function in selected_formats:
             table, elapsed = query_function(dataset_path, column_values, indexes, fields)
             results[name] = (table, elapsed)
             self.format_read_details(name, dataset_path, table, elapsed)
-            if name == "Lance":
+            if name == "Lance" and isinstance(dataset_path, str):
                 self.print_lance_analysis(dataset_path, column_values, fields)
 
         if len(results) == 2:

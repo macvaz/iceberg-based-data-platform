@@ -5,7 +5,6 @@ Example:
 """
 
 import time
-from pathlib import Path
 from typing import Any
 
 import lance
@@ -18,17 +17,20 @@ class NativeQuery(QueryBase):
     """Execute scalar lookups using Lance directly."""
 
     def __init__(self) -> None:
-        self._datasets: dict[Path, Any] = {}
+        self._datasets: dict[str, Any] = {}
 
-    def get_dataset(self, dataset_path: Path):
-        """Open a Lance dataset once and reuse it for later executions."""
-        if dataset_path not in self._datasets:
-            self._datasets[dataset_path] = lance.dataset(dataset_path)
-        return self._datasets[dataset_path]
+    def get_dataset(self, dataset_location: str):
+        """Open a catalog Lance dataset once and reuse it."""
+        if dataset_location not in self._datasets:
+            self._datasets[dataset_location] = lance.dataset(
+                dataset_location,
+                storage_options=self.get_lance_storage_options(),
+            )
+        return self._datasets[dataset_location]
 
     def query_lance(
         self,
-        dataset_path: Path,
+        dataset_path: str,
         column_values: dict[str, object],
         indexes: list[str],
         fields: list[str] | None,
@@ -56,7 +58,7 @@ class NativeQuery(QueryBase):
         elapsed = time.perf_counter() - started_at
         return table, elapsed
 
-    def format_read_details(self, dataset_path: Path, table: Any, elapsed: float) -> None:
+    def format_read_details(self, dataset_path: str, table: Any, elapsed: float) -> None:
         print(f"Dataset (Lance): {dataset_path}", flush=True)
         print(f"Execution time (Lance): {elapsed:.3f}s", flush=True)
         print(f"Rows (Lance): {table.num_rows}", flush=True)
@@ -65,7 +67,7 @@ class NativeQuery(QueryBase):
 
     def warm_up_indexes(
         self,
-        dataset_path: Path,
+        dataset_path: str,
         indexes: list[str] | None = None,
     ) -> tuple[list[str], float]:
         """Preload Lance scalar indexes into the Lance index cache."""
@@ -115,13 +117,11 @@ class NativeQuery(QueryBase):
         print(column_values, flush=True)
 
         dataset_name = args.lance if args.lance is not None else DATASET_NAME
-        dataset_path = self.get_lance_path(dataset_name)
-        if not dataset_path.exists():
-            raise SystemExit(f"Lance dataset not found: {dataset_path.resolve()}")
+        dataset_location = self.get_lance_location(dataset_name, args.namespace)
 
-        table, elapsed = self.query_lance(dataset_path, column_values, indexes, fields)
-        self.format_read_details(dataset_path, table, elapsed)
-        self.print_lance_analysis(dataset_path, column_values, fields)
+        table, elapsed = self.query_lance(dataset_location, column_values, indexes, fields)
+        self.format_read_details(dataset_location, table, elapsed)
+        self.print_lance_analysis(dataset_location, column_values, fields)
         print(table)
 
 
