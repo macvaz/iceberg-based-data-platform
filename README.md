@@ -59,12 +59,12 @@ The source code and configuration are organized as follows:
 
 ## 3. Data architecture
 
-### 3. Data access
+### 3.1. Data access
 
 Lance datasets use `UserID`, `EventDate`, `ClientIP`, and `RegionID` BTREE indexes. Parquet remains useful as a portable analytical baseline. The table catalog can expose both formats as catalog-managed tables rather than requiring applications to know local filesystem paths.
 
 ```text
-Client / API / Benchmark
+      Query API 
           |
           v
      Table catalog
@@ -79,7 +79,38 @@ Client / API / Benchmark
 
 The table catalog is intended to resolve table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance or Parquet objects. This separation allows benchmark workloads to use catalog-managed table locations without embedding environment-specific paths in query code.
 
-### 3.2. Table formats
+### 3.2. Bucket layout
+
+SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the single governed lakehouse bucket. In the current environment, that bucket is `lakehouse`:
+
+```text
+s3://lakehouse/
+├── catalog/                 # Lance Directory Catalog root
+│   ├── __manifest/          # V2 namespace and table manifest table
+│   ├── raw/                 # Raw-domain namespace
+│   │   └── source-table.lance/
+│   ├── curated/             # Curated-domain namespace
+│   │   └── hits.lance/
+│   │       ├── data/
+│   │       ├── _versions/
+│   │       ├── _transactions/
+│   │       └── _indices/
+│   └── ml/                  # Machine-learning namespace
+│       └── model-data.lance/
+├── landing/                 # Incoming source objects before validation
+│   └── source-name/
+│       └── 2026/11/29/
+├── staging/                 # Temporary and conversion objects
+│   └── parquet/
+└── archive/                 # Retained source or historical objects
+    └── 2026/
+```
+
+The Lance catalog is rooted at `s3://lakehouse/catalog/`. Each table directory contains its own Lance data, manifests, transactions, and indexes. Raw source files remain under `lakehouse/landing/` until validation and conversion, while governed Lance tables live under `lakehouse/catalog/<namespace>/`.
+
+Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire Lance `_versions/` or `_transactions/` objects for active tables, because those objects participate in snapshots and ACID commits.
+
+### 3.3. Table formats
 
 
 | Format | Role in this project | Main access pattern |
@@ -300,35 +331,70 @@ Projecting 4 columns instead of 105 substantially reduced data fetch and process
 
 ## 6. Docker setup
 
-Start the complete local environment with:
+Start the local environment and provision the catalog bucket:
 
 ```bash
-docker compose -f docker/compose.yaml up --build
+docker compose -f docker/compose.yaml --env-file .env up -d
+./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS as the S3-compatible object-store provider and the Lance API as the HTTP query service.
+The Compose project starts SeaweedFS and the Lance API, but it does not create S3 buckets. Use the host-side script to create or verify the catalog bucket.
+
+### Host prerequisites
+
+The project expects these tools outside Docker:
+
+- Docker Engine and the Docker Compose plugin
+- `uv` for Python commands
+- AWS CLI v2 for inspecting and transferring objects in SeaweedFS
+
+Install AWS CLI v2 using the official Linux installer:
+
+```bash
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+unzip -q /tmp/awscliv2.zip -d /tmp
+sudo /tmp/aws/install
+aws --version
+```
+
+Using the official AWS CLI v2 binary is recommended rather than installing the older AWS CLI v1 through `pip`. The AWS CLI credentials and endpoint must be loaded explicitly for host commands:
+
+```bash
+set -a
+source .env
+set +a
+aws s3 ls
+```
 
 ## 6.1 Environment variables
 
-The API and S3 credentials can be supplied in the shell or a `.env` file:
+The API and S3 credentials are supplied through the top-level `.env` file:
 
 ```env
-LANCE_API_PREWARM=1
-AWS_ACCESS_KEY_ID=admin
-AWS_SECRET_ACCESS_KEY=adminadmin
+LANCE_API_PREWARM=0
+AWS_ACCESS_KEY_ID=<admin-access-key>
+AWS_SECRET_ACCESS_KEY=<admin-secret-key>
 AWS_REGION=us-east-1
+AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333
+LANCE_CATALOG_BUCKET=lakehouse
+SEAWEEDFS_S3_READONLY_ACCESS_KEY=<read-only-access-key>
+SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 ```
 
-| Variable | Default | Description |
+| Variable | Required | Description |
 |---|---:|---|
-| `LANCE_API_PREWARM` | `0` | Set to `1`, `true`, or `yes` to preload every active Lance index for every discovered dataset during API startup. |
-| `AWS_ACCESS_KEY_ID` | `admin` | Access key used by S3-compatible clients. |
-| `AWS_SECRET_ACCESS_KEY` | `adminadmin` | Secret key used by S3-compatible clients. |
-| `AWS_REGION` | `us-east-1` | AWS region name exposed to S3-compatible clients. |
+| `LANCE_API_PREWARM` | No | Set to `1`, `true`, or `yes` to preload every active Lance index for every discovered dataset during API startup. |
+| `AWS_ACCESS_KEY_ID` | Yes | Admin access key used by S3-compatible clients. |
+| `AWS_SECRET_ACCESS_KEY` | Yes | Admin secret key used by S3-compatible clients. |
+| `AWS_REGION` | No | AWS region name exposed to S3-compatible clients. |
+| `AWS_ENDPOINT_URL_S3` | No | S3-compatible endpoint used by host tools. |
+| `LANCE_CATALOG_BUCKET` | Yes | Catalog bucket name used exclusively by `bin/create-s3-catalog.sh`. |
+| `SEAWEEDFS_S3_READONLY_ACCESS_KEY` | Yes | Access key for the read-only SeaweedFS S3 identity. |
+| `SEAWEEDFS_S3_READONLY_SECRET_KEY` | Yes | Secret key for the read-only SeaweedFS S3 identity. |
 
 Without prewarming, indexes are loaded lazily when first queried. Startup warm-up status is available from `/health`.
 
-## 6.2 S3 server
+## 6.2 S3 object store server
 
 SeaweedFS provides the S3-compatible object-store endpoint:
 
@@ -339,7 +405,24 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 
 Containers access SeaweedFS through `http://seaweedfs:8333`. Dataset files from the host `datasets/` directory are mounted separately at `/app/datasets` for local benchmarking.
 
-## 6.3 API
+### Bucket and identities
+
+Create or verify the catalog bucket from the host without starting an AWS CLI container:
+
+```bash
+./bin/create-s3-catalog.sh
+```
+
+The script reads the bucket name from `LANCE_CATALOG_BUCKET` and fails if required S3 settings are missing; it does not contain a bucket-name fallback. It also reads the endpoint and region from `.env`. SeaweedFS configures these static S3 identities:
+
+- `admin`: the `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` credentials, with full administrative access.
+- `lance-readonly`: read and list access only for the `LANCE_CATALOG_BUCKET` bucket.
+
+A static identity is the simplest SeaweedFS equivalent of a service account. In AWS terminology, it is a user/credential plus permissions; it is not an STS-assumable IAM role. Full IAM roles require SeaweedFS's IAM/STS configuration and an identity provider.
+
+The read-only credentials are configured in `.env` using `SEAWEEDFS_S3_READONLY_ACCESS_KEY` and `SEAWEEDFS_S3_READONLY_SECRET_KEY`. Use unique values outside local development. The static identity configuration is in `docker/s3.json`.
+
+## 6.3 Query API
 
 The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
 

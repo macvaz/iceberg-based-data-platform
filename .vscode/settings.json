@@ -1,5 +1,19 @@
 {
   "files.exclude": {
     "**/*.egg-info": true
-  }
+  },
+  "terminal.integrated.env.linux": {
+    "LANCE_BENCHMARKS_ENV": "${workspaceFolder}/.env"
+  },
+  "terminal.integrated.profiles.linux": {
+    "bash-project-env": {
+      "path": "/bin/bash",
+      "args": [
+        "--rcfile",
+        "${workspaceFolder}/.vscode/bashrc"
+      ]
+    }
+  },
+  "terminal.integrated.defaultProfile.linux": "bash-project-env",
+  "python.terminal.useEnvFile": true
 }

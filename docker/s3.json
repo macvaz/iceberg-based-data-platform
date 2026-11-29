@@ -1,0 +1,17 @@
+{
+  "identities": [
+    {
+      "name": "lance-readonly",
+      "credentials": [
+        {
+          "accessKey": "${SEAWEEDFS_S3_READONLY_ACCESS_KEY}",
+          "secretKey": "${SEAWEEDFS_S3_READONLY_SECRET_KEY}"
+        }
+      ],
+      "actions": [
+        "Read:${LANCE_CATALOG_BUCKET}/*",
+        "List:${LANCE_CATALOG_BUCKET}"
+      ]
+    }
+  ]
+}

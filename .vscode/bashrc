@@ -1,0 +1,11 @@
+# Project terminal startup for lance-benchmarks.
+# Load normal interactive Bash configuration, then expose variables from .env.
+if [[ -f "$HOME/.bashrc" ]]; then
+  source "$HOME/.bashrc"
+fi
+
+if [[ -n "${LANCE_BENCHMARKS_ENV:-}" && -f "$LANCE_BENCHMARKS_ENV" ]]; then
+  set -a
+  source "$LANCE_BENCHMARKS_ENV"
+  set +a
+fi
