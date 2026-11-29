@@ -27,7 +27,8 @@ The source code and configuration are organized as follows:
 ├── pyproject.toml
 ├── uv.lock
 ├── docker/
-│   ├── Dockerfile
+│   ├── query-api
+│   │      └── Dockerfile
 │   └── compose.yaml
 ├── src/
 │   ├── api.py
@@ -87,23 +88,15 @@ SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the single gove
 s3://lakehouse/
 ├── catalog/                 # Lance Directory Catalog root
 │   ├── __manifest/          # V2 namespace and table manifest table
-│   ├── raw/                 # Raw-domain namespace
-│   │   └── source-table.lance/
 │   ├── curated/             # Curated-domain namespace
 │   │   └── hits.lance/
 │   │       ├── data/
 │   │       ├── _versions/
 │   │       ├── _transactions/
 │   │       └── _indices/
-│   └── ml/                  # Machine-learning namespace
-│       └── model-data.lance/
-├── landing/                 # Incoming source objects before validation
-│   └── source-name/
-│       └── 2026/11/29/
-├── staging/                 # Temporary and conversion objects
-│   └── parquet/
-└── archive/                 # Retained source or historical objects
-    └── 2026/
+├── staging/                 
+│   └── parquet/             # Parquet datasets
+|       └── hits.parquet     # Hits dataset in parquet format
 ```
 
 The Lance catalog is rooted at `s3://lakehouse/catalog/`. Each table directory contains its own Lance data, manifests, transactions, and indexes. Raw source files remain under `lakehouse/landing/` until validation and conversion, while governed Lance tables live under `lakehouse/catalog/<namespace>/`.
