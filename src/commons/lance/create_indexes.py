@@ -7,7 +7,7 @@ from pathlib import Path
 
 import lance
 
-from constants import DATASET_NAME, INDEX_COLUMNS, get_lance_dataset_path
+from commons.constants import DATASET_NAME, INDEX_COLUMNS, get_lance_dataset_path
 
 
 def create_index(

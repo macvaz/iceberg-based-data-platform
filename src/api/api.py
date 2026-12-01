@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import os
+import re
 from contextlib import asynccontextmanager
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 
-from datasets import DatasetManager
-from models import QueryResponse
-from queries.native import NativeQuery
+from commons.lance.catalog import LanceCatalog
+
+from .models import QueryResponse
+from .queries.native import NativeQuery
+
+DATASET_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+CATALOG_NAMESPACE = os.getenv("LANCE_CATALOG_NAMESPACE", "curated")
 
 native_query = NativeQuery()
-dataset_manager = DatasetManager(native_query)
+lance_catalog = LanceCatalog(CATALOG_NAMESPACE)
 startup_warmup: dict[str, Any] = {"status": "not_started", "datasets": []}
 
 
@@ -25,9 +30,9 @@ async def lifespan(_: FastAPI):
     prewarm_enabled = os.getenv("LANCE_API_PREWARM", "0").lower() in {"1", "true", "yes"}
 
     if prewarm_enabled:
-        for dataset_name in dataset_manager.list_names():
-            path = dataset_manager.get_path(dataset_name)
-            warmed, elapsed = native_query.warm_up_indexes(path)
+        for dataset_name in list_dataset_names():
+            location = get_dataset_location(dataset_name)
+            warmed, elapsed = native_query.warm_up_indexes(location)
             datasets.append(
                 {
                     "dataset": dataset_name,
@@ -60,12 +65,18 @@ def health() -> dict[str, Any]:
 
 @api.get("/datasets")
 def list_datasets() -> dict[str, list[str]]:
-    return {"datasets": dataset_manager.list_names()}
+    return {"datasets": list_dataset_names()}
 
 
 @api.get("/datasets/{dataset_name}/schema")
 def dataset_schema(dataset_name: str) -> dict[str, Any]:
-    return dataset_manager.get_schema(dataset_name)
+    location = get_dataset_location(dataset_name)
+    dataset = native_query.get_dataset(location)
+    fields = [
+        {"name": field.name, "type": str(field.type), "nullable": field.nullable}
+        for field in dataset.schema
+    ]
+    return {"dataset": dataset_name, "path": location, "fields": fields}
 
 
 def execute_query(
@@ -75,8 +86,8 @@ def execute_query(
     requested_columns: list[str] | None,
     limit: int,
 ) -> QueryResponse:
-    path = dataset_manager.get_path(dataset_name)
-    dataset = native_query.get_dataset(path)
+    location = get_dataset_location(dataset_name)
+    dataset = native_query.get_dataset(location)
 
     for column in index_names:
         if column not in dataset.schema.names:
@@ -90,11 +101,17 @@ def execute_query(
             column_values[column] = native_query.parse_column_value(column, raw_value)
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
     lance_filter = native_query.build_lance_filter(column_values)
-    columns = dataset_manager.validate_columns(dataset, requested_columns)
+
+    columns = None if requested_columns is None else list(dict.fromkeys(requested_columns))
+    if columns is not None:
+        unknown = [column for column in columns if column not in dataset.schema.names]
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Unknown columns: {', '.join(unknown)}")
 
     table, elapsed = native_query.query_lance(
-        dataset_path=path,
+        dataset_path=location,
         column_values=column_values,
         indexes=index_names,
         fields=columns,
@@ -145,8 +162,42 @@ def query_dataset_get(
     )
 
 
+def normalize_dataset_name(table_name: str) -> str:
+    name = table_name.strip().strip("/")
+    prefix = f"{CATALOG_NAMESPACE}/"
+    if name.startswith(prefix):
+        name = name[len(prefix):]
+    elif name.startswith(f"{CATALOG_NAMESPACE}."):
+        name = name[len(CATALOG_NAMESPACE) + 1:]
+    return name.removesuffix(".lance")
+
+
+def list_dataset_names() -> list[str]:
+    names = {
+        normalize_dataset_name(name)
+        for name in lance_catalog.list_tables()
+        if normalize_dataset_name(name)
+    }
+    return sorted(name for name in names if DATASET_NAME_PATTERN.fullmatch(name))
+
+
+def validate_dataset_name(dataset_name: str) -> None:
+    if not DATASET_NAME_PATTERN.fullmatch(dataset_name):
+        raise HTTPException(status_code=400, detail="Invalid dataset name")
+
+
+def get_dataset_location(dataset_name: str) -> str:
+    validate_dataset_name(dataset_name)
+    if dataset_name not in list_dataset_names():
+        raise HTTPException(status_code=404, detail=f"Lance dataset not found: {dataset_name}")
+    try:
+        return lance_catalog.get_location(dataset_name)
+    except RuntimeError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
 def main() -> None:
-    uvicorn.run("api:api", host="0.0.0.0", port=8000)
+    uvicorn.run("api.api:api", host="0.0.0.0", port=8000)
 
 
 if __name__ == "__main__":

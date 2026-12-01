@@ -9,8 +9,8 @@ from typing import Any
 
 import lance
 
-from constants import DATASET_NAME
-from queries.base import QueryBase
+from .base import QueryBase
+from commons.constants import DATASET_NAME
 
 
 class NativeQuery(QueryBase):

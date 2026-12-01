@@ -9,7 +9,7 @@ import lance
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from constants import (
+from commons.constants import (
     DATASET_NAME,
     get_lance_dataset_path,
     get_parquet_dataset_path,
@@ -41,8 +41,9 @@ def convert_from_parquet(source: Path) -> lance.LanceDataset:
         raise FileNotFoundError(f"Parquet source not found: {source}")
 
     parquet_file = pq.ParquetFile(source, pre_buffer=False, memory_map=False)
+    target_schema = parquet_file.schema_arrow
     reader = pa.RecordBatchReader.from_batches(
-        parquet_file.schema_arrow,
+        target_schema,
         iter_batches(parquet_file),
     )
 
@@ -50,7 +51,7 @@ def convert_from_parquet(source: Path) -> lance.LanceDataset:
     return lance.write_dataset(
         reader,
         destination,
-        schema=parquet_file.schema_arrow,
+        schema=target_schema,
         mode="create",
         max_rows_per_file=2_000_000,
         max_rows_per_group=32_768,

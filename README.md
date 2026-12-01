@@ -31,12 +31,16 @@ The source code and configuration are organized as follows:
 │   │      └── Dockerfile
 │   └── compose.yaml
 ├── src/
-│   ├── api.py
-│   ├── constants.py
-│   ├── datasets/
-│   ├── lance_tools/
-│   ├── models/
-│   └── queries/
+│   ├── api/
+│   │   ├── api.py
+│   │   ├── models/
+│   │   └── queries/
+│   ├── commons/
+│   │   ├── constants.py
+│   │   ├── datamodel/
+│   │   │   └── aggregated_risk.py
+│   │   └── lance/
+│   │       └── table_metadata.py
 ├── notebooks/
 └── .venv/
 ```
@@ -114,7 +118,7 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 
 ## 4. Lance tools
 
-The shared dataset configuration is in `src/constants.py`:
+The shared dataset configuration is in `src/commons/constants.py`:
 
 - `DATASET_NAME` selects the default dataset name (`hits`).
 - `INDEX_COLUMNS` lists the configured BTREE index columns (`UserID`, `EventDate`, `ClientIP`, `RegionID`).
@@ -172,6 +176,21 @@ uv run drop_indexes datasets/hits.lance --indices UserID_idx EventDate_idx
 - Omitting `--indices` removes every active index.
 - After removal, the tool deletes orphaned UUID directories under `_indices` that
   are no longer referenced by the Lance dataset.
+
+## 4.4 Create a Lance dataset in the object store
+
+A reusable table definition belongs in `src/commons/datamodel/`. Its PyArrow schema
+and partition metadata are used by the Lance catalog and write helpers.
+
+For example, `aggregated_risk` is defined in
+`src/commons/datamodel/aggregated_risk.py`:
+
+```bash
+uv run register_lance_table --namespace curated --dataset aggregated_risk
+```
+
+The registration command creates the namespace when needed, applies the partition
+properties from the datamodel, and registers `aggregated_risk`.
 
 ## 5. Query performance analysis
 
@@ -396,7 +415,7 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 - Filer: `http://127.0.0.1:8888`
 - Storage volume: `seaweedfs-data`
 
-Containers access SeaweedFS through `http://seaweedfs:8333`. Dataset files from the host `datasets/` directory are mounted separately at `/app/datasets` for local benchmarking.
+Containers access SeaweedFS through `http://seaweedfs:8333`. Lance datasets are discovered through the configured Lance Directory Catalog and read from SeaweedFS.
 
 ### Bucket and identities
 
@@ -476,3 +495,5 @@ The query parameters are:
 - `limit`: maximum number of rows to return
 
 By default, the response includes every column and up to 1,000 rows.
+
+For the complete executable workflow, see [`notebooks/table_operations.ipynb`](notebooks/table_operations.ipynb).

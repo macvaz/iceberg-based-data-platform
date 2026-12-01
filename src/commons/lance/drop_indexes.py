@@ -8,7 +8,7 @@ from pathlib import Path
 
 import lance
 
-from constants import DATASET_NAME, get_lance_dataset_path
+from commons.constants import DATASET_NAME, get_lance_dataset_path
 
 
 def normalize_index_name(name: str) -> str:

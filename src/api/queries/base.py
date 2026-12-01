@@ -2,24 +2,24 @@
 
 import argparse
 import ipaddress
-import os
 import re
 from datetime import date
 
 import lance
-from lance.namespace import DirectoryNamespace
-from lance_namespace_urllib3_client.models.describe_table_request import (
-    DescribeTableRequest,
-)
-
 from lance.dataset import LanceDataset
 
-from constants import (
+from commons.constants import (
     COLUMN_VALUE_FORMATS,
     DATASET_NAME,
     INDEX_COLUMN,
     INDEX_VALUE,
-    PROJECT_ROOT,
+)
+from commons.lance.catalog import (
+    LanceCatalog,
+    build_catalog,
+    get_lance_storage_options,
+    load_env_file,
+    required_env,
 )
 
 
@@ -187,62 +187,22 @@ class QueryBase:
         return self.parse_value(raw_value)
 
     def load_env_file(self) -> None:
-        env_file = PROJECT_ROOT / ".env"
-        if not env_file.is_file():
-            return
-        for raw_line in env_file.read_text().splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip())
+        load_env_file()
 
     def required_env(self, name: str) -> str:
-        value = os.environ.get(name)
-        if not value:
-            raise SystemExit(f"Required environment variable is missing: {name}")
-        return value
+        return required_env(name)
 
     def get_lance_storage_options(self) -> dict[str, str]:
-        self.load_env_file()
-        return {
-            "endpoint": self.required_env("AWS_ENDPOINT_URL_S3"),
-            "aws_access_key_id": self.required_env("AWS_ACCESS_KEY_ID"),
-            "aws_secret_access_key": self.required_env("AWS_SECRET_ACCESS_KEY"),
-            "region": self.required_env("AWS_REGION"),
-            "allow_http": "true",
-        }
+        return get_lance_storage_options()
 
-    def get_catalog(self) -> DirectoryNamespace:
-        self.load_env_file()
-        bucket = self.required_env("LANCE_CATALOG_BUCKET")
-        return DirectoryNamespace(
-            root=f"s3://{bucket}/catalog",
-            manifest_enabled="true",
-            dir_listing_enabled="true",
-            **{
-                "storage.endpoint": self.required_env("AWS_ENDPOINT_URL_S3"),
-                "storage.aws_access_key_id": self.required_env("AWS_ACCESS_KEY_ID"),
-                "storage.aws_secret_access_key": self.required_env("AWS_SECRET_ACCESS_KEY"),
-                "storage.region": self.required_env("AWS_REGION"),
-                "storage.allow_http": "true",
-            },
-        )
+    def get_catalog(self):
+        return build_catalog()
 
     def get_lance_location(self, dataset_name: str, namespace: str = "curated") -> str:
-        response = self.get_catalog().describe_table(
-            DescribeTableRequest(
-                id=[namespace, dataset_name],
-                with_table_uri=True,
-            )
-        )
-        location = response.table_uri or response.location
-        if not location:
-            raise SystemExit(
-                f"Catalog table not found: {namespace}.{dataset_name}"
-            )
-        return location
+        try:
+            return LanceCatalog(namespace).get_location(dataset_name)
+        except RuntimeError as error:
+            raise SystemExit(str(error)) from error
 
     def open_lance_dataset(self, dataset_name: str, namespace: str = "curated") -> LanceDataset:
-        location = self.get_lance_location(dataset_name, namespace)
-        return lance.dataset(location, storage_options=self.get_lance_storage_options())
+        return LanceCatalog(namespace).open_dataset(dataset_name)

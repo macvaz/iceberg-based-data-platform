@@ -14,13 +14,13 @@ dependencies = [
 ]
 
 [project.scripts]
-convert_from_parquet = "lance_tools.convert_from_parquet:main"
-create_indexes = "lance_tools.create_indexes:main"
-query_polars = "queries.polars:main"
-query_duckdb = "queries.duckdb:main"
-drop_indexes = "lance_tools.drop_indexes:main"
-register_lance_table = "lance_tools.register_lance_table:main"
-query_native = "queries.native:main"
+convert_from_parquet = "commons.lance.convert_from_parquet:main"
+create_indexes = "commons.lance.create_indexes:main"
+query_polars = "api.queries.polars:main"
+query_duckdb = "api.queries.duckdb:main"
+drop_indexes = "commons.lance.drop_indexes:main"
+register_lance_table = "commons.lance.register_lance_table:main"
+query_native = "api.queries.native:main"
 api = "api:main"
 
 [build-system]
@@ -29,11 +29,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["constants", "api"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["lance_tools*", "queries*", "models*", "datasets*"]
+include = ["api*", "commons*"]
 
 [dependency-groups]
 dev = [

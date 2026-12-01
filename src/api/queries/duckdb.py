@@ -8,8 +8,8 @@ import duckdb
 import lance
 import pyarrow as pa
 
-from constants import DATASET_NAME, PARQUET_LOCATION
-from queries.base import QueryBase
+from .base import QueryBase
+from commons.constants import DATASET_NAME, PARQUET_LOCATION
 
 
 class DuckDBQuery(QueryBase):

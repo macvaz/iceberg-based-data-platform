@@ -6,8 +6,8 @@ from pathlib import Path
 
 import polars as pl
 
-from constants import DATASET_NAME, PARQUET_LOCATION
-from queries.base import QueryBase
+from .base import QueryBase
+from commons.constants import DATASET_NAME, PARQUET_LOCATION
 
 
 class PolarsQuery(QueryBase):
