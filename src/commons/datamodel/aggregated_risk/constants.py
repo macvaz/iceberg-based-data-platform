@@ -2,7 +2,7 @@
 # Column names
 # ---------------------------------------------------------------------------
 HOLDER_ID = "holder_id"
-DATA_DATE = "data_date"
+DATE_TIME = "data_date"
 PERIOD = "period"
 RISK_TYPE = "risk_type"
 PRODUCT_TYPE = "product_type"
@@ -32,7 +32,7 @@ TABLE_DESC = (
 )
 
 HOLDER_DESC = "Identifier of the report holder (modelling decision)."
-DATA_DATE_DESC = "Last business day of the month the data refers to."
+DATA_TIME_DESC = "Last business day of the month the data refers to."
 PERIOD_DESC = "YYYYMM period derived from data_date (useful for partitioning)."
 RISK_TYPE_DESC = "Direct or indirect risk, derived from involvement_type."
 PRODUCT_TYPE_DESC = "Product/operation type."
