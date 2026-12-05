@@ -15,7 +15,7 @@ from lance_namespace_urllib3_client.models.describe_table_request import (
 from lance_namespace_urllib3_client.models.list_tables_request import ListTablesRequest
 
 from commons.constants import PROJECT_ROOT
-from commons.datamodel import get_table_metadata
+from commons.lance.table_metadata import get_table_metadata
 
 
 def load_env_file(path: Path = PROJECT_ROOT / ".env") -> None:

@@ -23,16 +23,13 @@ from .constants import (
     RiskType,
 )
 from .schema import (
-    AGGREGATED_REPORT_HEADER_SCHEMA,
     AGGREGATED_RISK_SCHEMA,
     AGGREGATED_RISK_TABLE,
     empty_table,
-    validate_table,
 )
 
 __all__ = (
     "AGGREGATED_AMOUNT_UNIT",
-    "AGGREGATED_REPORT_HEADER_SCHEMA",
     "AGGREGATED_RISK_SCHEMA",
     "AGGREGATED_RISK_TABLE",
     "DETAILED_REPORT_THRESHOLD_EUR",
@@ -54,5 +51,4 @@ __all__ = (
     "ResidualMaturity",
     "RiskType",
     "empty_table",
-    "validate_table",
 )

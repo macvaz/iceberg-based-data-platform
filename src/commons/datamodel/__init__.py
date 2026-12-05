@@ -1,6 +1,8 @@
-"""Table definitions for the commons datamodel."""
+"""Shared types for commons data models."""
 
 from enum import Enum
+
+import pyarrow as pa
 
 
 class Code(str, Enum):
@@ -23,56 +25,11 @@ class Code(str, Enum):
         return {member.value: member.description for member in cls}
 
 
-from commons.lance.table_metadata import TableMetadata
-
-from .aggregated_risk import (
-    AGGREGATED_REPORT_HEADER_SCHEMA,
-    AGGREGATED_RISK_SCHEMA,
-    AGGREGATED_RISK_TABLE,
-    Col,
-    Currency,
-    GuaranteeCoverage,
-    InvolvementType,
-    JointCollective,
-    MainCollateralType,
-    MainPersonalGuarantee,
-    OperationStatus,
-    ProductType,
-    ResidualMaturity,
-    RiskType,
-    empty_table,
-    validate_table,
-)
-
-TABLES = {AGGREGATED_RISK_TABLE.name: AGGREGATED_RISK_TABLE}
+def validate_schema(table: pa.Table, schema: pa.Schema) -> list[str]:
+    """Return an error if a table does not use the expected PyArrow schema."""
+    if table.schema.equals(schema, check_metadata=False):
+        return []
+    return ["Schema does not match"]
 
 
-def get_table_metadata(name: str) -> TableMetadata:
-    """Resolve metadata for a registered table."""
-    try:
-        return TABLES[name]
-    except KeyError as error:
-        raise KeyError(f"Unknown table metadata: {name}") from error
-
-
-__all__ = (
-    "AGGREGATED_REPORT_HEADER_SCHEMA",
-    "AGGREGATED_RISK_SCHEMA",
-    "AGGREGATED_RISK_TABLE",
-    "TABLES",
-    "Code",
-    "Col",
-    "Currency",
-    "GuaranteeCoverage",
-    "InvolvementType",
-    "JointCollective",
-    "MainCollateralType",
-    "MainPersonalGuarantee",
-    "OperationStatus",
-    "ProductType",
-    "ResidualMaturity",
-    "RiskType",
-    "empty_table",
-    "get_table_metadata",
-    "validate_table",
-)
+__all__ = ("Code", "validate_schema")
