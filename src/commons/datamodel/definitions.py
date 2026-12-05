@@ -20,9 +20,9 @@ class DomainValue:
 class ColumnDefinition:
     """One column: its type, constraints and (optionally) the list of allowed codes.
 
-    `desc` explains the column as a whole; `values` lists the allowed codes
-    with their own explanation. An empty `values` means the column is not coded.
-    A null is always allowed in a nullable column, whatever `values` says.
+    `desc` explains the column as a whole; `domain` lists the allowed codes
+    with their own explanation. An empty `domain` means the column is not coded.
+    A null is always allowed in a nullable column, whatever `domain` says.
     """
 
     name: str
@@ -34,10 +34,10 @@ class ColumnDefinition:
 
     @property
     def codes(self) -> tuple[str, ...]:
-        return tuple(v.code for v in self.values)
+        return tuple(v.code for v in self.domain)
 
     def describe(self, code: str) -> str:
-        for v in self.values:
+        for v in self.domain:
             if v.code == code:
                 return v.description
         raise KeyError(f"{self.name}: unknown code {code!r}")
@@ -48,9 +48,9 @@ class ColumnDefinition:
             metadata["doc"] = self.desc
         if self.length is not None:
             metadata["max_length"] = str(self.length)
-        if self.values:
+        if self.domain:
             metadata["codes"] = ",".join(self.codes)
-            metadata["code_descriptions"] = json.dumps({v.code: v.description for v in self.values})
+            metadata["code_descriptions"] = json.dumps({v.code: v.description for v in self.domain})
         return pa.field(self.name, self.dtype, nullable=self.nullable, metadata=metadata or None)
 
 
