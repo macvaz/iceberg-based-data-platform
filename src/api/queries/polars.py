@@ -6,8 +6,9 @@ from pathlib import Path
 
 import polars as pl
 
-from .base import QueryBase
 from commons.constants import DATASET_NAME, PARQUET_LOCATION
+
+from .base import QueryBase
 
 
 class PolarsQuery(QueryBase):
@@ -44,7 +45,10 @@ class PolarsQuery(QueryBase):
         print(f"Execution time ({name}): {elapsed:.3f}s", flush=True)
         print(f"Rows ({name}): {frame.height}", flush=True)
         print(f"Columns ({name}): {frame.width}", flush=True)
-        print(f"Estimated data size ({name}): {self.format_bytes(frame.estimated_size('b'))}", flush=True)
+        print(
+            f"Estimated data size ({name}): {self.format_bytes(frame.estimated_size('b'))}",
+            flush=True,
+        )
 
     def main(self) -> None:
         args = self.build_parser().parse_args()
@@ -55,33 +59,49 @@ class PolarsQuery(QueryBase):
 
         selected_formats: list[tuple[str, str | Path, Callable[..., pl.LazyFrame]]] = []
         if args.lance is not None:
-            lance_location = self.get_lance_location(args.lance, args.namespace)
-            lance_dataset = self.open_lance_dataset(args.lance, args.namespace)
-            selected_formats.append(("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset)))
+            lance_location = self.get_lance_location(
+                args.lance, args.namespace, column_values
+            )
+            lance_dataset = self.open_lance_dataset(
+                args.lance, args.namespace, column_values
+            )
+            selected_formats.append(
+                ("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset))
+            )
         if args.parquet is not None:
             storage = self.get_lance_storage_options()
-            selected_formats.append((
-                "Parquet",
-                PARQUET_LOCATION,
-                lambda path: pl.scan_parquet(
-                    path,
-                    storage_options={
-                        "aws_access_key_id": storage["aws_access_key_id"],
-                        "aws_secret_access_key": storage["aws_secret_access_key"],
-                        "endpoint_url": storage["endpoint"],
-                        "region": storage["region"],
-                        "allow_http": "true",
-                    },
-                ),
-            ))
+            selected_formats.append(
+                (
+                    "Parquet",
+                    PARQUET_LOCATION,
+                    lambda path: pl.scan_parquet(
+                        path,
+                        storage_options={
+                            "aws_access_key_id": storage["aws_access_key_id"],
+                            "aws_secret_access_key": storage["aws_secret_access_key"],
+                            "endpoint_url": storage["endpoint"],
+                            "region": storage["region"],
+                            "allow_http": "true",
+                        },
+                    ),
+                )
+            )
         if not selected_formats:
-            lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
-            lance_dataset = self.open_lance_dataset(DATASET_NAME, args.namespace)
-            selected_formats.append(("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset)))
+            lance_location = self.get_lance_location(
+                DATASET_NAME, args.namespace, column_values
+            )
+            lance_dataset = self.open_lance_dataset(
+                DATASET_NAME, args.namespace, column_values
+            )
+            selected_formats.append(
+                ("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset))
+            )
 
         results: dict[str, tuple[pl.DataFrame, float]] = {}
         for name, dataset_path, scanner in selected_formats:
-            frame, elapsed = self.query(scanner, dataset_path, column_values, indexes, fields)
+            frame, elapsed = self.query(
+                scanner, dataset_path, column_values, indexes, fields
+            )
             results[name] = (frame, elapsed)
             self.format_read_details(name, dataset_path, frame, elapsed)
             if name == "Lance" and isinstance(dataset_path, str):

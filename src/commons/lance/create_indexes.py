@@ -25,10 +25,15 @@ def create_index(
 
     for position, column in enumerate(columns, start=1):
         index_started = time.perf_counter()
-        print(f"[{position}/{len(columns)}] Creating index for '{column}'...", flush=True)
+        print(
+            f"[{position}/{len(columns)}] Creating index for '{column}'...", flush=True
+        )
         dataset.create_scalar_index(column, "BTREE")
         elapsed = time.perf_counter() - index_started
-        print(f"[{position}/{len(columns)}] Created index for '{column}' in {elapsed:.3f}s", flush=True)
+        print(
+            f"[{position}/{len(columns)}] Created index for '{column}' in {elapsed:.3f}s",
+            flush=True,
+        )
 
     elapsed = time.perf_counter() - operation_started
     print(f"Index creation completed in {elapsed:.3f}s", flush=True)

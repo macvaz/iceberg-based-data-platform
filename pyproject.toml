@@ -22,6 +22,7 @@ drop_indexes = "commons.lance.drop_indexes:main"
 register_lance_table = "commons.lance.register_lance_table:main"
 query_native = "api.queries.native:main"
 api = "api:main"
+partition_read_examples = "etl.partition_read_examples:main"
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -32,10 +33,12 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["api*", "commons*"]
+include = ["api*", "commons*", "etl*"]
 
 [dependency-groups]
 dev = [
     "ipykernel>=7.0.0",
     "ipython>=9.0.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
 ]

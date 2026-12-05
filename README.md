@@ -192,6 +192,32 @@ uv run register_lance_table --namespace curated --dataset aggregated_risk
 The registration command creates the namespace when needed, applies the partition
 properties from the datamodel, and registers `aggregated_risk`.
 
+## 4.5 Partition-read experiments (ETL)
+
+The `src/etl/` examples explore partition access independently from the HTTP API.
+They resolve the identity partition from table metadata and open only
+`s3://.../curated/aggregated_risk/month=<value>.lance`.
+
+Run one engine or compare all engines:
+
+```bash
+uv run partition_read_examples --month 202601 --engine native
+uv run partition_read_examples --month 202601 --engine polars
+uv run partition_read_examples --month 202601 --engine duckdb
+uv run partition_read_examples --month 202601 --client-id 42 --engine all
+```
+
+The examples show three access patterns:
+
+- **Lance native:** `lance.dataset(location).scanner(filter=...)`
+- **Polars:** `lance.dataset(location)` -> `pl.scan_lance(dataset)` -> lazy filters
+- **DuckDB:** Lance opens the selected partition, the result becomes an Arrow table,
+  and DuckDB registers that table before executing SQL
+
+The DuckDB example is intentionally Arrow-interoperability, not a claim that
+DuckDB automatically discovers Lance partition directories. Partition discovery
+and location selection belong to the catalog/ETL code.
+
 ## 5. Query performance analysis
 
 All query commands share the same index, value, field, and value-format behavior.

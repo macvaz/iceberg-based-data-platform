@@ -9,8 +9,9 @@ from typing import Any
 
 import lance
 
-from .base import QueryBase
 from commons.constants import DATASET_NAME
+
+from .base import QueryBase
 
 
 class NativeQuery(QueryBase):
@@ -38,7 +39,9 @@ class NativeQuery(QueryBase):
     ) -> tuple[Any, float]:
         dataset = self.get_dataset(dataset_path)
         lance_filter = self.build_lance_filter(column_values)
-        scanner_columns = None if fields is None else list(dict.fromkeys([*fields, *indexes]))
+        scanner_columns = (
+            None if fields is None else list(dict.fromkeys([*fields, *indexes]))
+        )
 
         started_at = time.perf_counter()
         scanner_options: dict[str, Any] = {
@@ -58,12 +61,17 @@ class NativeQuery(QueryBase):
         elapsed = time.perf_counter() - started_at
         return table, elapsed
 
-    def format_read_details(self, dataset_path: str, table: Any, elapsed: float) -> None:
+    def format_read_details(
+        self, dataset_path: str, table: Any, elapsed: float
+    ) -> None:
         print(f"Dataset (Lance): {dataset_path}", flush=True)
         print(f"Execution time (Lance): {elapsed:.3f}s", flush=True)
         print(f"Rows (Lance): {table.num_rows}", flush=True)
         print(f"Columns (Lance): {table.num_columns}", flush=True)
-        print(f"Estimated data size (Lance): {self.format_bytes(table.nbytes)}", flush=True)
+        print(
+            f"Estimated data size (Lance): {self.format_bytes(table.nbytes)}",
+            flush=True,
+        )
 
     def warm_up_indexes(
         self,
@@ -79,14 +87,18 @@ class NativeQuery(QueryBase):
             selected = [
                 index
                 for index in available
-                if index["name"] in requested or any(field in requested for field in index["fields"])
+                if index["name"] in requested
+                or any(field in requested for field in index["fields"])
             ]
             selected_names = {index["name"] for index in selected}
-            unknown = sorted(requested - {
-                item
-                for index in selected
-                for item in [index["name"], *index["fields"]]
-            })
+            unknown = sorted(
+                requested
+                - {
+                    item
+                    for index in selected
+                    for item in [index["name"], *index["fields"]]
+                }
+            )
             if unknown:
                 raise ValueError(f"Unknown or unindexed columns: {', '.join(unknown)}")
         else:
@@ -117,9 +129,13 @@ class NativeQuery(QueryBase):
         print(column_values, flush=True)
 
         dataset_name = args.lance if args.lance is not None else DATASET_NAME
-        dataset_location = self.get_lance_location(dataset_name, args.namespace)
+        dataset_location = self.get_lance_location(
+            dataset_name, args.namespace, column_values
+        )
 
-        table, elapsed = self.query_lance(dataset_location, column_values, indexes, fields)
+        table, elapsed = self.query_lance(
+            dataset_location, column_values, indexes, fields
+        )
         self.format_read_details(dataset_location, table, elapsed)
         self.print_lance_analysis(dataset_location, column_values, fields)
         print(table)

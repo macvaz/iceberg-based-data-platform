@@ -1,20 +1,24 @@
 """Lance-specific dataset utilities."""
 
-from .catalog import (
-    LanceCatalog,
-    build_catalog,
-    get_lance_storage_options,
-    load_env_file,
-    required_env,
-)
+from typing import Any
+
 from .table_metadata import PartitionColumn, TableMetadata
 
 __all__ = [
     "LanceCatalog",
+    "PartitionColumn",
+    "TableMetadata",
     "build_catalog",
     "get_lance_storage_options",
     "load_env_file",
     "required_env",
-    "PartitionColumn",
-    "TableMetadata",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Load catalog symbols lazily to avoid datamodel/catalog import cycles."""
+    if name in __all__:
+        from . import catalog
+
+        return getattr(catalog, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -27,7 +27,11 @@ startup_warmup: dict[str, Any] = {"status": "not_started", "datasets": []}
 async def lifespan(_: FastAPI):
     """Optionally prewarm Lance indexes before accepting requests."""
     datasets: list[dict[str, Any]] = []
-    prewarm_enabled = os.getenv("LANCE_API_PREWARM", "0").lower() in {"1", "true", "yes"}
+    prewarm_enabled = os.getenv("LANCE_API_PREWARM", "0").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
     if prewarm_enabled:
         for dataset_name in list_dataset_names():
@@ -91,12 +95,16 @@ def execute_query(
 
     for column in index_names:
         if column not in dataset.schema.names:
-            raise HTTPException(status_code=422, detail=f"Unknown condition column: {column}")
+            raise HTTPException(
+                status_code=422, detail=f"Unknown condition column: {column}"
+            )
 
     column_values: dict[str, object] = {}
     for column, raw_value in zip(index_names, raw_values, strict=True):
         if not raw_value:
-            raise HTTPException(status_code=422, detail=f"The value for '{column}' must not be empty")
+            raise HTTPException(
+                status_code=422, detail=f"The value for '{column}' must not be empty"
+            )
         try:
             column_values[column] = native_query.parse_column_value(column, raw_value)
         except SystemExit as error:
@@ -104,11 +112,15 @@ def execute_query(
 
     lance_filter = native_query.build_lance_filter(column_values)
 
-    columns = None if requested_columns is None else list(dict.fromkeys(requested_columns))
+    columns = (
+        None if requested_columns is None else list(dict.fromkeys(requested_columns))
+    )
     if columns is not None:
         unknown = [column for column in columns if column not in dataset.schema.names]
         if unknown:
-            raise HTTPException(status_code=422, detail=f"Unknown columns: {', '.join(unknown)}")
+            raise HTTPException(
+                status_code=422, detail=f"Unknown columns: {', '.join(unknown)}"
+            )
 
     table, elapsed = native_query.query_lance(
         dataset_path=location,
@@ -134,24 +146,35 @@ def execute_query(
 def query_dataset_get(
     dataset_name: str,
     indexes: str = Query(..., description="Comma-separated condition columns"),
-    values: str = Query(..., description="Comma-separated values in index-column order"),
+    values: str = Query(
+        ..., description="Comma-separated values in index-column order"
+    ),
     fields: str = Query("*", description="Comma-separated returned columns, or '*'"),
     limit: int = Query(100, ge=1, le=10_000),
 ) -> QueryResponse:
     index_names = [item.strip() for item in indexes.split(",") if item.strip()]
     raw_values = [item.strip() for item in values.split(",") if item.strip()]
     if not index_names:
-        raise HTTPException(status_code=422, detail="indexes must contain at least one column")
+        raise HTTPException(
+            status_code=422, detail="indexes must contain at least one column"
+        )
     if len(index_names) != len(raw_values):
-        raise HTTPException(status_code=422, detail="indexes and values must contain the same number of items")
+        raise HTTPException(
+            status_code=422,
+            detail="indexes and values must contain the same number of items",
+        )
     if len(index_names) != len(set(index_names)):
-        raise HTTPException(status_code=422, detail="indexes must not contain duplicate columns")
+        raise HTTPException(
+            status_code=422, detail="indexes must not contain duplicate columns"
+        )
 
     requested_columns = None
     if fields.strip() != "*":
         requested_columns = [item.strip() for item in fields.split(",") if item.strip()]
         if not requested_columns:
-            raise HTTPException(status_code=422, detail="fields must contain column names or '*'")
+            raise HTTPException(
+                status_code=422, detail="fields must contain column names or '*'"
+            )
 
     return execute_query(
         dataset_name,
@@ -166,9 +189,9 @@ def normalize_dataset_name(table_name: str) -> str:
     name = table_name.strip().strip("/")
     prefix = f"{CATALOG_NAMESPACE}/"
     if name.startswith(prefix):
-        name = name[len(prefix):]
+        name = name[len(prefix) :]
     elif name.startswith(f"{CATALOG_NAMESPACE}."):
-        name = name[len(CATALOG_NAMESPACE) + 1:]
+        name = name[len(CATALOG_NAMESPACE) + 1 :]
     return name.removesuffix(".lance")
 
 
@@ -189,7 +212,9 @@ def validate_dataset_name(dataset_name: str) -> None:
 def get_dataset_location(dataset_name: str) -> str:
     validate_dataset_name(dataset_name)
     if dataset_name not in list_dataset_names():
-        raise HTTPException(status_code=404, detail=f"Lance dataset not found: {dataset_name}")
+        raise HTTPException(
+            status_code=404, detail=f"Lance dataset not found: {dataset_name}"
+        )
     try:
         return lance_catalog.get_location(dataset_name)
     except RuntimeError as error:

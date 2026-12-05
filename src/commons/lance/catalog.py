@@ -9,7 +9,9 @@ import lance
 import pyarrow as pa
 from lance.dataset import LanceDataset
 from lance.namespace import DirectoryNamespace
-from lance_namespace_urllib3_client.models.describe_table_request import DescribeTableRequest
+from lance_namespace_urllib3_client.models.describe_table_request import (
+    DescribeTableRequest,
+)
 from lance_namespace_urllib3_client.models.list_tables_request import ListTablesRequest
 
 from commons.constants import PROJECT_ROOT
@@ -138,7 +140,9 @@ class LanceCatalog:
         table = pa.Table.from_pylist(rows, schema=metadata.schema)
         partition_index = table.schema.get_field_index(partition.name)
         if partition_index < 0:
-            raise RuntimeError(f"Partition column missing from schema: {partition.name}")
+            raise RuntimeError(
+                f"Partition column missing from schema: {partition.name}"
+            )
 
         for row in rows:
             if row.get(partition.name) != partition_value:
@@ -154,3 +158,33 @@ class LanceCatalog:
             mode=mode,
             storage_options=get_lance_storage_options(),
         )
+
+    def is_partitioned(self, table_name: str) -> bool:
+        """Return whether table metadata declares explicit Lance partitions."""
+        return bool(get_table_metadata(table_name).partition_columns)
+
+    def get_partition_value(
+        self,
+        table_name: str,
+        column_values: dict[str, object],
+    ) -> tuple[str, object]:
+        """Resolve the required partition column and value for one partition query."""
+        metadata = get_table_metadata(table_name)
+        if not metadata.partition_columns:
+            raise RuntimeError(f"Table is not partitioned: {table_name}")
+
+        if len(metadata.partition_columns) != 1:
+            raise RuntimeError(
+                f"Table {table_name} has multiple partition columns; explicit resolution is not implemented"
+            )
+
+        partition = metadata.partition_columns[0]
+        if partition.partition_type != "identity":
+            raise RuntimeError(
+                f"Unsupported partition type for {table_name}: {partition.partition_type}"
+            )
+        if partition.name not in column_values:
+            raise ValueError(
+                f"Partition column '{partition.name}' is required when querying {table_name}"
+            )
+        return partition.name, column_values[partition.name]

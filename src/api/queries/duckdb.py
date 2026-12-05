@@ -8,8 +8,9 @@ import duckdb
 import lance
 import pyarrow as pa
 
-from .base import QueryBase
 from commons.constants import DATASET_NAME, PARQUET_LOCATION
+
+from .base import QueryBase
 
 
 class DuckDBQuery(QueryBase):
@@ -51,7 +52,11 @@ class DuckDBQuery(QueryBase):
         table = scanner.to_table()
 
         connection.register("lance_result", table)
-        projection = "*" if fields is None else ", ".join(self.quote_identifier(field) for field in fields)
+        projection = (
+            "*"
+            if fields is None
+            else ", ".join(self.quote_identifier(field) for field in fields)
+        )
         order_by = ", ".join(self.quote_identifier(index) for index in indexes)
         sql = f"SELECT {projection} FROM lance_result ORDER BY {order_by}"
         table = connection.sql(sql).to_arrow_table()
@@ -69,7 +74,8 @@ class DuckDBQuery(QueryBase):
         connection = duckdb.connect()
         storage = self.get_lance_storage_options()
         endpoint = storage["endpoint"].removeprefix("http://")
-        connection.execute("""
+        connection.execute(
+            """
             CREATE OR REPLACE SECRET seaweedfs (
                 TYPE S3,
                 KEY_ID ?,
@@ -79,13 +85,19 @@ class DuckDBQuery(QueryBase):
                 URL_STYLE 'path',
                 USE_SSL false
             )
-        """, [
-            storage["aws_access_key_id"],
-            storage["aws_secret_access_key"],
-            storage["region"],
-            endpoint,
-        ])
-        projection = "*" if fields is None else ", ".join(self.quote_identifier(field) for field in fields)
+        """,
+            [
+                storage["aws_access_key_id"],
+                storage["aws_secret_access_key"],
+                storage["region"],
+                endpoint,
+            ],
+        )
+        projection = (
+            "*"
+            if fields is None
+            else ", ".join(self.quote_identifier(field) for field in fields)
+        )
         conditions = " AND ".join(
             f"{self.quote_identifier(column)} = {self.format_sql_value(value)}"
             for column, value in column_values.items()
@@ -114,7 +126,10 @@ class DuckDBQuery(QueryBase):
         print(f"Execution time ({name}): {elapsed:.3f}s", flush=True)
         print(f"Rows ({name}): {table.num_rows}", flush=True)
         print(f"Columns ({name}): {table.num_columns}", flush=True)
-        print(f"Estimated data size ({name}): {self.format_bytes(table.nbytes)}", flush=True)
+        print(
+            f"Estimated data size ({name}): {self.format_bytes(table.nbytes)}",
+            flush=True,
+        )
 
     def main(self) -> None:
         args = self.build_parser().parse_args()
@@ -123,19 +138,27 @@ class DuckDBQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
-        selected_formats: list[tuple[str, str | Path, Callable[..., tuple[pa.Table, float]]]] = []
+        selected_formats: list[
+            tuple[str, str | Path, Callable[..., tuple[pa.Table, float]]]
+        ] = []
         if args.lance is not None:
-            lance_location = self.get_lance_location(args.lance, args.namespace)
+            lance_location = self.get_lance_location(
+                args.lance, args.namespace, column_values
+            )
             selected_formats.append(("Lance", lance_location, self.query_lance))
         if args.parquet is not None:
             selected_formats.append(("Parquet", PARQUET_LOCATION, self.query_parquet))
         if not selected_formats:
-            lance_location = self.get_lance_location(DATASET_NAME, args.namespace)
+            lance_location = self.get_lance_location(
+                DATASET_NAME, args.namespace, column_values
+            )
             selected_formats.append(("Lance", lance_location, self.query_lance))
 
         results: dict[str, tuple[pa.Table, float]] = {}
         for name, dataset_path, query_function in selected_formats:
-            table, elapsed = query_function(dataset_path, column_values, indexes, fields)
+            table, elapsed = query_function(
+                dataset_path, column_values, indexes, fields
+            )
             results[name] = (table, elapsed)
             self.format_read_details(name, dataset_path, table, elapsed)
             if name == "Lance" and isinstance(dataset_path, str):

@@ -34,9 +34,7 @@ def drop_indexes(
     existing_names = list_index_names(dataset)
 
     requested_names = (
-        [normalize_index_name(name) for name in names]
-        if names
-        else existing_names
+        [normalize_index_name(name) for name in names] if names else existing_names
     )
 
     if not requested_names:
@@ -55,7 +53,10 @@ def drop_indexes(
             raise LookupError(f"Index not found: {index_name}")
 
         index_started = time.perf_counter()
-        print(f"[{position}/{len(requested_names)}] Removing '{index_name}'...", flush=True)
+        print(
+            f"[{position}/{len(requested_names)}] Removing '{index_name}'...",
+            flush=True,
+        )
         dataset.drop_index(index_name)
         elapsed = time.perf_counter() - index_started
         print(
@@ -87,12 +88,18 @@ def cleanup_stale_indexes(dataset_path: Path, dataset: lance.LanceDataset) -> li
         print("No stale Lance index directories found.", flush=True)
         return []
 
-    print(f"Removing {len(orphan_dirs)} stale Lance index directory/directories...", flush=True)
+    print(
+        f"Removing {len(orphan_dirs)} stale Lance index directory/directories...",
+        flush=True,
+    )
     cleanup_started = time.perf_counter()
     removed: list[str] = []
 
     for position, directory in enumerate(orphan_dirs, start=1):
-        print(f"[{position}/{len(orphan_dirs)}] Removing '{directory.name}'...", flush=True)
+        print(
+            f"[{position}/{len(orphan_dirs)}] Removing '{directory.name}'...",
+            flush=True,
+        )
         shutil.rmtree(directory)
         removed.append(directory.name)
 

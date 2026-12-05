@@ -17,8 +17,8 @@ from lance_namespace_urllib3_client.models.register_table_request import (
     RegisterTableRequest,
 )
 
-from commons.lance.catalog import build_catalog, load_env_file, required_env
 from commons.datamodel import get_table_metadata
+from commons.lance.catalog import build_catalog, load_env_file, required_env
 
 
 def register_lance_table(

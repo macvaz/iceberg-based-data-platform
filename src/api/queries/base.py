@@ -29,11 +29,19 @@ class QueryBase:
     def build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--lance", nargs="?", const=DATASET_NAME, metavar="DATASET")
-        parser.add_argument("--parquet", nargs="?", const=DATASET_NAME, metavar="DATASET")
-        parser.add_argument("--namespace", default="curated", help="Lance catalog namespace")
-        parser.add_argument("--indexes", default=INDEX_COLUMN, help="comma-separated index names")
+        parser.add_argument(
+            "--parquet", nargs="?", const=DATASET_NAME, metavar="DATASET"
+        )
+        parser.add_argument(
+            "--namespace", default="curated", help="Lance catalog namespace"
+        )
+        parser.add_argument(
+            "--indexes", default=INDEX_COLUMN, help="comma-separated index names"
+        )
         parser.add_argument("--values", default=str(INDEX_VALUE), metavar="VALUES")
-        parser.add_argument("--fields", default="*", help="comma-separated result fields or '*'")
+        parser.add_argument(
+            "--fields", default="*", help="comma-separated result fields or '*'"
+        )
         return parser
 
     def parse_indexes(self, raw_value: str) -> list[str]:
@@ -48,7 +56,9 @@ class QueryBase:
         try:
             value = int(raw_value)
         except ValueError as error:
-            raise SystemExit(f"Invalid {column} '{raw_value}'. Use an integer value.") from error
+            raise SystemExit(
+                f"Invalid {column} '{raw_value}'. Use an integer value."
+            ) from error
         if -(1 << 63) <= value < (1 << 63):
             return value
         if 0 <= value < (1 << 64):
@@ -74,10 +84,16 @@ class QueryBase:
             except ValueError:
                 return raw_value
 
-    def parse_column_values(self, indexes: list[str], raw_values: str) -> dict[str, object]:
-        raw_values_list = [value.strip() for value in raw_values.split(",") if value.strip()]
+    def parse_column_values(
+        self, indexes: list[str], raw_values: str
+    ) -> dict[str, object]:
+        raw_values_list = [
+            value.strip() for value in raw_values.split(",") if value.strip()
+        ]
         if len(indexes) != len(raw_values_list):
-            raise SystemExit("--indexes and --values must contain the same number of items")
+            raise SystemExit(
+                "--indexes and --values must contain the same number of items"
+            )
 
         column_values: dict[str, object] = {}
         for index, raw_value in zip(indexes, raw_values_list, strict=True):
@@ -126,7 +142,9 @@ class QueryBase:
                 parsed.append((name.strip(), value.strip()))
         return parsed
 
-    def print_metrics_table(self, section_name: str, metrics: list[tuple[str, str]]) -> None:
+    def print_metrics_table(
+        self, section_name: str, metrics: list[tuple[str, str]]
+    ) -> None:
         name_width = max(len("Metric"), *(len(name) for name, _ in metrics))
         print(f"\n{section_name}", flush=True)
         print(f"{'Metric':<{name_width}}  Value", flush=True)
@@ -155,19 +173,28 @@ class QueryBase:
         print(f"Lance filter: {lance_filter}", flush=True)
         print("Lance performance metrics:", flush=True)
 
-        lance_read_match = re.search(r"LanceRead:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL)
+        lance_read_match = re.search(
+            r"LanceRead:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL
+        )
         if lance_read_match:
-            self.print_metrics_table("LanceRead", self.parse_metrics(lance_read_match.group(1)))
+            self.print_metrics_table(
+                "LanceRead", self.parse_metrics(lance_read_match.group(1))
+            )
 
-        scalar_match = re.search(r"ScalarIndexQuery:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL)
+        scalar_match = re.search(
+            r"ScalarIndexQuery:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL
+        )
         if scalar_match:
             scalar_metrics = dict(self.parse_metrics(scalar_match.group(1)))
-            self.print_metrics_table("ScalarIndexQuery", [
-                ("indexed", "yes"),
-                ("output_rows", scalar_metrics.get("output_rows", "0")),
-                ("output_bytes", scalar_metrics.get("output_bytes", "0 B")),
-                ("search_time", scalar_metrics.get("search_time", "0s")),
-            ])
+            self.print_metrics_table(
+                "ScalarIndexQuery",
+                [
+                    ("indexed", "yes"),
+                    ("output_rows", scalar_metrics.get("output_rows", "0")),
+                    ("output_bytes", scalar_metrics.get("output_bytes", "0 B")),
+                    ("search_time", scalar_metrics.get("search_time", "0s")),
+                ],
+            )
         else:
             self.print_metrics_table("ScalarIndexQuery", [("indexed", "no")])
 
@@ -178,7 +205,9 @@ class QueryBase:
             try:
                 event_date = date.fromisoformat(raw_value)
             except ValueError as error:
-                raise SystemExit(f"Invalid {column} '{raw_value}'. Use YYYY-MM-DD format.") from error
+                raise SystemExit(
+                    f"Invalid {column} '{raw_value}'. Use YYYY-MM-DD format."
+                ) from error
             return (event_date - date(1970, 1, 1)).days
         if value_format == "ipv4":
             return self.parse_ipv4(raw_value)
@@ -198,11 +227,44 @@ class QueryBase:
     def get_catalog(self):
         return build_catalog()
 
-    def get_lance_location(self, dataset_name: str, namespace: str = "curated") -> str:
+    def get_lance_location(
+        self,
+        dataset_name: str,
+        namespace: str = "curated",
+        column_values: dict[str, object] | None = None,
+    ) -> str:
+        catalog = LanceCatalog(namespace)
+        if catalog.is_partitioned(dataset_name):
+            if column_values is None:
+                raise SystemExit(
+                    f"Table '{dataset_name}' is partitioned; supply its partition column in --indexes/--values"
+                )
+            try:
+                _, partition_value = catalog.get_partition_value(
+                    dataset_name, column_values
+                )
+            except (RuntimeError, ValueError) as error:
+                raise SystemExit(str(error)) from error
+            return catalog.open_partition(dataset_name, partition_value)
         try:
-            return LanceCatalog(namespace).get_location(dataset_name)
+            return catalog.get_location(dataset_name)
         except RuntimeError as error:
             raise SystemExit(str(error)) from error
 
-    def open_lance_dataset(self, dataset_name: str, namespace: str = "curated") -> LanceDataset:
-        return LanceCatalog(namespace).open_dataset(dataset_name)
+    def open_lance_dataset(
+        self,
+        dataset_name: str,
+        namespace: str = "curated",
+        column_values: dict[str, object] | None = None,
+    ) -> LanceDataset:
+        catalog = LanceCatalog(namespace)
+        if catalog.is_partitioned(dataset_name):
+            if column_values is None:
+                raise SystemExit(
+                    f"Table '{dataset_name}' is partitioned; supply its partition column in --indexes/--values"
+                )
+            _, partition_value = catalog.get_partition_value(
+                dataset_name, column_values
+            )
+            return catalog.open_partition(dataset_name, partition_value)
+        return catalog.open_dataset(dataset_name)
