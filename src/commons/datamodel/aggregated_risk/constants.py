@@ -193,19 +193,3 @@ MEASURES: tuple[str, ...] = (
 DETAILED_REPORT_THRESHOLD_EUR = 1_000
 OVERDUE_DAYS_THRESHOLD = 90
 AGGREGATED_AMOUNT_UNIT = "thousand euros"
-
-TOTAL_DOC = (
-    "Total current drawn amount: principal (due or not), overdue interest and fees, "
-    "default interest and enforceable expenses. Thousand EUR."
-)
-OVERDUE_DOC = (
-    "Of which: overdue amounts (first default older than 90 days). Thousand EUR."
-)
-DEFAULT_INTEREST_DOC = (
-    "Of which: default interest and enforceable expenses "
-    "(first default older than 90 days). Thousand EUR."
-)
-UNDRAWN_DOC = (
-    "Undrawn risk. Indirect: maximum guaranteed risk minus guaranteed drawn risk. "
-    "Thousand EUR."
-)
