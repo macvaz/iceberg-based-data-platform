@@ -71,8 +71,21 @@ class TableDefinition:
             metadata["primary_key"] = ",".join(self.primary_key)
         return pa.schema([c.to_field() for c in self.columns], metadata=metadata)
 
+
+def get_table_definition(name: str) -> TableDefinition:
+    """Resolve a registered table definition by its name."""
+    from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+
+    definitions = {AGGREGATED_RISK_TABLE.name: AGGREGATED_RISK_TABLE}
+    try:
+        return definitions[name]
+    except KeyError as error:
+        raise KeyError(f"Unknown table definition: {name}") from error
+
+
 __all__ = (
     "ColumnDefinition",
     "DomainValue",
     "TableDefinition",
+    "get_table_definition",
 )
