@@ -104,13 +104,18 @@ class TableDefinition:
 
 def get_table_definition(name: str) -> TableDefinition:
     """Resolve a registered table definition by its name."""
-    from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
-
-    definitions = {AGGREGATED_RISK_TABLE.name: AGGREGATED_RISK_TABLE}
+    definitions = {definition.name: definition for definition in list_table_definitions()}
     try:
         return definitions[name]
     except KeyError as error:
         raise KeyError(f"Unknown table definition: {name}") from error
+
+
+def list_table_definitions() -> tuple[TableDefinition, ...]:
+    """Return all table definitions available to the application."""
+    from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+
+    return (AGGREGATED_RISK_TABLE,)
 
 
 __all__ = (
@@ -118,4 +123,5 @@ __all__ = (
     "DomainValue",
     "TableDefinition",
     "get_table_definition",
+    "list_table_definitions",
 )

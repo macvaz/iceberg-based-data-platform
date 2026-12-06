@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 
 class QueryResponse(BaseModel):
-    dataset: str
+    table: str
     lance_filter: str
     execution_time_ms: float
     row_count: int

@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pyarrow as pa
 
 from commons.data_generator import generate_table
-from commons.data_generator.cli import _default_field_values, generate_and_write
+from commons.data_generator.service import _default_field_values, generate_and_write
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
@@ -133,8 +133,8 @@ class GenerateTableTests(unittest.TestCase):
             all(value.month == 3 for value in table.column("date_time").to_pylist())
         )
 
-    def test_partitioned_cli_writes_to_the_selected_partition(self):
-        with patch("commons.data_generator.cli.LanceCatalog") as catalog_type:
+    def test_partitioned_service_writes_to_the_selected_partition(self):
+        with patch("commons.data_generator.service.LanceCatalog") as catalog_type:
             result = generate_and_write(
                 "aggregated_risk",
                 row_count=3,
@@ -149,8 +149,8 @@ class GenerateTableTests(unittest.TestCase):
         self.assertEqual(call.kwargs["mode"], "append")
         self.assertEqual({row["month"] for row in call.kwargs["rows"]}, {202603})
 
-    def test_partitioned_cli_requires_month(self):
-        with self.assertRaisesRegex(ValueError, "--month is required"):
+    def test_partitioned_service_requires_month(self):
+        with self.assertRaisesRegex(ValueError, "month value is required"):
             generate_and_write("aggregated_risk", row_count=1)
 
     def test_rejects_missing_field_domain(self):

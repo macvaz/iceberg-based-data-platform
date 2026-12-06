@@ -1,8 +1,7 @@
-"""Generate synthetic rows and write them to a registered Lance table."""
+"""TableDefinition-driven synthetic data generation for Lance tables."""
 
 from __future__ import annotations
 
-import argparse
 import calendar
 import datetime as dt
 import random
@@ -102,14 +101,16 @@ def generate_and_write(
                 "Synthetic generation currently supports only a single 'month' partition"
             )
         if month is None:
-            raise ValueError("--month is required for the partitioned aggregated_risk table")
+            raise ValueError(
+                "A month value is required for the partitioned aggregated_risk table"
+            )
         year, month_number = divmod(month, 100)
         if year < 1 or not 1 <= month_number <= 12:
-            raise ValueError("--month must be in YYYYMM format")
+            raise ValueError("month must be in YYYYMM format")
         fixed_values = {"month": month}
     else:
         if month is not None:
-            raise ValueError("--month can only be used with a month-partitioned table")
+            raise ValueError("month can only be used with a month-partitioned table")
         fixed_values = {}
 
     field_values = _default_field_values(
@@ -142,52 +143,3 @@ def generate_and_write(
         mode=mode,
         storage_options=get_lance_storage_options(),
     )
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("table", help="TableDefinition name (for example aggregated_risk)")
-    parser.add_argument(
-        "--rows",
-        type=int,
-        default=1_000,
-        help="Number of rows to generate (default: 1000)",
-    )
-    parser.add_argument(
-        "--namespace",
-        default="curated",
-        help="Registered Lance catalog namespace (default: curated)",
-    )
-    parser.add_argument(
-        "--month",
-        type=int,
-        help="YYYYMM identity partition to write (required for aggregated_risk)",
-    )
-    parser.add_argument(
-        "--mode",
-        choices=("create", "append", "overwrite"),
-        default="append",
-        help="Lance write mode for the selected month partition (default: append)",
-    )
-    parser.add_argument("--seed", type=int, help="Seed for reproducible random values")
-    return parser
-
-
-def main() -> None:
-    args = build_parser().parse_args()
-    if args.rows < 0:
-        raise SystemExit("--rows must be zero or greater")
-
-    dataset = generate_and_write(
-        table_name=args.table,
-        row_count=args.rows,
-        namespace=args.namespace,
-        mode=args.mode,
-        seed=args.seed,
-        month=args.month,
-    )
-    print(f"Wrote {args.rows:,} rows to {dataset.uri}")
-
-
-if __name__ == "__main__":
-    main()

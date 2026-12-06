@@ -1,47 +1,71 @@
-# Lance tools
+# TableDefinition-driven Lance operations
 
-The shared project paths are in `src/commons/constants.py`:
+Table names, schemas, coded domains, partition columns, and index columns come
+from `TableDefinition` objects. The API accepts table names rather than arbitrary
+schemas or index-column lists. `aggregated_risk` is defined in
+`src/commons/datamodel/aggregated_risk/table.py`.
 
-- `get_parquet_dataset_path(name)` returns `datasets/<name>.parquet`.
+Start the API with `uv run api`, then use the REST endpoints.
 
-Dataset names, partitions, and index columns come from `TableDefinition` datamodel objects.
-All Lance operations use the Lance Directory Catalog and S3 object storage.
-
-## Convert Parquet to Lance
-
-```bash
-uv run convert_from_parquet
-uv run convert_from_parquet s3://lakehouse/staging/parquet/hits.parquet --partition-value 202603
-```
-
-The source is an S3 URI in `staging/parquet/`. With no source, the command uses
-`staging/parquet/<table-name>.parquet` in `LANCE_CATALOG_BUCKET`. The output Lance
-table or partition is resolved through the Lance Directory Catalog and written to S3.
-
-## Create Lance indexes
+## Discover definitions and tables
 
 ```bash
-uv run create_indexes
-uv run create_indexes aggregated_risk --partition-value 202603
-uv run create_indexes aggregated_risk --partition-value 202603 --columns holder_id date_time
+curl 'http://localhost:8000/table-definitions'
+curl 'http://localhost:8000/table-definitions/aggregated_risk'
+curl 'http://localhost:8000/tables'
 ```
 
-- Positional `dataset` defaults to `aggregated_risk`.
-- `--namespace` selects the catalog namespace; it defaults to `curated`.
-- `--partition-value` is required for partitioned tables.
-- `--columns` accepts one or more column names separated by spaces.
-- Omitting `--columns` creates the table definition's default BTREE indexes.
+The definition endpoint returns field types, nullability, coded domains,
+partition columns, and declared index columns. `/tables` lists registered tables
+that have a definition in the application.
 
-## Remove Lance indexes
+## Register a table
+
+Register the catalog location and partition metadata from the definition:
 
 ```bash
-uv run drop_indexes aggregated_risk --partition-value 202603
-uv run drop_indexes aggregated_risk --partition-value 202603 --indices holder_id date_time
-uv run drop_indexes aggregated_risk --partition-value 202603 --indices holder_id_idx date_time_idx
+curl -X PUT 'http://localhost:8000/tables/aggregated_risk?namespace=curated'
 ```
 
-- Positional `dataset` defaults to `aggregated_risk`.
-- `--namespace` selects the catalog namespace; it defaults to `curated`.
-- `--partition-value` is required for partitioned tables.
-- `--indices` accepts index names or indexed column names.
-- Omitting `--indices` removes every active index.
+## Generate table data
+
+The request specifies generation options; the schema, domains, and partition
+column still come from the `TableDefinition`:
+
+```bash
+curl -X POST 'http://localhost:8000/tables/aggregated_risk/data?namespace=curated' \
+  -H 'Content-Type: application/json' \
+  -d '{"month": 202603, "rows": 100000, "seed": 42, "mode": "append"}'
+```
+
+`month` selects a partition. `rows` defaults to 1000, `mode` defaults to `append`,
+and `seed` is optional. Use `create` for a new partition or `overwrite` to replace
+one.
+
+## Create or update indexes
+
+`PUT` creates missing BTREE indexes or rebuilds the columns declared by the
+definition's `index_columns` (`date_time` and `holder_id`):
+
+```bash
+curl -X PUT 'http://localhost:8000/tables/aggregated_risk/indexes?namespace=curated&month=202603'
+```
+
+There is no drop-index operation. To start over, delete the table and register it
+again from its definition.
+
+## Delete a table
+
+```bash
+curl -X DELETE 'http://localhost:8000/tables/aggregated_risk?namespace=curated'
+```
+
+## Query a partition
+
+```bash
+curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+  --data-urlencode 'indexes=month' \
+  --data-urlencode 'values=202603' \
+  --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
+  --data-urlencode 'limit=100'
+```

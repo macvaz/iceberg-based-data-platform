@@ -1,127 +1,57 @@
-# Query performance
+# Querying and performance
 
-All query commands share the same index, value, field, and value-format behavior.
-Each `--indexes` item is paired with the corresponding `--values` item by position,
-and conditions are combined with `AND`.
+Queries use the REST API and the table's registered `TableDefinition`. The
+aggregated-risk API uses Lance's native scanner; filter and projection columns
+must be present in the definition.
 
-Input formats:
+## Query endpoint
 
-- `holder_id`: string
-- `date_time`: `YYYY-MM-DD`
-- `month`: integer in `YYYYMM` form; it selects the partition
-- Other columns: values matching their Arrow schema types
-
-The examples select the `202603` month partition. Add `holder_id` as a second
-condition when filtering to a particular holder.
-
-## Polars query
-
-```bash
-uv run query_polars \
-  --indexes month \
-  --values "202603" \
-  --fields month,holder_id,date_time,product_type,drawn_total_keur
+```http
+GET /tables/{table_name}/query
 ```
 
-The Polars command supports:
+Required parameters:
 
-- `--lance [DATASET]` to query a Lance dataset; defaults to `aggregated_risk`.
-- `--parquet [DATASET]` to query a Parquet dataset; defaults to `aggregated_risk`.
-- `--indexes INDEXES` for comma-separated condition columns, such as `holder_id`.
-- `--values VALUES` for comma-separated values in the same order as `--indexes`.
-- `--fields FIELDS` for comma-separated returned columns, or `*` for every column.
+- `indexes`: comma-separated filter columns
+- `values`: matching comma-separated values, in the same order
 
-By default, it queries all rows in the `aggregated_risk` table's `202603` partition:
+Optional parameters:
 
-```bash
-uv run query_polars
-```
+- `fields`: comma-separated projected columns, or `*` (the default)
+- `limit`: result row limit (default 100; maximum 10,000)
 
-Choose one dataset explicitly:
+For partitioned tables, include the partition column in `indexes` and `values`.
+For `aggregated_risk`, `month` selects the monthly partition.
 
 ```bash
-uv run query_polars --lance aggregated_risk
-uv run query_polars --parquet aggregated_risk
+curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+  --data-urlencode 'indexes=month' \
+  --data-urlencode 'values=202603' \
+  --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
+  --data-urlencode 'limit=100'
 ```
 
-If both `--lance` and `--parquet` are specified, Polars queries and compares both
-result sets and reports if their rows differ.
-
-## DuckDB query
+Add a holder filter by supplying both columns in matching order:
 
 ```bash
-uv run query_duckdb \
-  --indexes month \
-  --values "202603" \
-  --fields month,holder_id,date_time,product_type,drawn_total_keur
+curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+  --data-urlencode 'indexes=month,holder_id' \
+  --data-urlencode 'values=202603,<holder-id>' \
+  --data-urlencode 'fields=month,holder_id,date_time,drawn_total_keur' \
+  --data-urlencode 'limit=100'
 ```
 
-The DuckDB command uses the same arguments and dataset selection behavior as
-`query_polars`. For Lance, it uses native Lance filtering and DuckDB result
-ordering; for Parquet, it reads the dataset directly with DuckDB.
+Supported value formats follow the table schema. For example, `month` is an
+integer in `YYYYMM` form, `date_time` is an ISO date (`YYYY-MM-DD`), and
+`holder_id` is a string.
 
-```bash
-uv run query_duckdb --lance aggregated_risk
-uv run query_duckdb --parquet aggregated_risk
-uv run query_duckdb \
-  --indexes month \
-  --values "202603" \
-  --fields month,holder_id,date_time,product_type,drawn_total_keur
-```
+## Response and metrics
 
-## Native Lance query
+The response includes the Lance filter, execution time, row and column counts,
+estimated result size, returned column names, and rows. Use `fields` to project
+only the columns needed by the query.
 
-```bash
-uv run query_native \
-  --indexes month \
-  --values "202603" \
-  --fields month,holder_id,date_time,product_type,drawn_total_keur
-```
-
-`query_native` accepts `--lance [DATASET]`, `--indexes`, `--values`, and `--fields`,
-but it does not support querying Parquet or comparing two engines. It uses Lance
-scanners directly with Lance scalar-index filtering and native result ordering,
-without importing Polars or DuckDB.
-
-```bash
-uv run query_native --lance aggregated_risk
-uv run query_native --indexes month --values "202603"
-```
-
-## Query response configuration
-
-Every query implementation reports:
-
-- The selected dataset path
-- Execution time
-- Output row count
-- Output column count
-- Estimated in-memory result size
-
-For Lance queries, the response also includes the generated Lance filter and
-`LanceRead`/`ScalarIndexQuery` plan metrics. Use `--fields` to control the projected
-result columns; it accepts a comma-separated field list and defaults to `*`, which
-returns every column.
-
-## Disk layout
-
-Record storage size and active index sizes after generating the aggregated-risk
-dataset; they depend on the row count and generated value distribution.
-
-## Lookup performance
-
-| Path | Mechanism | Time |
-|---|---|---:|
-| DuckDB on Parquet | Scan and filter | Measure on the generated dataset |
-| Polars on Parquet | Scan and filter | Measure on the generated dataset |
-| Polars on Lance | Indexed lookup | Measure on the generated dataset |
-| Native Lance | Indexed lookup | Measure on the generated dataset |
-| DuckDB on Lance (Arrow scan) | Indexed lookup with filter pushdown | Measure on the generated dataset |
-
-## Projection impact
-
-Compare full-row queries with projected queries on the same generated table:
-
-Use `--fields '*'` for all fields and a comma-separated `--fields` list such as
-`month,holder_id,date_time,drawn_total_keur` for projection. Record bytes read, IOPS,
-and elapsed time from each query run.
+For comparisons across Lance, Polars, and DuckDB, see
+[`notebooks/time_comparison.ipynb`](../notebooks/time_comparison.ipynb). Record
+the workload, partition, projected fields, row count, and elapsed time when
+comparing runs; results depend on the dataset and storage environment.

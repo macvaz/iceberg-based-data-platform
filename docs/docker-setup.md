@@ -121,9 +121,9 @@ The Parquet upload is optional; the primary aggregated-risk workflow writes Lanc
 The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
 
 - `GET /health`
-- `GET /datasets`
-- `GET /datasets/{name}/schema`
-- `GET /datasets/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time&limit=100`
+- `GET /tables`
+- `GET /tables/{name}`
+- `GET /tables/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time&limit=100`
 
 The API is available at `http://127.0.0.1:8000`. Open the interactive documentation at `http://127.0.0.1:8000/docs`.
 
@@ -137,7 +137,7 @@ uv run api
 Query a dataset with:
 
 ```bash
-curl -G 'http://127.0.0.1:8000/datasets/aggregated_risk/query' \
+curl -G 'http://127.0.0.1:8000/tables/aggregated_risk/query' \
   --data-urlencode 'indexes=month' \
   --data-urlencode 'values=202603' \
   --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \

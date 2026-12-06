@@ -1,7 +1,7 @@
 """Query Lance datasets using Lance directly and no Polars or DuckDB dependency.
 
 Example:
-    uv run query_native --indexes month --values 202603 --fields month,holder_id,date_time
+    GET /tables/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time
 """
 
 import time
