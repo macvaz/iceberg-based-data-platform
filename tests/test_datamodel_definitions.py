@@ -14,9 +14,14 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
     def test_aggregated_risk_schema_exposes_business_key(self):
         definition = definitions_module.get_table_definition("aggregated_risk")
+        schema = definition.to_schema()
 
         self.assertEqual(
-            definition.to_schema().metadata[b"business_key"], b"holder_id,month"
+            schema.metadata[b"business_key"], b"holder_id,month"
+        )
+        self.assertEqual(
+            schema.field("holder_id").metadata[b"domain_expr"],
+            b"ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
         )
 
 

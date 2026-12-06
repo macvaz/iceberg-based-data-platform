@@ -2,107 +2,11 @@
 
 from __future__ import annotations
 
-import calendar
-import datetime as dt
-import random
-import string
-
 import lance
-import pyarrow as pa
 
-from commons.data_generator import FieldValues, generate_table
-from commons.datamodel.definitions import TableDefinition, get_table_definition
+from commons.data_generator import generate_table
+from commons.datamodel.definitions import get_table_definition
 from commons.lance.catalog import LanceCatalog, get_lance_storage_options
-
-
-def _default_field_values(
-    definition: TableDefinition,
-    row_count: int,
-    seed: int | None,
-    fixed_values: dict[str, object] | None = None,
-) -> FieldValues:
-    """Build bounded sample domains for columns without declared code domains."""
-    rng = random.Random(seed)
-    domain_size = max(1, min(row_count, 256))
-    values: dict[str, list[object]] = {}
-    fixed_values = fixed_values or {}
-
-    for column in definition.columns:
-        if column.domain:
-            continue
-        if column.name in fixed_values:
-            values[column.name] = [fixed_values[column.name]]
-            continue
-
-        dtype = column.dtype
-        if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
-            if column.name == "holder_id":
-                field_values: list[object] = [
-                    f"ES{rng.randint(1_000_000, 9_999_999)}"
-                    f"{rng.choice(string.ascii_uppercase)}"
-                    for _ in range(domain_size)
-                ]
-            else:
-                prefix = column.name[: max(1, (column.length or 32) - 6)]
-                field_values = [f"{prefix}_{index:05d}" for index in range(domain_size)]
-            if column.length is not None:
-                field_values = [str(value)[-column.length :] for value in field_values]
-        elif pa.types.is_integer(dtype):
-            bit_width = dtype.bit_width
-            upper_bound = (
-                1 << (bit_width - (0 if pa.types.is_unsigned_integer(dtype) else 1))
-            ) - 1
-            upper_bound = min(upper_bound, 1_000_000)
-            field_values = [rng.randint(0, upper_bound) for _ in range(domain_size)]
-        elif pa.types.is_floating(dtype):
-            field_values = [rng.random() * 1_000_000 for _ in range(domain_size)]
-        elif pa.types.is_boolean(dtype):
-            field_values = [False, True]
-        elif pa.types.is_date(dtype):
-            if "month" in fixed_values and column.name == "date_time":
-                year, month_number = divmod(int(fixed_values["month"]), 100)
-                days_in_month = calendar.monthrange(year, month_number)[1]
-                field_values = [
-                    dt.date(year, month_number, rng.randint(1, days_in_month))
-                    for _ in range(domain_size)
-                ]
-            else:
-                start_date = dt.date(2000, 1, 1)
-                field_values = [
-                    start_date + dt.timedelta(days=rng.randrange(0, 13_000))
-                    for _ in range(domain_size)
-                ]
-        elif pa.types.is_timestamp(dtype):
-            if "month" in fixed_values and column.name == "date_time":
-                year, month_number = divmod(int(fixed_values["month"]), 100)
-                days_in_month = calendar.monthrange(year, month_number)[1]
-                field_values = [
-                    dt.datetime(
-                        year,
-                        month_number,
-                        rng.randint(1, days_in_month),
-                        rng.randrange(24),
-                        rng.randrange(60),
-                    )
-                    for _ in range(domain_size)
-                ]
-            else:
-                start = dt.datetime(2000, 1, 1)
-                field_values = [
-                    start + dt.timedelta(seconds=rng.randrange(0, 1_000_000_000))
-                    for _ in range(domain_size)
-                ]
-        else:
-            raise ValueError(
-                f"Cannot synthesize values for {column.name!r} with type {dtype}; "
-                "add a supported data type or declared code domain"
-            )
-
-        if column.nullable:
-            field_values.append(None)
-        values[column.name] = field_values
-
-    return values
 
 
 def generate_and_write(
@@ -127,18 +31,12 @@ def generate_and_write(
         year, month_number = divmod(month, 100)
         if year < 1 or not 1 <= month_number <= 12:
             raise ValueError("month must be in YYYYMM format")
-        fixed_values = {"month": month}
+        field_values = {"month": (month,)}
     else:
         if month is not None:
             raise ValueError("month can only be used with a month-partitioned table")
-        fixed_values = {}
+        field_values = {}
 
-    field_values = _default_field_values(
-        definition,
-        row_count,
-        seed,
-        fixed_values=fixed_values,
-    )
     table = generate_table(
         definition,
         field_values=field_values,

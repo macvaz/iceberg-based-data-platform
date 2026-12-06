@@ -67,6 +67,12 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertEqual(response["business_key"], ["holder_id", "month"])
         self.assertEqual(response["partition_columns"], ["month"])
         self.assertEqual(response["index_columns"], ["date_time", "holder_id"])
+        holder_id = next(
+            column for column in response["columns"] if column["name"] == "holder_id"
+        )
+        self.assertEqual(
+            holder_id["domain_expr"], "ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN"
+        )
         product_type = next(
             column for column in response["columns"] if column["name"] == "product_type"
         )

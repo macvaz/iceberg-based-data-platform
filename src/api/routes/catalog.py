@@ -25,6 +25,8 @@ def serialize_column(column: Any) -> dict[str, Any]:
         serialized["length"] = column.length
     if column.domain:
         serialized["domain"] = ", ".join(str(value.code) for value in column.domain)
+    if column.domain_expr:
+        serialized["domain_expr"] = column.domain_expr
     return serialized
 
 

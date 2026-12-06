@@ -75,9 +75,9 @@ def execute_query(
 @router.get("/tables/query", tags=["Queries"])
 def query_table_get(
     table_name: str = "aggregated_risk",
-    indexes: str = Query(..., description="Comma-separated condition columns"),
+    indexes: str = Query("month", description="Comma-separated condition columns"),
     values: str = Query(
-        ..., description="Comma-separated values in index-column order"
+        "202603", description="Comma-separated values in index-column order"
     ),
     fields: str = Query("*", description="Comma-separated returned columns, or '*'"),
     limit: int = Query(100, ge=1, le=10_000),

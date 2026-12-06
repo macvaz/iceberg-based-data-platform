@@ -31,6 +31,7 @@ class ColumnDefinition:
     desc: str = ""
     length: int | None = None
     domain: tuple[DomainValue, ...] = ()
+    domain_expr: str = ""
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -48,6 +49,8 @@ class ColumnDefinition:
             metadata["doc"] = self.desc
         if self.length is not None:
             metadata["max_length"] = str(self.length)
+        if self.domain_expr:
+            metadata["domain_expr"] = self.domain_expr
         if self.domain:
             metadata["codes"] = ",".join(self.codes)
             metadata["code_descriptions"] = json.dumps({v.code: v.description for v in self.domain})

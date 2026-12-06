@@ -18,7 +18,11 @@ AGGREGATED_RISK_TABLE = TableDefinition(
     description=TABLE_DESC,
     business_key=(HOLDER_ID, MONTH),
     columns=(
-        ColumnDefinition(HOLDER_ID, pa.string()),
+        ColumnDefinition(
+            HOLDER_ID,
+            pa.string(),
+            domain_expr="ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
+        ),
         ColumnDefinition(DATE_TIME, pa.timestamp("us")),
         ColumnDefinition(MONTH, pa.int32()),
         ColumnDefinition(RISK_TYPE, pa.string()),

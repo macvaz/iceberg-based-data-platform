@@ -1,4 +1,5 @@
 import datetime
+import re
 import unittest
 from enum import Enum
 from unittest.mock import patch
@@ -6,7 +7,7 @@ from unittest.mock import patch
 import pyarrow as pa
 
 from commons.data_generator import generate_table
-from commons.data_generator.service import _default_field_values, generate_and_write
+from commons.data_generator.service import generate_and_write
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
@@ -17,6 +18,36 @@ from commons.lance.table_metadata import get_table_metadata
 
 
 class GenerateTableTests(unittest.TestCase):
+    def test_domain_expression_generates_each_declared_alternative(self):
+        definition = TableDefinition(
+            name="example",
+            columns=(
+                ColumnDefinition(
+                    "holder_id",
+                    pa.string(),
+                    domain_expr="ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
+                ),
+            ),
+        )
+        values = generate_table(definition, row_count=100, seed=11).column(
+            "holder_id"
+        ).to_pylist()
+
+        first_pattern = r"ES\d{7}[A-Z]"
+        second_pattern = r"ES[A-Z]\d{7}"
+        third_pattern = r"US\d{8}"
+        self.assertTrue(
+            all(
+                re.fullmatch(
+                    rf"{first_pattern}|{second_pattern}|{third_pattern}", value
+                )
+                for value in values
+            )
+        )
+        self.assertTrue(any(re.fullmatch(first_pattern, value) for value in values))
+        self.assertTrue(any(re.fullmatch(second_pattern, value) for value in values))
+        self.assertTrue(any(re.fullmatch(third_pattern, value) for value in values))
+
     def test_generates_rows_with_values_from_each_field_domain(self):
         schema = pa.schema(
             [
@@ -92,21 +123,20 @@ class GenerateTableTests(unittest.TestCase):
 
     def test_registered_definition_can_generate_default_synthetic_values(self):
         definition = get_table_definition("aggregated_risk")
-        field_values = _default_field_values(definition, row_count=10, seed=11)
-
-        table = generate_table(
-            definition,
-            field_values=field_values,
-            row_count=10,
-            seed=11,
-        )
+        table = generate_table(definition, row_count=10, seed=11)
 
         self.assertEqual(table.num_rows, 10)
         self.assertTrue(table.schema.equals(definition.to_schema()))
         holder_ids = table.column("holder_id").to_pylist()
-        self.assertTrue(all(value.startswith("ES") for value in holder_ids))
-        self.assertTrue(all(value[2:9].isdigit() for value in holder_ids))
-        self.assertTrue(all(value[-1].isalpha() for value in holder_ids))
+        self.assertTrue(
+            all(
+                re.fullmatch(
+                    r"ES\d{7}[A-Z]|ES[A-Z]\d{7}|US\d{8}",
+                    value,
+                )
+                for value in holder_ids
+            )
+        )
         self.assertTrue(
             all(
                 isinstance(value, datetime.datetime)
@@ -131,15 +161,9 @@ class GenerateTableTests(unittest.TestCase):
 
     def test_partitioned_defaults_keep_month_and_date_time_consistent(self):
         definition = get_table_definition("aggregated_risk")
-        field_values = _default_field_values(
-            definition,
-            row_count=20,
-            seed=11,
-            fixed_values={"month": 202603},
-        )
         table = generate_table(
             definition,
-            field_values=field_values,
+            field_values={"month": (202603,)},
             row_count=20,
             seed=11,
         )
