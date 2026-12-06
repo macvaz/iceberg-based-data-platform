@@ -10,9 +10,7 @@ A benchmarking project for evaluating random-access and filtered query performan
 4. [Lance tools](docs/lance-tools.md)
 5. [Query performance](docs/query-performance.md)
 6. [Docker and S3 setup](docs/docker-setup.md)
-7. [Quick reference](#7-quick-reference)
-8. [Service URLs and API routes](#8-service-urls-and-api-routes)
-9. [OpenCode](docs/opencode.md)
+7. [Cheat sheet](#7-quick-reference)
 
 ## 1. Description
 
@@ -20,33 +18,35 @@ This repository focuses on the `aggregated_risk` table, backed by a Lance datase
 
 The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts. Clients resolve registered tables through the catalog and access standalone comparison files through S3.
 
-### 1.1 Source code layout
+### 1.1 Project layout
 
-The source code and configuration are organized as follows:
+The main source code, tests, and project configuration are organized as follows:
 
 ```text
 .
 ├── README.md
+├── bin/                         # Local service and S3 helper scripts
+├── docker/
+│   ├── compose.yaml
+│   └── query-api/Dockerfile
+├── docs/                        # Architecture, setup, and usage guides
+├── notebooks/                   # Interactive examples and benchmarks
 ├── pyproject.toml
 ├── uv.lock
-├── docker/
-│   ├── query-api
-│   │      └── Dockerfile
-│   └── compose.yaml
+├── tests/                       # API, data model, and generator tests
 ├── src/
 │   ├── api/
-│   │   ├── api.py
-│   │   ├── models/
-│   │   └── queries/
+│   │   ├── models/              # API request/response models
+│   │   ├── queries/             # DuckDB, Polars, and native Lance queries
+│   │   ├── routes/              # Catalog, table, generator, and query routes
+│   │   └── services/
 │   ├── commons/
-│   │   ├── constants.py
+│   │   ├── data_generator/      # Schema-driven synthetic data generation
 │   │   ├── datamodel/
 │   │   │   └── aggregated_risk/
-│   │   │       └── table.py
-│   │   └── lance/
-│   │       └── table_metadata.py
-├── notebooks/
-└── .venv/
+│   │   └── lance/               # Catalog, registration, and index operations
+│   └── etl/                     # Partition-reading examples
+└── .opencode/                   # Project-level OpenCode configuration
 ```
 
 ## 2. Technologies
@@ -81,103 +81,82 @@ See [Query performance](docs/query-performance.md) for REST query parameters, La
 
 See [Docker and S3 setup](docs/docker-setup.md) for starting local services, configuring environment variables, provisioning the bucket, and using the query API.
 
-## 7. Quick reference
+## 7. Cheat sheet
 
-Run `uv run api` to start the service, then use the REST endpoints below.
-Configure `.env` before using the object store or Lance catalog; see
-[Docker and S3 setup](docs/docker-setup.md).
-
-### Environment and services
+### 7.1 Installation
 
 | Command | Purpose |
 |---|---|
 | `uv sync` | Install the project and its dependencies. |
-| `./bin/start-docker-compose.sh` | Start the local SeaweedFS and API services. |
-| `./bin/stop-docker-compose.sh` | Stop the local services. |
-| `./bin/create-s3-catalog.sh` | Create or verify the configured S3 bucket. |
-| `uv run api` | Run the query API locally. |
 
-### Catalog
+
+### 7.2 Starting the service 
+
+Complete serive is define in a docker compose
+
+| Command | Purpose |
+|---|---|
+| `bin/start-docker-compose.sh` | Start the local SeaweedFS and API services. |
+| `bin/create-s3-catalog.sh` | Create configured S3 bucket (only first time) |
+| `bin/stop-docker-compose.sh` | Stop the local S3 service |
+
+### 7.3 FastAPI REST endpoints
+
+All FastAPI REST endpoints are available here: [API documentation](http://localhost:8000/docs) 
+
+#### Catalog
 
 | Operation | Purpose |
 |---|---|
 | `GET /catalog` | List available table definitions. |
-| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and declared indexes; defaults to `aggregated_risk`. |
+| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and declared indexes|
 
-### Table management
-
-| Endpoint | Purpose |
-|---|---|
-| `PUT /tables?table_name=...` | Register a table from its `TableDefinition`; defaults to `aggregated_risk`. |
-| `PUT /tables/indexes?table_name=...` | Create or rebuild the indexes declared in the TableDefinition; defaults to `aggregated_risk`. |
-| `DELETE /tables?table_name=...` | Delete a registered table; defaults to `aggregated_risk`. |
-
-### Data generator
+#### Table management
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /tables/data?table_name=...` | Generate and write data for a TableDefinition partition; defaults to `aggregated_risk`. |
+| `PUT /tables?table_name=...` | Register a table from its `TableDefinition` |
+| `PUT /tables/indexes?table_name=...` | Create or rebuild the indexes declared in the TableDefinition. |
+| `DELETE /tables?table_name=...` | Delete a registered table. |
 
-### Queries
+#### Data generator
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /tables/query?table_name=...` | Query a table; defaults to `aggregated_risk`. See [API routes](#8-service-urls-and-api-routes). |
+| `POST /tables/data?table_name=...` | Generate and write data for a TableDefinition partition. |
 
-For object-store setup, Parquet uploads, query options, and complete examples, use the detailed guides above.
+#### Queries
 
-### Local S3 deployment
+| Endpoint | Purpose |
+|---|---|
+| `GET /tables/query?table_name=...` | Query a table by different filtering criteria. |
+
+### 7.4 Local S3 deployment
 
 Start the local SeaweedFS and API containers, load host credentials and endpoint settings, and provision the catalog bucket:
 
 ```bash
-set -a
-source .env
-set +a
+source bin/env.sh
 
-docker compose -f docker/compose.yaml --env-file .env up -d --build
-./bin/create-s3-catalog.sh
+bin/start-docker-compose.sh
 ```
 
 Inspect buckets and objects, upload a Parquet file, or stop the local deployment:
 
 ```bash
-aws s3 ls --endpoint-url "$AWS_ENDPOINT_URL_S3"
+aws s3 ls
 
-aws s3 cp datasets/aggregated_risk.parquet \
-  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/aggregated_risk.parquet" \
-  --endpoint-url "$AWS_ENDPOINT_URL_S3"
+aws s3 cp datasets/aggregated_risk.parquet s3://datalake/staging/parquet/aggregated_risk.parquet
 
-aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
-  --endpoint-url "$AWS_ENDPOINT_URL_S3"
+aws s3 ls s3://datalake/staging/parquet/
 
-curl -X DELETE 'http://localhost:8000/tables?table_name=aggregated_risk&namespace=curated'
-
-./bin/stop-docker-compose.sh
+# Stoping the service
+bin/start-docker-compose.sh
 ```
 
 The example writes `s3://lakehouse/staging/parquet/aggregated_risk.parquet`.
 
-## 8. Service URLs and API routes
-
-These are the default local URLs from `docker/compose.yaml`. Replace `localhost`
-with the host running Docker when accessing the services remotely.
-
-### Application API
-
-| URL | Purpose |
-|---|---|
-| [API documentation](http://localhost:8000/docs) | Interactive documentation for all API endpoints. |
-
-### SeaweedFS services
-
-| URL | Purpose |
-|---|---|
-| [Filer](http://localhost:8888) | SeaweedFS Filer HTTP interface. |
-| [Master](http://localhost:9333) | SeaweedFS Master. [Cluster status](http://localhost:9333/cluster/status). |
-
-
-## 9. OpenCode
+### 7.5 Opencode
 
 This repository includes a project-level OpenCode configuration in
 `.opencode/opencode.json`. See the [OpenCode guide](docs/opencode.md) for its
