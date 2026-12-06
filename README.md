@@ -14,7 +14,7 @@ A benchmarking project for evaluating random-access and filtered query performan
 
 ## 1. Description
 
-This repository compares the same `hits` dataset stored in Apache Parquet and Lance. It benchmarks full scans, scalar-index lookups, projection pushdown, and native Lance filtering with DuckDB, Polars, and the Lance API.
+This repository focuses on the `aggregated_risk` dataset stored in Lance, with Apache Parquet as an optional comparison format. It covers schema-driven data generation, catalog registration, scalar-index lookups, projection pushdown, and querying with DuckDB, Polars, and the Lance API.
 
 The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts while client tools address datasets through the catalog and S3 APIs.
 
@@ -39,7 +39,8 @@ The source code and configuration are organized as follows:
 │   ├── commons/
 │   │   ├── constants.py
 │   │   ├── datamodel/
-│   │   │   └── aggregated_risk.py
+│   │   │   └── aggregated_risk/
+│   │   │       └── table.py
 │   │   └── lance/
 │   │       └── table_metadata.py
 ├── notebooks/
@@ -131,8 +132,8 @@ Inspect buckets and objects, upload a Parquet file, or stop the local deployment
 ```bash
 aws s3 ls --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
-aws s3 cp datasets/hits.parquet \
-  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/hits.parquet" \
+aws s3 cp datasets/aggregated_risk.parquet \
+  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/aggregated_risk.parquet" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
 aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
@@ -141,4 +142,4 @@ aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
 ./bin/stop-docker-compose.sh
 ```
 
-The example writes `s3://lakehouse/staging/parquet/hits.parquet` by default. Replace `hits.parquet` and the destination key when working with another dataset.
+The example writes `s3://lakehouse/staging/parquet/aggregated_risk.parquet`.

@@ -1,4 +1,4 @@
-## 6. Docker and S3 setup
+# Docker and S3 setup
 
 Start the local environment and provision the catalog bucket:
 
@@ -93,15 +93,15 @@ The read-only credentials are configured in `.env` using `SEAWEEDFS_S3_READONLY_
 
 ## Upload the Parquet dataset
 
-Load the project S3 settings and upload `datasets/hits.parquet` to the configured SeaweedFS bucket:
+Load the project S3 settings and upload `datasets/aggregated_risk.parquet` to the configured SeaweedFS bucket:
 
 ```bash
 set -a
 source .env
 set +a
 
-aws s3 cp datasets/hits.parquet \
-  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/hits.parquet" \
+aws s3 cp datasets/aggregated_risk.parquet \
+  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/aggregated_risk.parquet" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
 aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
@@ -111,10 +111,10 @@ aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
 This writes the object to:
 
 ```text
-s3://lakehouse/staging/parquet/hits.parquet
+s3://lakehouse/staging/parquet/aggregated_risk.parquet
 ```
 
-The destination key should change if the dataset name or benchmark layout changes. Replace `hits.parquet` in both the source and destination when uploading another dataset.
+The Parquet upload is optional; the primary aggregated-risk workflow writes Lance data directly through `generate_lance_data`.
 
 ## Query API
 
@@ -123,7 +123,7 @@ The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
 - `GET /health`
 - `GET /datasets`
 - `GET /datasets/{name}/schema`
-- `GET /datasets/{name}/query?indexes=UserID&values=15985305027620249815&fields=WatchID,EventDate&limit=100`
+- `GET /datasets/aggregated_risk/query?indexes=holder_id&values=holder_id_00000&fields=holder_id,data_date&limit=100`
 
 The API is available at `http://127.0.0.1:8000`. Open the interactive documentation at `http://127.0.0.1:8000/docs`.
 
@@ -137,10 +137,10 @@ uv run api
 Query a dataset with:
 
 ```bash
-curl -G 'http://127.0.0.1:8000/datasets/hits/query' \
-  --data-urlencode 'indexes=UserID,EventDate' \
-  --data-urlencode 'values=15985305027620249815,2013-07-15' \
-  --data-urlencode 'fields=WatchID,EventDate' \
+curl -G 'http://127.0.0.1:8000/datasets/aggregated_risk/query' \
+  --data-urlencode 'indexes=holder_id' \
+  --data-urlencode 'values=holder_id_00000' \
+  --data-urlencode 'fields=holder_id,data_date,product_type,drawn_total_keur' \
   --data-urlencode 'limit=100'
 ```
 

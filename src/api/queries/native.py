@@ -1,7 +1,7 @@
 """Query Lance datasets using Lance directly and no Polars or DuckDB dependency.
 
 Example:
-    uv run query_native --indexes UserID,EventDate --values "15985305027620249815,2013-07-15" --fields WatchID,EventDate
+    uv run query_native --indexes holder_id --values holder_id_00000 --fields holder_id,data_date
 """
 
 import time

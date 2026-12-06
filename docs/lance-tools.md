@@ -1,9 +1,9 @@
-## 4. Lance tools
+# Lance tools
 
 The shared dataset configuration is in `src/commons/constants.py`:
 
-- `DATASET_NAME` selects the default dataset name (`hits`).
-- `INDEX_COLUMNS` lists the configured BTREE index columns (`UserID`, `EventDate`, `ClientIP`, `RegionID`).
+- `DATASET_NAME` selects the default dataset name (`aggregated_risk`).
+- `INDEX_COLUMNS` lists the default BTREE index columns (`holder_id`, `data_date`).
 - `get_parquet_dataset_path(name)` returns `datasets/<name>.parquet`.
 - `get_lance_dataset_path(name)` returns `datasets/<name>.lance`.
 
@@ -14,10 +14,10 @@ uv run convert_from_parquet
 ```
 
 `convert_from_parquet` accepts one optional positional source path. By default, it
-uses `datasets/hits.parquet` and creates `datasets/hits.lance`:
+uses `datasets/aggregated_risk.parquet` and creates `datasets/aggregated_risk.lance`:
 
 ```bash
-uv run convert_from_parquet datasets/hits.parquet
+uv run convert_from_parquet datasets/aggregated_risk.parquet
 ```
 
 The conversion reports batch progress and writes the Lance dataset with 2,000,000
@@ -32,13 +32,12 @@ uv run create_indexes
 `create_indexes` accepts an optional Lance dataset path and `--columns`:
 
 ```bash
-uv run create_indexes datasets/hits.lance --columns WatchID EventTime
+uv run create_indexes datasets/aggregated_risk.lance --columns holder_id data_date
 ```
 
-- Positional `dataset` defaults to `datasets/hits.lance`.
+- Positional `dataset` defaults to `datasets/aggregated_risk.lance`.
 - `--columns` accepts one or more column names separated by spaces.
-- Omitting `--columns` creates BTREE indexes for `UserID`, `EventDate`, `ClientIP`,
-  and `RegionID`.
+- Omitting `--columns` creates BTREE indexes for `holder_id` and `data_date`.
 
 ## Remove Lance indexes
 
@@ -49,11 +48,11 @@ uv run drop_indexes
 `drop_indexes` accepts an optional Lance dataset path and `--indices`:
 
 ```bash
-uv run drop_indexes datasets/hits.lance --indices UserID EventDate
-uv run drop_indexes datasets/hits.lance --indices UserID_idx EventDate_idx
+uv run drop_indexes datasets/aggregated_risk.lance --indices holder_id data_date
+uv run drop_indexes datasets/aggregated_risk.lance --indices holder_id_idx data_date_idx
 ```
 
-- Positional `dataset` defaults to `datasets/hits.lance`.
+- Positional `dataset` defaults to `datasets/aggregated_risk.lance`.
 - `--indices` accepts index names or indexed column names.
 - Omitting `--indices` removes every active index.
 - After removal, the tool deletes orphaned UUID directories under `_indices` that

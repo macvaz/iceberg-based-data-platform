@@ -5,21 +5,14 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATASETS_DIR = PROJECT_ROOT / "datasets"
 
-DATASET_NAME = "hits"
-INDEX_COLUMN = "UserID"
-INDEX_VALUE = 15985305027620249815
-INDEX_COLUMNS = ["UserID", "EventDate"]
+DATASET_NAME = "aggregated_risk"
+INDEX_COLUMN = "holder_id"
+INDEX_VALUE = "holder_id_00000"
+INDEX_COLUMNS = ["holder_id", "data_date"]
 
-COLUMN_VALUE_FORMATS = {
-    "WatchID": "uint64",
-    "UserID": "uint64",
-    "RefererHash": "uint64",
-    "URLHash": "uint64",
-    "ClientIP": "ipv4",
-    "EventDate": "date",
-}
+COLUMN_VALUE_FORMATS: dict[str, str] = {}
 
-PARQUET_LOCATION = "s3://lakehouse/staging/parquet/hits.parquet"
+PARQUET_LOCATION = "s3://lakehouse/staging/parquet/aggregated_risk.parquet"
 
 
 def get_parquet_dataset_path(dataset_name: str) -> Path:

@@ -9,7 +9,7 @@ wheels/
 # Virtual environments
 .venv
 
-# ClickBench download and the converted Lance dataset
-hits.parquet
+# Aggregated-risk Parquet source and converted Lance dataset
+aggregated_risk.parquet
 *.crdownload
 *.lance/

@@ -1,8 +1,8 @@
-## 3. Data architecture
+# Data architecture
 
 ## Data access
 
-Lance datasets use `UserID`, `EventDate`, `ClientIP`, and `RegionID` BTREE indexes. Parquet remains useful as a portable analytical baseline. The table catalog can expose both formats as catalog-managed tables rather than requiring applications to know local filesystem paths.
+The aggregated-risk Lance dataset can use BTREE indexes on fields such as `holder_id` and `data_date`. Parquet remains an optional portable comparison format. The table catalog exposes the table location and schema without requiring applications to hard-code object-store paths.
 
 ```text
       Query API 
@@ -30,14 +30,14 @@ s3://lakehouse/
 ├── catalog/                 # Lance Directory Catalog root
 │   ├── __manifest/          # V2 namespace and table manifest table
 │   ├── curated/             # Curated-domain namespace
-│   │   └── hits.lance/
+│   │   └── aggregated_risk.lance/
 │   │       ├── data/
 │   │       ├── _versions/
 │   │       ├── _transactions/
 │   │       └── _indices/
 ├── staging/                 
 │   └── parquet/             # Parquet datasets
-|       └── hits.parquet     # Hits dataset in parquet format
+|       └── aggregated_risk.parquet
 ```
 
 The Lance catalog is rooted at `s3://lakehouse/catalog/`. Each table directory contains its own Lance data, manifests, transactions, and indexes. Raw source files remain under `lakehouse/landing/` until validation and conversion, while governed Lance tables live under `lakehouse/catalog/<namespace>/`.
