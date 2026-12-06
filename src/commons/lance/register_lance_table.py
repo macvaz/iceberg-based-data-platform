@@ -31,7 +31,7 @@ def register_lance_table(
     bucket = required_env("LANCE_CATALOG_BUCKET")
 
     catalog = build_catalog()
-    table_metadata = get_table_metadata(dataset)
+    table_metadata = get_table_metadata(dataset, namespace)
     table_relative_location = (
         f"{namespace}/{dataset}"
         if table_metadata.partition_columns

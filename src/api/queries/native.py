@@ -1,7 +1,7 @@
 """Query Lance datasets using Lance directly and no Polars or DuckDB dependency.
 
 Example:
-    uv run query_native --indexes holder_id --values holder_id_00000 --fields holder_id,data_date
+    uv run query_native --indexes month --values 202603 --fields month,holder_id,date_time
 """
 
 import time
@@ -9,7 +9,7 @@ from typing import Any
 
 import lance
 
-from commons.constants import DATASET_NAME
+from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 from .base import QueryBase
 
@@ -128,7 +128,9 @@ class NativeQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
-        dataset_name = args.lance if args.lance is not None else DATASET_NAME
+        dataset_name = (
+            args.lance if args.lance is not None else AGGREGATED_RISK_TABLE.name
+        )
         dataset_location = self.get_lance_location(
             dataset_name, args.namespace, column_values
         )

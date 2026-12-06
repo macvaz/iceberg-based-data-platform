@@ -15,12 +15,12 @@ from .domain import *
 # Table definitions
 # ---------------------------------------------------------------------------
 AGGREGATED_RISK_TABLE = TableDefinition(
-    name="aggregated_risk",
+    name=TABLE_NAME,
     description=TABLE_DESC,
     columns=(
         ColumnDefinition(HOLDER_ID, pa.string()),
         ColumnDefinition(DATE_TIME, pa.date32()),
-        ColumnDefinition(PERIOD, pa.int32()),
+        ColumnDefinition(MONTH, pa.int32()),
         ColumnDefinition(RISK_TYPE, pa.string()),
         ColumnDefinition(PRODUCT_TYPE, pa.string(),
             domain=PRODUCT_TYPE_VALUES, 
@@ -59,9 +59,11 @@ AGGREGATED_RISK_TABLE = TableDefinition(
             nullable=True,
             domain=OPERATION_STATUS_VALUES,
             length=3),
-        ColumnDefinition(DRAWN_TOTAL_KEUR, pa.int64()),
-        ColumnDefinition(DRAWN_OVERDUE_KEUR, pa.int64()),
-        ColumnDefinition(DRAWN_DEFAULT_INTEREST_EXPENSES_KEUR, pa.int64()),
-        ColumnDefinition(UNDRAWN_KEUR, pa.int64()),
-    )
+        ColumnDefinition(DRAWN_TOTAL, pa.int64()),
+        ColumnDefinition(DRAWN_OVERDUE, pa.int64()),
+        ColumnDefinition(DRAWN_DEFAULT_INTEREST, pa.int64()),
+        ColumnDefinition(UNDRAWN, pa.int64()),
+    ),
+    partition_columns=(MONTH,),
+    index_columns=(DATE_TIME, HOLDER_ID),
 )

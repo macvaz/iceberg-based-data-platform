@@ -11,6 +11,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 
 from commons.lance.catalog import LanceCatalog
+from commons.lance.table_metadata import get_table_metadata
 
 from .models import QueryResponse
 from .queries.native import NativeQuery
@@ -35,6 +36,16 @@ async def lifespan(_: FastAPI):
 
     if prewarm_enabled:
         for dataset_name in list_dataset_names():
+            if lance_catalog.is_partitioned(dataset_name):
+                datasets.append(
+                    {
+                        "dataset": dataset_name,
+                        "warmed_indexes": [],
+                        "warm_up_time_ms": 0,
+                        "reason": "Partitioned datasets require an explicit partition value",
+                    }
+                )
+                continue
             location = get_dataset_location(dataset_name)
             warmed, elapsed = native_query.warm_up_indexes(location)
             datasets.append(
@@ -74,11 +85,15 @@ def list_datasets() -> dict[str, list[str]]:
 
 @api.get("/datasets/{dataset_name}/schema")
 def dataset_schema(dataset_name: str) -> dict[str, Any]:
-    location = get_dataset_location(dataset_name)
-    dataset = native_query.get_dataset(location)
+    if lance_catalog.is_partitioned(dataset_name):
+        location = lance_catalog.get_location(dataset_name)
+        schema = get_table_metadata(dataset_name, CATALOG_NAMESPACE).schema
+    else:
+        location = get_dataset_location(dataset_name)
+        schema = native_query.get_dataset(location).schema
     fields = [
         {"name": field.name, "type": str(field.type), "nullable": field.nullable}
-        for field in dataset.schema
+        for field in schema
     ]
     return {"dataset": dataset_name, "path": location, "fields": fields}
 
@@ -90,15 +105,6 @@ def execute_query(
     requested_columns: list[str] | None,
     limit: int,
 ) -> QueryResponse:
-    location = get_dataset_location(dataset_name)
-    dataset = native_query.get_dataset(location)
-
-    for column in index_names:
-        if column not in dataset.schema.names:
-            raise HTTPException(
-                status_code=422, detail=f"Unknown condition column: {column}"
-            )
-
     column_values: dict[str, object] = {}
     for column, raw_value in zip(index_names, raw_values, strict=True):
         if not raw_value:
@@ -109,6 +115,15 @@ def execute_query(
             column_values[column] = native_query.parse_column_value(column, raw_value)
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    location = get_dataset_location(dataset_name, column_values)
+    dataset = native_query.get_dataset(location)
+
+    for column in index_names:
+        if column not in dataset.schema.names:
+            raise HTTPException(
+                status_code=422, detail=f"Unknown condition column: {column}"
+            )
 
     lance_filter = native_query.build_lance_filter(column_values)
 
@@ -209,16 +224,31 @@ def validate_dataset_name(dataset_name: str) -> None:
         raise HTTPException(status_code=400, detail="Invalid dataset name")
 
 
-def get_dataset_location(dataset_name: str) -> str:
+def get_dataset_location(
+    dataset_name: str,
+    column_values: dict[str, object] | None = None,
+) -> str:
     validate_dataset_name(dataset_name)
     if dataset_name not in list_dataset_names():
         raise HTTPException(
             status_code=404, detail=f"Lance dataset not found: {dataset_name}"
         )
     try:
+        if lance_catalog.is_partitioned(dataset_name):
+            if column_values is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Partition value is required for dataset: {dataset_name}",
+                )
+            _, partition_value = lance_catalog.get_partition_value(
+                dataset_name, column_values
+            )
+            return lance_catalog.get_partition_location(
+                dataset_name, partition_value
+            )
         return lance_catalog.get_location(dataset_name)
-    except RuntimeError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 def main() -> None:

@@ -1,17 +1,19 @@
 import datetime
 import unittest
 from enum import Enum
+from unittest.mock import patch
 
 import pyarrow as pa
 
 from commons.data_generator import generate_table
-from commons.data_generator.cli import _default_field_values
+from commons.data_generator.cli import _default_field_values, generate_and_write
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
     TableDefinition,
     get_table_definition,
 )
+from commons.lance.table_metadata import get_table_metadata
 
 
 class GenerateTableTests(unittest.TestCase):
@@ -98,6 +100,58 @@ class GenerateTableTests(unittest.TestCase):
 
         self.assertEqual(table.num_rows, 10)
         self.assertTrue(table.schema.equals(definition.to_schema()))
+
+    def test_aggregated_risk_declares_month_partition(self):
+        definition = get_table_definition("aggregated_risk")
+        metadata = get_table_metadata("aggregated_risk")
+
+        self.assertEqual(definition.partition_columns, ("month",))
+        self.assertEqual(definition.index_columns, ("date_time", "holder_id"))
+        self.assertEqual(
+            tuple(partition.name for partition in metadata.partition_columns),
+            ("month",),
+        )
+        self.assertIn("lance.partition-table", metadata.namespace_properties)
+
+    def test_partitioned_defaults_keep_month_and_date_time_consistent(self):
+        definition = get_table_definition("aggregated_risk")
+        field_values = _default_field_values(
+            definition,
+            row_count=20,
+            seed=11,
+            fixed_values={"month": 202603},
+        )
+        table = generate_table(
+            definition,
+            field_values=field_values,
+            row_count=20,
+            seed=11,
+        )
+
+        self.assertEqual(set(table.column("month").to_pylist()), {202603})
+        self.assertTrue(
+            all(value.month == 3 for value in table.column("date_time").to_pylist())
+        )
+
+    def test_partitioned_cli_writes_to_the_selected_partition(self):
+        with patch("commons.data_generator.cli.LanceCatalog") as catalog_type:
+            result = generate_and_write(
+                "aggregated_risk",
+                row_count=3,
+                month=202603,
+                seed=5,
+            )
+
+        self.assertIs(result, catalog_type.return_value.write_partitioned_batch.return_value)
+        call = catalog_type.return_value.write_partitioned_batch.call_args
+        self.assertEqual(call.args[:2], ("aggregated_risk",))
+        self.assertEqual(call.kwargs["partition_value"], 202603)
+        self.assertEqual(call.kwargs["mode"], "append")
+        self.assertEqual({row["month"] for row in call.kwargs["rows"]}, {202603})
+
+    def test_partitioned_cli_requires_month(self):
+        with self.assertRaisesRegex(ValueError, "--month is required"):
+            generate_and_write("aggregated_risk", row_count=1)
 
     def test_rejects_missing_field_domain(self):
         schema = pa.schema([pa.field("value", pa.int64())])

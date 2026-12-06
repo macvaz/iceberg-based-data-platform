@@ -2,7 +2,7 @@
 
 ## Data access
 
-The aggregated-risk Lance dataset can use BTREE indexes on fields such as `holder_id` and `data_date`. Parquet remains an optional portable comparison format. The table catalog exposes the table location and schema without requiring applications to hard-code object-store paths.
+The aggregated-risk Lance dataset is partitioned by `month` and can use BTREE indexes on fields such as `holder_id` and `date_time`. Parquet remains an optional portable comparison format. The table catalog exposes the table location and schema without requiring applications to hard-code object-store paths.
 
 ```text
       Query API 
@@ -30,11 +30,13 @@ s3://lakehouse/
 ├── catalog/                 # Lance Directory Catalog root
 │   ├── __manifest/          # V2 namespace and table manifest table
 │   ├── curated/             # Curated-domain namespace
-│   │   └── aggregated_risk.lance/
-│   │       ├── data/
-│   │       ├── _versions/
+│   │   └── aggregated_risk/
 │   │       ├── _transactions/
-│   │       └── _indices/
+│   │       ├── _versions/
+│   │       ├── data/
+│   │       ├── month=202601.lance/
+│   │       ├── month=202602.lance/
+│   │       └── month=202603.lance/
 ├── staging/                 
 │   └── parquet/             # Parquet datasets
 |       └── aggregated_risk.parquet

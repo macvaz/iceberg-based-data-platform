@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from .delete_table import delete_lance_table
 from .table_metadata import PartitionColumn, TableMetadata
 
 __all__ = [
@@ -9,6 +10,7 @@ __all__ = [
     "PartitionColumn",
     "TableMetadata",
     "build_catalog",
+    "delete_lance_table",
     "get_lance_storage_options",
     "load_env_file",
     "required_env",
@@ -17,7 +19,7 @@ __all__ = [
 
 def __getattr__(name: str) -> Any:
     """Load catalog symbols lazily to avoid datamodel/catalog import cycles."""
-    if name in __all__:
+    if name in {"LanceCatalog", "build_catalog", "get_lance_storage_options", "load_env_file", "required_env"}:
         from . import catalog
 
         return getattr(catalog, name)

@@ -44,12 +44,20 @@ class TableMetadata:
         return properties
 
 
-def get_table_metadata(name: str) -> TableMetadata:
+def get_table_metadata(name: str, namespace: str = "curated") -> TableMetadata:
     """Resolve metadata for a registered Lance table."""
-    from commons.datamodel.aggregated_risk import AGGREGATED_RISK_TABLE
+    from commons.datamodel.definitions import get_table_definition
 
-    tables = {AGGREGATED_RISK_TABLE.name: AGGREGATED_RISK_TABLE}
     try:
-        return tables[name]
+        definition = get_table_definition(name)
     except KeyError as error:
         raise KeyError(f"Unknown table metadata: {name}") from error
+    return TableMetadata(
+        name=definition.name,
+        namespace=namespace,
+        schema=definition.to_schema(),
+        partition_columns=tuple(
+            PartitionColumn(column_name)
+            for column_name in definition.partition_columns
+        ),
+    )

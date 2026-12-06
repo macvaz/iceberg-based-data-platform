@@ -123,7 +123,7 @@ The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
 - `GET /health`
 - `GET /datasets`
 - `GET /datasets/{name}/schema`
-- `GET /datasets/aggregated_risk/query?indexes=holder_id&values=holder_id_00000&fields=holder_id,data_date&limit=100`
+- `GET /datasets/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time&limit=100`
 
 The API is available at `http://127.0.0.1:8000`. Open the interactive documentation at `http://127.0.0.1:8000/docs`.
 
@@ -138,9 +138,9 @@ Query a dataset with:
 
 ```bash
 curl -G 'http://127.0.0.1:8000/datasets/aggregated_risk/query' \
-  --data-urlencode 'indexes=holder_id' \
-  --data-urlencode 'values=holder_id_00000' \
-  --data-urlencode 'fields=holder_id,data_date,product_type,drawn_total_keur' \
+  --data-urlencode 'indexes=month' \
+  --data-urlencode 'values=202603' \
+  --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
   --data-urlencode 'limit=100'
 ```
 

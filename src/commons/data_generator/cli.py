@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import calendar
 import datetime as dt
 import random
 
@@ -18,14 +19,19 @@ def _default_field_values(
     definition: TableDefinition,
     row_count: int,
     seed: int | None,
+    fixed_values: dict[str, object] | None = None,
 ) -> FieldValues:
     """Build bounded sample domains for columns without declared code domains."""
     rng = random.Random(seed)
     domain_size = max(1, min(row_count, 256))
     values: dict[str, list[object]] = {}
+    fixed_values = fixed_values or {}
 
     for column in definition.columns:
         if column.domain:
+            continue
+        if column.name in fixed_values:
+            values[column.name] = [fixed_values[column.name]]
             continue
 
         dtype = column.dtype
@@ -48,11 +54,19 @@ def _default_field_values(
         elif pa.types.is_boolean(dtype):
             field_values = [False, True]
         elif pa.types.is_date(dtype):
-            start_date = dt.date(2000, 1, 1)
-            field_values = [
-                start_date + dt.timedelta(days=rng.randrange(0, 13_000))
-                for _ in range(domain_size)
-            ]
+            if "month" in fixed_values and column.name == "date_time":
+                year, month_number = divmod(int(fixed_values["month"]), 100)
+                days_in_month = calendar.monthrange(year, month_number)[1]
+                field_values = [
+                    dt.date(year, month_number, rng.randint(1, days_in_month))
+                    for _ in range(domain_size)
+                ]
+            else:
+                start_date = dt.date(2000, 1, 1)
+                field_values = [
+                    start_date + dt.timedelta(days=rng.randrange(0, 13_000))
+                    for _ in range(domain_size)
+                ]
         elif pa.types.is_timestamp(dtype):
             start = dt.datetime(2000, 1, 1)
             field_values = [
@@ -76,12 +90,34 @@ def generate_and_write(
     table_name: str,
     row_count: int,
     namespace: str = "curated",
-    mode: str = "create",
+    mode: str = "append",
     seed: int | None = None,
+    month: int | None = None,
 ) -> lance.LanceDataset:
     """Generate a table by definition name and write it to its catalog location."""
     definition = get_table_definition(table_name)
-    field_values = _default_field_values(definition, row_count, seed)
+    if definition.partition_columns:
+        if definition.partition_columns != ("month",):
+            raise ValueError(
+                "Synthetic generation currently supports only a single 'month' partition"
+            )
+        if month is None:
+            raise ValueError("--month is required for the partitioned aggregated_risk table")
+        year, month_number = divmod(month, 100)
+        if year < 1 or not 1 <= month_number <= 12:
+            raise ValueError("--month must be in YYYYMM format")
+        fixed_values = {"month": month}
+    else:
+        if month is not None:
+            raise ValueError("--month can only be used with a month-partitioned table")
+        fixed_values = {}
+
+    field_values = _default_field_values(
+        definition,
+        row_count,
+        seed,
+        fixed_values=fixed_values,
+    )
     table = generate_table(
         definition,
         field_values=field_values,
@@ -90,6 +126,14 @@ def generate_and_write(
     )
 
     catalog = LanceCatalog(namespace)
+    if definition.partition_columns:
+        return catalog.write_partitioned_batch(
+            table_name,
+            partition_value=month,
+            rows=table.to_pylist(),
+            mode=mode,
+        )
+
     location = catalog.get_location(table_name)
     return lance.write_dataset(
         table,
@@ -115,10 +159,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Registered Lance catalog namespace (default: curated)",
     )
     parser.add_argument(
+        "--month",
+        type=int,
+        help="YYYYMM identity partition to write (required for aggregated_risk)",
+    )
+    parser.add_argument(
         "--mode",
         choices=("create", "append", "overwrite"),
-        default="create",
-        help="Lance write mode (default: create)",
+        default="append",
+        help="Lance write mode for the selected month partition (default: append)",
     )
     parser.add_argument("--seed", type=int, help="Seed for reproducible random values")
     return parser
@@ -135,6 +184,7 @@ def main() -> None:
         namespace=args.namespace,
         mode=args.mode,
         seed=args.seed,
+        month=args.month,
     )
     print(f"Wrote {args.rows:,} rows to {dataset.uri}")
 

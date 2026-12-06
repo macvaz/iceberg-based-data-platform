@@ -6,7 +6,8 @@ from pathlib import Path
 
 import polars as pl
 
-from commons.constants import DATASET_NAME, PARQUET_LOCATION
+from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from commons.lance.catalog import load_env_file, required_env
 
 from .base import QueryBase
 
@@ -57,6 +58,12 @@ class PolarsQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
+        load_env_file()
+        parquet_location = (
+            f"s3://{required_env('LANCE_CATALOG_BUCKET')}"
+            f"/staging/parquet/{AGGREGATED_RISK_TABLE.name}.parquet"
+        )
+
         selected_formats: list[tuple[str, str | Path, Callable[..., pl.LazyFrame]]] = []
         if args.lance is not None:
             lance_location = self.get_lance_location(
@@ -73,7 +80,7 @@ class PolarsQuery(QueryBase):
             selected_formats.append(
                 (
                     "Parquet",
-                    PARQUET_LOCATION,
+                    parquet_location,
                     lambda path: pl.scan_parquet(
                         path,
                         storage_options={
@@ -88,10 +95,10 @@ class PolarsQuery(QueryBase):
             )
         if not selected_formats:
             lance_location = self.get_lance_location(
-                DATASET_NAME, args.namespace, column_values
+                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
             )
             lance_dataset = self.open_lance_dataset(
-                DATASET_NAME, args.namespace, column_values
+                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
             )
             selected_formats.append(
                 ("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset))

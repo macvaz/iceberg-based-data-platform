@@ -2,13 +2,15 @@
 
 import time
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import duckdb
 import lance
 import pyarrow as pa
 
-from commons.constants import DATASET_NAME, PARQUET_LOCATION
+from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from commons.lance.catalog import load_env_file, required_env
 
 from .base import QueryBase
 
@@ -20,6 +22,8 @@ class DuckDBQuery(QueryBase):
         return '"' + identifier.replace('"', '""') + '"'
 
     def format_sql_value(self, value: object) -> str:
+        if isinstance(value, date):
+            return f"DATE '{value.isoformat()}'"
         if isinstance(value, str):
             return "'" + value.replace("'", "''") + "'"
         if isinstance(value, bool):
@@ -147,10 +151,15 @@ class DuckDBQuery(QueryBase):
             )
             selected_formats.append(("Lance", lance_location, self.query_lance))
         if args.parquet is not None:
-            selected_formats.append(("Parquet", PARQUET_LOCATION, self.query_parquet))
+            load_env_file()
+            parquet_location = (
+                f"s3://{required_env('LANCE_CATALOG_BUCKET')}"
+                f"/staging/parquet/{AGGREGATED_RISK_TABLE.name}.parquet"
+            )
+            selected_formats.append(("Parquet", parquet_location, self.query_parquet))
         if not selected_formats:
             lance_location = self.get_lance_location(
-                DATASET_NAME, args.namespace, column_values
+                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
             )
             selected_formats.append(("Lance", lance_location, self.query_lance))
 

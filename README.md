@@ -101,8 +101,9 @@ Run commands from the repository root. Configure `.env` before using the object 
 | `uv run create_indexes [DATASET] [--columns ...]` | Create Lance indexes. |
 | `uv run drop_indexes [DATASET] [--indices ...]` | Remove Lance indexes. |
 | `uv run register_lance_table [--namespace curated] [--dataset aggregated_risk]` | Register a table in the Lance catalog. |
-| `uv run generate_lance_data TABLE [--rows N] [--seed N] [--mode MODE]` | Generate synthetic rows and write them to the registered S3-backed table. Modes: `create`, `append`, or `overwrite`. |
-| `uv run partition_read_examples --month YYYYMM [--engine ENGINE]` | Run partition-read examples with `native`, `polars`, `duckdb`, or `all`. |
+| `uv run delete_lance_table TABLE [--namespace curated]` | Delete a table from the Lance catalog. |
+| `uv run generate_lance_data TABLE --month YYYYMM [--rows N] [--seed N] [--mode MODE]` | Generate a monthly partition and append it to the registered S3-backed table. Modes: `create`, `append`, or `overwrite`. |
+| `uv run partition_read_examples --month YYYYMM [--holder-id ID] [--engine ENGINE]` | Read one month partition with `native`, `polars`, `duckdb`, or `all`. |
 
 ### Queries
 
@@ -138,6 +139,8 @@ aws s3 cp datasets/aggregated_risk.parquet \
 
 aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
+
+curl -X DELETE "http://localhost:8888/buckets/lakehouse/catalog/curated/aggregated_risk/?recursive=true"
 
 ./bin/stop-docker-compose.sh
 ```

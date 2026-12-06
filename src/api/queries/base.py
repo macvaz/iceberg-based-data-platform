@@ -6,14 +6,10 @@ import re
 from datetime import date
 
 import lance
+import pyarrow as pa
 from lance.dataset import LanceDataset
 
-from commons.constants import (
-    COLUMN_VALUE_FORMATS,
-    DATASET_NAME,
-    INDEX_COLUMN,
-    INDEX_VALUE,
-)
+from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from commons.lance.catalog import (
     LanceCatalog,
     build_catalog,
@@ -28,17 +24,33 @@ class QueryBase:
 
     def build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(description=__doc__)
-        parser.add_argument("--lance", nargs="?", const=DATASET_NAME, metavar="DATASET")
         parser.add_argument(
-            "--parquet", nargs="?", const=DATASET_NAME, metavar="DATASET"
+            "--lance",
+            nargs="?",
+            const=AGGREGATED_RISK_TABLE.name,
+            metavar="DATASET",
+        )
+        parser.add_argument(
+            "--parquet",
+            nargs="?",
+            const=AGGREGATED_RISK_TABLE.name,
+            metavar="DATASET",
         )
         parser.add_argument(
             "--namespace", default="curated", help="Lance catalog namespace"
         )
         parser.add_argument(
-            "--indexes", default=INDEX_COLUMN, help="comma-separated index names"
+            "--indexes",
+            default=AGGREGATED_RISK_TABLE.partition_columns[0]
+            if AGGREGATED_RISK_TABLE.partition_columns
+            else "",
+            help="comma-separated index names",
         )
-        parser.add_argument("--values", default=str(INDEX_VALUE), metavar="VALUES")
+        parser.add_argument(
+            "--values",
+            default="202603",
+            metavar="VALUES",
+        )
         parser.add_argument(
             "--fields", default="*", help="comma-separated result fields or '*'"
         )
@@ -111,6 +123,8 @@ class QueryBase:
         return fields
 
     def format_lance_value(self, value: object) -> str:
+        if isinstance(value, date):
+            return f"DATE '{value.isoformat()}'"
         if isinstance(value, str):
             escaped = value.replace("\\", "\\\\").replace("'", "\\'")
             return f"'{escaped}'"
@@ -200,19 +214,22 @@ class QueryBase:
 
     def parse_column_value(self, column: str, raw_value: str) -> object:
         """Convert one human-readable value for Lance and Parquet queries."""
-        value_format = COLUMN_VALUE_FORMATS.get(column)
-        if value_format == "date":
+        column_definition = next(
+            (
+                candidate
+                for candidate in AGGREGATED_RISK_TABLE.columns
+                if candidate.name == column
+            ),
+            None,
+        )
+        if column_definition is not None and pa.types.is_date(column_definition.dtype):
             try:
                 event_date = date.fromisoformat(raw_value)
             except ValueError as error:
                 raise SystemExit(
                     f"Invalid {column} '{raw_value}'. Use YYYY-MM-DD format."
                 ) from error
-            return (event_date - date(1970, 1, 1)).days
-        if value_format == "ipv4":
-            return self.parse_ipv4(raw_value)
-        if value_format == "uint64":
-            return self.parse_uint64(raw_value, column)
+            return event_date
         return self.parse_value(raw_value)
 
     def load_env_file(self) -> None:
@@ -245,7 +262,7 @@ class QueryBase:
                 )
             except (RuntimeError, ValueError) as error:
                 raise SystemExit(str(error)) from error
-            return catalog.open_partition(dataset_name, partition_value)
+            return catalog.get_partition_location(dataset_name, partition_value)
         try:
             return catalog.get_location(dataset_name)
         except RuntimeError as error:

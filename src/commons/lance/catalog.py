@@ -14,8 +14,9 @@ from lance_namespace_urllib3_client.models.describe_table_request import (
 )
 from lance_namespace_urllib3_client.models.list_tables_request import ListTablesRequest
 
-from commons.constants import PROJECT_ROOT
 from commons.lance.table_metadata import get_table_metadata
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 
 def load_env_file(path: Path = PROJECT_ROOT / ".env") -> None:
@@ -108,7 +109,7 @@ class LanceCatalog:
 
     def get_partition_location(self, table_name: str, partition_value: object) -> str:
         """Build the S3 location for an identity partition."""
-        metadata = get_table_metadata(table_name)
+        metadata = get_table_metadata(table_name, self.namespace)
         if not metadata.partition_columns:
             raise RuntimeError(f"Table is not partitioned: {table_name}")
         partition = metadata.partition_columns[0]
@@ -132,7 +133,7 @@ class LanceCatalog:
         mode: str = "append",
     ) -> LanceDataset:
         """Write rows to an identity partition using the table PyArrow schema."""
-        metadata = get_table_metadata(table_name)
+        metadata = get_table_metadata(table_name, self.namespace)
         if not metadata.partition_columns:
             raise RuntimeError(f"Table is not partitioned: {table_name}")
 
@@ -161,7 +162,9 @@ class LanceCatalog:
 
     def is_partitioned(self, table_name: str) -> bool:
         """Return whether table metadata declares explicit Lance partitions."""
-        return bool(get_table_metadata(table_name).partition_columns)
+        return bool(
+            get_table_metadata(table_name, self.namespace).partition_columns
+        )
 
     def get_partition_value(
         self,
@@ -169,7 +172,7 @@ class LanceCatalog:
         column_values: dict[str, object],
     ) -> tuple[str, object]:
         """Resolve the required partition column and value for one partition query."""
-        metadata = get_table_metadata(table_name)
+        metadata = get_table_metadata(table_name, self.namespace)
         if not metadata.partition_columns:
             raise RuntimeError(f"Table is not partitioned: {table_name}")
 

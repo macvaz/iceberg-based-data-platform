@@ -37,17 +37,18 @@ def resolved_partition(
     return catalog, catalog.get_partition_location(table_name, partition_value)
 
 
-def lance_filter(client_id: int | None, month: int) -> str:
+def lance_filter(holder_id: str | None, month: int) -> str:
     filters = ["`month` = " + str(month)]
-    if client_id is not None:
-        filters.append("`client_id` = " + str(client_id))
+    if holder_id is not None:
+        escaped_holder_id = holder_id.replace("\\", "\\\\").replace("'", "\\'")
+        filters.append(f"`holder_id` = '{escaped_holder_id}'")
     return " AND ".join(filters)
 
 
 def read_native(
     location: str,
     month: int,
-    client_id: int | None,
+    holder_id: str | None,
 ) -> tuple[Any, float]:
     """Read the explicitly selected partition with the Lance native scanner."""
     dataset = lance.dataset(
@@ -55,14 +56,14 @@ def read_native(
         storage_options=get_lance_storage_options(),
     )
     started = time.perf_counter()
-    table = dataset.scanner(filter=lance_filter(client_id, month)).to_table()
+    table = dataset.scanner(filter=lance_filter(holder_id, month)).to_table()
     return table, time.perf_counter() - started
 
 
 def read_polars(
     location: str,
     month: int,
-    client_id: int | None,
+    holder_id: str | None,
 ) -> tuple[pl.DataFrame, float]:
     """Read the partition through Lance and continue with Polars lazy filtering."""
     dataset = lance.dataset(
@@ -74,8 +75,8 @@ def read_polars(
         storage_options=get_lance_storage_options(),
     )
     frame = frame.filter(pl.col("month") == month)
-    if client_id is not None:
-        frame = frame.filter(pl.col("client_id") == client_id)
+    if holder_id is not None:
+        frame = frame.filter(pl.col("holder_id") == holder_id)
 
     started = time.perf_counter()
     result = frame.collect()
@@ -85,7 +86,7 @@ def read_polars(
 def read_duckdb(
     location: str,
     month: int,
-    client_id: int | None,
+    holder_id: str | None,
 ) -> tuple[Any, float]:
     """Use Lance as the partition reader, then execute SQL through DuckDB.
 
@@ -97,19 +98,20 @@ def read_duckdb(
         location,
         storage_options=get_lance_storage_options(),
     )
-    arrow_table = dataset.scanner(filter=lance_filter(client_id, month)).to_table()
+    arrow_table = dataset.scanner(filter=lance_filter(holder_id, month)).to_table()
 
     started = time.perf_counter()
     connection = duckdb.connect()
     connection.register("partition_result", arrow_table)
     conditions = [f"month = {month}"]
-    if client_id is not None:
-        conditions.append(f"client_id = {client_id}")
+    if holder_id is not None:
+        escaped_holder_id = holder_id.replace("'", "''")
+        conditions.append(f"holder_id = '{escaped_holder_id}'")
     sql = (
-        "SELECT month, client_id, amount "
+        "SELECT month, holder_id, drawn_total_keur "
         "FROM partition_result "
         "WHERE " + " AND ".join(conditions) + " "
-        "ORDER BY client_id, month"
+        "ORDER BY holder_id, month"
     )
     result = connection.sql(sql).to_arrow_table()
     elapsed = time.perf_counter() - started
@@ -129,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--table", default="aggregated_risk")
     parser.add_argument("--namespace", default="curated")
     parser.add_argument("--month", type=int, required=True)
-    parser.add_argument("--client-id", type=int)
+    parser.add_argument("--holder-id")
     parser.add_argument(
         "--engine",
         choices=("native", "polars", "duckdb", "all"),
@@ -146,7 +148,7 @@ def main() -> None:
     print(f"Partition location: {location}")
     print(
         f"month={args.month}"
-        + (f", client_id={args.client_id}" if args.client_id else "")
+        + (f", holder_id={args.holder_id}" if args.holder_id else "")
     )
 
     engines = list(READERS) if args.engine == "all" else [args.engine]
@@ -154,7 +156,7 @@ def main() -> None:
         result, elapsed = READERS[engine](
             location,
             args.month,
-            args.client_id,
+            args.holder_id,
         )
         print(f"\n{engine} ({elapsed:.6f}s)")
         print(result)
