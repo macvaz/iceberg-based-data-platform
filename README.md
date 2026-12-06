@@ -11,6 +11,7 @@ A benchmarking project for evaluating random-access and filtered query performan
 5. [Query performance](docs/query-performance.md)
 6. [Docker and S3 setup](docs/docker-setup.md)
 7. [Command quick reference](#7-command-quick-reference)
+8. [Service URLs and API routes](#8-service-urls-and-api-routes)
 
 ## 1. Description
 
@@ -124,7 +125,7 @@ set -a
 source .env
 set +a
 
-docker compose -f docker/compose.yaml --env-file .env up -d
+docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
@@ -146,3 +147,58 @@ curl -X DELETE "http://localhost:8888/buckets/lakehouse/catalog/curated/aggregat
 ```
 
 The example writes `s3://lakehouse/staging/parquet/aggregated_risk.parquet`.
+
+## 8. Service URLs and API routes
+
+These are the default local URLs from `docker/compose.yaml`. Replace `localhost`
+with the host running Docker when accessing the services remotely.
+
+### Application API
+
+| URL | Purpose |
+|---|---|
+| [API base](http://localhost:8000) | Query API base URL. |
+| [Swagger UI](http://localhost:8000/docs) | Interactive API documentation. |
+| [ReDoc](http://localhost:8000/redoc) | Alternative API documentation. |
+| [OpenAPI spec](http://localhost:8000/openapi.json) | OpenAPI specification. |
+| [Health](http://localhost:8000/health) | API health and index warm-up status. |
+| [List datasets](http://localhost:8000/datasets) | List catalog datasets. |
+| [Aggregated-risk schema](http://localhost:8000/datasets/aggregated_risk/schema) | Get the aggregated-risk schema. |
+| [Example partition query](http://localhost:8000/datasets/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time,product_type,drawn_total_keur&limit=100) | Query the March 2026 partition. |
+
+The main data routes are:
+
+- `GET /datasets` — lists available catalog datasets.
+- `GET /datasets/{dataset_name}/schema` — returns schema fields for a dataset.
+- `GET /datasets/{dataset_name}/query` — queries a dataset. Supply comma-separated
+  `indexes` and matching `values`; `fields` and `limit` are optional.
+
+Example: query the March 2026 partition and return selected fields:
+
+```bash
+curl -G 'http://localhost:8000/datasets/aggregated_risk/query' \
+  --data-urlencode 'indexes=month' \
+  --data-urlencode 'values=202603' \
+  --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
+  --data-urlencode 'limit=100'
+```
+
+To filter by a holder as well, pass both indexes and values in the same order:
+
+```text
+indexes=month,holder_id
+values=202603,<holder-id>
+```
+
+### SeaweedFS services
+
+| URL | Purpose |
+|---|---|
+| [S3 endpoint](http://localhost:8333) | S3-compatible endpoint for host tools and SDKs (`AWS_ENDPOINT_URL_S3`). |
+| [Filer](http://localhost:8888) | SeaweedFS Filer HTTP interface. |
+| [Master](http://localhost:9333) | SeaweedFS Master. [Cluster status](http://localhost:9333/cluster/status). |
+| [Port 18080](http://localhost:18080) | Additional SeaweedFS port exposed by Compose. |
+
+Containers use service names on the Compose network: the query API reaches S3 at
+[http://seaweedfs:8333](http://seaweedfs:8333), and other containers can reach the API at
+[http://query-api:8000](http://query-api:8000).

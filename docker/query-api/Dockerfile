@@ -11,4 +11,4 @@ RUN uv sync --no-dev
 
 EXPOSE 8000
 
-CMD ["uv", "run", "api"]
+CMD ["uv", "run", "--no-sync", "api"]

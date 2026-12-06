@@ -3,7 +3,7 @@
 Start the local environment and provision the catalog bucket:
 
 ```bash
-docker compose -f docker/compose.yaml --env-file .env up -d
+docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
