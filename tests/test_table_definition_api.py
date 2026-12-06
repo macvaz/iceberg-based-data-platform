@@ -6,6 +6,19 @@ api_module = importlib.import_module("api.api")
 
 
 class TableDefinitionApiTests(unittest.TestCase):
+    def test_openapi_groups_endpoints_by_purpose(self):
+        paths = api_module.api.openapi()["paths"]
+
+        self.assertEqual(paths["/health"]["get"]["tags"], ["Health"])
+        self.assertEqual(
+            paths["/table-definitions"]["get"]["tags"], ["Catalog"]
+        )
+        self.assertEqual(paths["/tables"]["get"]["tags"], ["Catalog"])
+        self.assertEqual(
+            paths["/tables/{table_name}/query"]["get"]["tags"],
+            ["Table operations"],
+        )
+
     def test_definition_response_exposes_domains_partitions_and_indexes(self):
         response = api_module.table_definition("aggregated_risk")
 

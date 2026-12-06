@@ -78,10 +78,21 @@ api = FastAPI(
     description="TableDefinition discovery, table operations, and indexed Lance queries.",
     version="0.1.0",
     lifespan=lifespan,
+    openapi_tags=[
+        {"name": "Health", "description": "Service health and startup status."},
+        {
+            "name": "Catalog",
+            "description": "List available table definitions and registered tables.",
+        },
+        {
+            "name": "Table operations",
+            "description": "Register, inspect, query, update, and delete tables.",
+        },
+    ],
 )
 
 
-@api.get("/health")
+@api.get("/health", tags=["Health"])
 def health() -> dict[str, Any]:
     return {"status": "ok", "warmup": startup_warmup}
 
@@ -128,18 +139,18 @@ def require_registered_table(
     return definition
 
 
-@api.get("/table-definitions")
+@api.get("/table-definitions", tags=["Catalog"])
 def table_definitions() -> dict[str, list[str]]:
     """List the TableDefinitions supported by this application."""
     return {"table_definitions": [item.name for item in list_table_definitions()]}
 
 
-@api.get("/table-definitions/{table_name}")
+@api.get("/table-definitions/{table_name}", tags=["Catalog"])
 def table_definition(table_name: str) -> dict[str, Any]:
     return serialize_table_definition(require_table_definition(table_name))
 
 
-@api.get("/tables")
+@api.get("/tables", tags=["Catalog"])
 def list_tables(
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, list[str]]:
@@ -147,7 +158,7 @@ def list_tables(
     return {"tables": list_table_names(namespace)}
 
 
-@api.put("/tables/{table_name}")
+@api.put("/tables/{table_name}", tags=["Table operations"])
 def create_table(
     table_name: str,
     namespace: str = Query(CATALOG_NAMESPACE),
@@ -163,7 +174,7 @@ def create_table(
     }
 
 
-@api.post("/tables/{table_name}/data")
+@api.post("/tables/{table_name}/data", tags=["Table operations"])
 def generate_table_data(
     table_name: str,
     request: GenerateDataRequest,
@@ -192,7 +203,7 @@ def generate_table_data(
     }
 
 
-@api.put("/tables/{table_name}/indexes")
+@api.put("/tables/{table_name}/indexes", tags=["Table operations"])
 def update_table_indexes(
     table_name: str,
     month: int | None = Query(None),
@@ -240,7 +251,7 @@ def update_table_indexes(
     }
 
 
-@api.delete("/tables/{table_name}")
+@api.delete("/tables/{table_name}", tags=["Table operations"])
 def delete_table(
     table_name: str,
     namespace: str = Query(CATALOG_NAMESPACE),
@@ -254,7 +265,7 @@ def delete_table(
     return {"table": table_name, "namespace": namespace, "status": "deleted"}
 
 
-@api.get("/tables/{table_name}")
+@api.get("/tables/{table_name}", tags=["Table operations"])
 def get_table(
     table_name: str,
     namespace: str = Query(CATALOG_NAMESPACE),
@@ -335,7 +346,7 @@ def execute_query(
     )
 
 
-@api.get("/tables/{table_name}/query")
+@api.get("/tables/{table_name}/query", tags=["Table operations"])
 def query_table_get(
     table_name: str,
     indexes: str = Query(..., description="Comma-separated condition columns"),
