@@ -3,46 +3,97 @@ import unittest
 from unittest.mock import call, patch
 
 api_module = importlib.import_module("api.api")
+catalog_module = importlib.import_module("api.routes.catalog")
+common_module = importlib.import_module("api.services.common")
+generator_module = importlib.import_module("api.routes.generator")
+tables_module = importlib.import_module("api.routes.tables")
 
 
 class TableDefinitionApiTests(unittest.TestCase):
     def test_openapi_groups_endpoints_by_purpose(self):
-        paths = api_module.api.openapi()["paths"]
+        openapi = api_module.api.openapi()
+        paths = openapi["paths"]
 
         self.assertEqual(paths["/health"]["get"]["tags"], ["Health"])
         self.assertEqual(
-            paths["/table-definitions"]["get"]["tags"], ["Catalog"]
+            [tag["name"] for tag in openapi["tags"]],
+            ["Catalog", "Table management", "Queries", "Data generator", "Health"],
         )
-        self.assertEqual(paths["/tables"]["get"]["tags"], ["Catalog"])
+        self.assertEqual(paths["/catalog"]["get"]["tags"], ["Catalog"])
+        self.assertNotIn("get", paths["/tables"])
         self.assertEqual(
-            paths["/tables/{table_name}/query"]["get"]["tags"],
-            ["Table operations"],
+            paths["/tables"]["put"]["tags"],
+            ["Table management"],
         )
+        self.assertEqual(
+            paths["/tables"]["delete"]["tags"],
+            ["Table management"],
+        )
+        self.assertNotIn("/tables/detail", paths)
+        self.assertEqual(
+            paths["/tables/indexes"]["put"]["tags"],
+            ["Table management"],
+        )
+        self.assertEqual(
+            paths["/tables/data"]["post"]["tags"],
+            ["Data generator"],
+        )
+        self.assertEqual(
+            paths["/tables/query"]["get"]["tags"],
+            ["Queries"],
+        )
+        self.assertEqual(
+            paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
+            "aggregated_risk",
+        )
+
+        for path, method in (
+            ("/tables", "put"),
+            ("/tables", "delete"),
+            ("/tables/data", "post"),
+            ("/tables/indexes", "put"),
+            ("/tables/query", "get"),
+        ):
+            parameters = paths[path][method]["parameters"]
+            table_name = next(
+                parameter for parameter in parameters if parameter["name"] == "table_name"
+            )
+            self.assertEqual(table_name["in"], "query")
+            self.assertEqual(table_name["schema"]["default"], "aggregated_risk")
 
     def test_definition_response_exposes_domains_partitions_and_indexes(self):
-        response = api_module.table_definition("aggregated_risk")
+        response = catalog_module.table_definition("aggregated_risk")
 
+        self.assertEqual(response["business_key"], ["holder_id", "month"])
         self.assertEqual(response["partition_columns"], ["month"])
         self.assertEqual(response["index_columns"], ["date_time", "holder_id"])
         product_type = next(
             column for column in response["columns"] if column["name"] == "product_type"
         )
+        self.assertIsInstance(product_type["domain"], str)
         self.assertTrue(product_type["domain"])
+        self.assertNotIn("description", product_type["domain"])
+        month = next(column for column in response["columns"] if column["name"] == "month")
+        self.assertNotIn("domain", month)
+        self.assertNotIn("length", month)
 
-    def test_table_listing_only_includes_supported_definitions(self):
-        with patch.object(api_module.lance_catalog, "list_tables") as list_tables:
+    def test_registered_table_helper_only_includes_supported_definitions(self):
+        with patch.object(common_module.lance_catalog, "list_tables") as list_tables:
             list_tables.return_value = ["aggregated_risk", "hits"]
 
-            self.assertEqual(api_module.list_table_names(), ["aggregated_risk"])
+            self.assertEqual(
+                common_module.list_table_names(common_module.CATALOG_NAMESPACE),
+                ["aggregated_risk"],
+            )
 
-    @patch("api.api.register_lance_table")
-    @patch("api.api.LanceCatalog")
+    @patch("api.routes.tables.register_lance_table")
+    @patch("api.routes.tables.LanceCatalog")
     def test_register_endpoint_uses_a_table_definition(
         self, catalog_type, register_lance
     ):
         catalog_type.return_value.get_location.return_value = "s3://bucket/table"
 
-        response = api_module.create_table("aggregated_risk", "curated")
+        response = tables_module.create_table("aggregated_risk", "curated")
 
         register_lance.assert_called_once_with(
             namespace="curated",
@@ -50,21 +101,21 @@ class TableDefinitionApiTests(unittest.TestCase):
         )
         self.assertEqual(response["location"], "s3://bucket/table")
 
-    @patch("api.api.generate_and_write")
+    @patch("api.routes.generator.generate_and_write")
     def test_generate_endpoint_forwards_request_options(self, generate):
         generate.return_value.uri = "s3://bucket/table/month=202603.lance"
 
         with patch(
-            "api.api.list_table_names", return_value=["aggregated_risk"]
+            "api.services.common.list_table_names", return_value=["aggregated_risk"]
         ):
-            response = api_module.generate_table_data(
-                "aggregated_risk",
-                api_module.GenerateDataRequest(
+            response = generator_module.generate_table_data(
+                generator_module.GenerateDataRequest(
                     month=202603,
                     rows=50,
                     seed=9,
                     mode="append",
                 ),
+                "aggregated_risk",
                 "curated",
             )
 
@@ -78,15 +129,15 @@ class TableDefinitionApiTests(unittest.TestCase):
         )
         self.assertEqual(response["rows_written"], 50)
 
-    @patch("api.api.LanceCatalog")
+    @patch("api.routes.tables.LanceCatalog")
     def test_index_update_uses_only_definition_index_columns(self, catalog_type):
         dataset = catalog_type.return_value.open_partition.return_value
         dataset.uri = "s3://bucket/table/month=202603.lance"
 
         with patch(
-            "api.api.list_table_names", return_value=["aggregated_risk"]
+            "api.services.common.list_table_names", return_value=["aggregated_risk"]
         ):
-            response = api_module.update_table_indexes(
+            response = tables_module.update_table_indexes(
                 "aggregated_risk",
                 month=202603,
                 namespace="curated",
@@ -101,9 +152,9 @@ class TableDefinitionApiTests(unittest.TestCase):
         )
         self.assertEqual(response["indexes"], ["date_time", "holder_id"])
 
-    @patch("api.api.delete_lance_table")
+    @patch("api.routes.tables.delete_lance_table")
     def test_delete_endpoint_deletes_the_named_catalog_table(self, delete_table):
-        response = api_module.delete_table("aggregated_risk", "curated")
+        response = tables_module.delete_table("aggregated_risk", "curated")
 
         delete_table.assert_called_once_with(
             table="aggregated_risk",

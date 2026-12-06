@@ -1,0 +1,57 @@
+"""Catalog discovery routes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+
+from commons.datamodel.definitions import (
+    TableDefinition,
+    get_table_definition,
+    list_table_definitions,
+)
+
+router = APIRouter()
+
+
+def serialize_column(column: Any) -> dict[str, Any]:
+    serialized = {
+        "name": column.name,
+        "type": str(column.dtype),
+        "nullable": column.nullable,
+    }
+    if column.length is not None:
+        serialized["length"] = column.length
+    if column.domain:
+        serialized["domain"] = ", ".join(str(value.code) for value in column.domain)
+    return serialized
+
+
+def serialize_table_definition(definition: TableDefinition) -> dict[str, Any]:
+    return {
+        "name": definition.name,
+        "description": definition.description,
+        "columns": [serialize_column(column) for column in definition.columns],
+        "business_key": list(definition.business_key),
+        "partition_columns": list(definition.partition_columns),
+        "index_columns": list(definition.index_columns),
+    }
+
+
+def require_catalog_definition(table_name: str) -> TableDefinition:
+    try:
+        return get_table_definition(table_name)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.get("/catalog", tags=["Catalog"])
+def table_definitions() -> dict[str, list[str]]:
+    """List the TableDefinitions supported by this application."""
+    return {"table_definitions": [item.name for item in list_table_definitions()]}
+
+
+@router.get("/catalog/definition", tags=["Catalog"])
+def table_definition(table_name: str = "aggregated_risk") -> dict[str, Any]:
+    return serialize_table_definition(require_catalog_definition(table_name))

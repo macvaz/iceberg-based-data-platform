@@ -16,9 +16,9 @@ A benchmarking project for evaluating random-access and filtered query performan
 
 ## 1. Description
 
-This repository focuses on the `aggregated_risk` dataset stored in Lance, with Apache Parquet as an optional comparison format. It covers schema-driven data generation, catalog registration, scalar-index lookups, projection pushdown, and querying with DuckDB, Polars, and the Lance API.
+This repository focuses on the `aggregated_risk` table, backed by a Lance dataset, with Apache Parquet as an optional comparison format. It covers schema-driven data generation, catalog registration, scalar-index lookups, projection pushdown, and querying with DuckDB, Polars, and the Lance API.
 
-The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts while client tools address datasets through the catalog and S3 APIs.
+The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts. Clients resolve registered tables through the catalog and access standalone comparison files through S3.
 
 ### 1.1 Source code layout
 
@@ -59,7 +59,7 @@ The source code and configuration are organized as follows:
 | PyArrow | Arrow tables and interoperability |
 | Polars | DataFrame query and Lance/Parquet comparison |
 | DuckDB | SQL and parallel scan benchmark engine |
-| FastAPI / Uvicorn | HTTP API for datasets and indexed lookups |
+| FastAPI / Uvicorn | HTTP API for registered tables and indexed lookups |
 | Lance catalog | Metadata, namespace, table, and snapshot discovery layer |
 | SeaweedFS | S3-compatible object-storage provider |
 | Docker Compose | Local API and SeaweedFS environment |
@@ -97,23 +97,32 @@ Configure `.env` before using the object store or Lance catalog; see
 | `./bin/create-s3-catalog.sh` | Create or verify the configured S3 bucket. |
 | `uv run api` | Run the query API locally. |
 
-### Table operations
+### Catalog
 
 | Operation | Purpose |
 |---|---|
-| `PUT /tables/{table}` | Register a table from its `TableDefinition`. |
-| `POST /tables/{table}/data` | Generate and write data for a TableDefinition partition. |
-| `PUT /tables/{table}/indexes` | Create or rebuild the indexes declared in the TableDefinition. |
-| `DELETE /tables/{table}` | Delete a registered table. |
+| `GET /catalog` | List available table definitions. |
+| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and declared indexes; defaults to `aggregated_risk`. |
+
+### Table management
+
+| Endpoint | Purpose |
+|---|---|
+| `PUT /tables?table_name=...` | Register a table from its `TableDefinition`; defaults to `aggregated_risk`. |
+| `PUT /tables/indexes?table_name=...` | Create or rebuild the indexes declared in the TableDefinition; defaults to `aggregated_risk`. |
+| `DELETE /tables?table_name=...` | Delete a registered table; defaults to `aggregated_risk`. |
+
+### Data generator
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /tables/data?table_name=...` | Generate and write data for a TableDefinition partition; defaults to `aggregated_risk`. |
 
 ### Queries
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /tables` | List registered tables supported by a TableDefinition. |
-| `GET /table-definitions` | List available table definitions. |
-| `GET /table-definitions/{table}` | Inspect schema, domains, partitions, and declared indexes. |
-| `GET /tables/{table}/query` | Query a table; see [API routes](#8-service-urls-and-api-routes). |
+| `GET /tables/query?table_name=...` | Query a table; defaults to `aggregated_risk`. See [API routes](#8-service-urls-and-api-routes). |
 
 For object-store setup, Parquet uploads, query options, and complete examples, use the detailed guides above.
 
@@ -142,7 +151,7 @@ aws s3 cp datasets/aggregated_risk.parquet \
 aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
-curl -X DELETE 'http://localhost:8000/tables/aggregated_risk?namespace=curated'
+curl -X DELETE 'http://localhost:8000/tables?table_name=aggregated_risk&namespace=curated'
 
 ./bin/stop-docker-compose.sh
 ```

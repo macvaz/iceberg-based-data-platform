@@ -55,7 +55,10 @@ class GenerateTableTests(unittest.TestCase):
             seed=3,
         )
 
-        self.assertTrue(set(table.column("risk_type").to_pylist()) <= {value.value for value in RiskType})
+        self.assertTrue(
+            set(table.column("risk_type").to_pylist())
+            <= {value.value for value in RiskType}
+        )
 
     def test_generates_from_table_definition_domains(self):
         definition = TableDefinition(
@@ -100,6 +103,19 @@ class GenerateTableTests(unittest.TestCase):
 
         self.assertEqual(table.num_rows, 10)
         self.assertTrue(table.schema.equals(definition.to_schema()))
+        holder_ids = table.column("holder_id").to_pylist()
+        self.assertTrue(all(value.startswith("ES") for value in holder_ids))
+        self.assertTrue(all(value[2:9].isdigit() for value in holder_ids))
+        self.assertTrue(all(value[-1].isalpha() for value in holder_ids))
+        self.assertTrue(
+            all(
+                isinstance(value, datetime.datetime)
+                for value in table.column("date_time").to_pylist()
+            )
+        )
+        self.assertTrue(
+            any(value.hour != 0 for value in table.column("date_time").to_pylist())
+        )
 
     def test_aggregated_risk_declares_month_partition(self):
         definition = get_table_definition("aggregated_risk")
@@ -130,7 +146,10 @@ class GenerateTableTests(unittest.TestCase):
 
         self.assertEqual(set(table.column("month").to_pylist()), {202603})
         self.assertTrue(
-            all(value.month == 3 for value in table.column("date_time").to_pylist())
+            all(
+                value.year == 2026 and value.month == 3
+                for value in table.column("date_time").to_pylist()
+            )
         )
 
     def test_partitioned_service_writes_to_the_selected_partition(self):
@@ -142,7 +161,9 @@ class GenerateTableTests(unittest.TestCase):
                 seed=5,
             )
 
-        self.assertIs(result, catalog_type.return_value.write_partitioned_batch.return_value)
+        self.assertIs(
+            result, catalog_type.return_value.write_partitioned_batch.return_value
+        )
         call = catalog_type.return_value.write_partitioned_batch.call_args
         self.assertEqual(call.args[:2], ("aggregated_risk",))
         self.assertEqual(call.kwargs["partition_value"], 202603)

@@ -7,7 +7,7 @@ must be present in the definition.
 ## Query endpoint
 
 ```http
-GET /tables/{table_name}/query
+GET /tables/query?table_name=aggregated_risk
 ```
 
 Required parameters:
@@ -17,6 +17,7 @@ Required parameters:
 
 Optional parameters:
 
+- `table_name`: table to query (default: `aggregated_risk`)
 - `fields`: comma-separated projected columns, or `*` (the default)
 - `limit`: result row limit (default 100; maximum 10,000)
 
@@ -24,7 +25,8 @@ For partitioned tables, include the partition column in `indexes` and `values`.
 For `aggregated_risk`, `month` selects the monthly partition.
 
 ```bash
-curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+curl -G 'http://localhost:8000/tables/query' \
+  --data-urlencode 'table_name=aggregated_risk' \
   --data-urlencode 'indexes=month' \
   --data-urlencode 'values=202603' \
   --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
@@ -34,7 +36,8 @@ curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
 Add a holder filter by supplying both columns in matching order:
 
 ```bash
-curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+curl -G 'http://localhost:8000/tables/query' \
+  --data-urlencode 'table_name=aggregated_risk' \
   --data-urlencode 'indexes=month,holder_id' \
   --data-urlencode 'values=202603,<holder-id>' \
   --data-urlencode 'fields=month,holder_id,date_time,drawn_total_keur' \
@@ -42,7 +45,8 @@ curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
 ```
 
 Supported value formats follow the table schema. For example, `month` is an
-integer in `YYYYMM` form, `date_time` is an ISO date (`YYYY-MM-DD`), and
+integer in `YYYYMM` form, `date_time` is an ISO timestamp
+(`YYYY-MM-DDTHH:MM`), and
 `holder_id` is a string.
 
 ## Response and metrics

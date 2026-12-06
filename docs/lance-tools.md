@@ -10,21 +10,20 @@ Start the API with `uv run api`, then use the REST endpoints.
 ## Discover definitions and tables
 
 ```bash
-curl 'http://localhost:8000/table-definitions'
-curl 'http://localhost:8000/table-definitions/aggregated_risk'
-curl 'http://localhost:8000/tables'
+curl 'http://localhost:8000/catalog'
+curl 'http://localhost:8000/catalog/definition'
 ```
 
-The definition endpoint returns field types, nullability, coded domains,
-partition columns, and declared index columns. `/tables` lists registered tables
-that have a definition in the application.
+The definition endpoint returns field types, nullability, comma-separated coded
+domain values, partition columns, and declared index columns. Domain explanations
+are omitted to keep the response concise.
 
 ## Register a table
 
 Register the catalog location and partition metadata from the definition:
 
 ```bash
-curl -X PUT 'http://localhost:8000/tables/aggregated_risk?namespace=curated'
+curl -X PUT 'http://localhost:8000/tables?table_name=aggregated_risk&namespace=curated'
 ```
 
 ## Generate table data
@@ -33,7 +32,7 @@ The request specifies generation options; the schema, domains, and partition
 column still come from the `TableDefinition`:
 
 ```bash
-curl -X POST 'http://localhost:8000/tables/aggregated_risk/data?namespace=curated' \
+curl -X POST 'http://localhost:8000/tables/data?table_name=aggregated_risk&namespace=curated' \
   -H 'Content-Type: application/json' \
   -d '{"month": 202603, "rows": 100000, "seed": 42, "mode": "append"}'
 ```
@@ -48,7 +47,7 @@ one.
 definition's `index_columns` (`date_time` and `holder_id`):
 
 ```bash
-curl -X PUT 'http://localhost:8000/tables/aggregated_risk/indexes?namespace=curated&month=202603'
+curl -X PUT 'http://localhost:8000/tables/indexes?table_name=aggregated_risk&namespace=curated&month=202603'
 ```
 
 There is no drop-index operation. To start over, delete the table and register it
@@ -57,13 +56,14 @@ again from its definition.
 ## Delete a table
 
 ```bash
-curl -X DELETE 'http://localhost:8000/tables/aggregated_risk?namespace=curated'
+curl -X DELETE 'http://localhost:8000/tables?table_name=aggregated_risk&namespace=curated'
 ```
 
 ## Query a partition
 
 ```bash
-curl -G 'http://localhost:8000/tables/aggregated_risk/query' \
+curl -G 'http://localhost:8000/tables/query' \
+  --data-urlencode 'table_name=aggregated_risk' \
   --data-urlencode 'indexes=month' \
   --data-urlencode 'values=202603' \
   --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \

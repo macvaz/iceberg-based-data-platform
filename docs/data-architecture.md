@@ -2,7 +2,7 @@
 
 ## Data access
 
-The aggregated-risk Lance dataset is partitioned by `month` and can use BTREE indexes on fields such as `holder_id` and `date_time`. Parquet remains an optional portable comparison format. The table catalog exposes the table location and schema without requiring applications to hard-code object-store paths.
+The registered `aggregated_risk` Lance table is backed by a Lance dataset partitioned by `month` and can use BTREE indexes on fields such as `holder_id` and `date_time`. Parquet remains an optional portable comparison format. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
 
 ```text
       Query API 
@@ -19,7 +19,7 @@ The aggregated-risk Lance dataset is partitioned by `month` and can use BTREE in
    Lance or Parquet data
 ```
 
-The table catalog is intended to resolve table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance or Parquet objects. This separation allows benchmark workloads to use catalog-managed table locations without embedding environment-specific paths in query code.
+The table catalog resolves registered Lance table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
 
 ## Bucket layout
 

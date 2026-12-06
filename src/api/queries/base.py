@@ -3,7 +3,7 @@
 import argparse
 import ipaddress
 import re
-from datetime import date
+from datetime import date, datetime
 
 import lance
 import pyarrow as pa
@@ -123,6 +123,8 @@ class QueryBase:
         return fields
 
     def format_lance_value(self, value: object) -> str:
+        if isinstance(value, datetime):
+            return f"TIMESTAMP '{value.isoformat(sep=' ')}'"
         if isinstance(value, date):
             return f"DATE '{value.isoformat()}'"
         if isinstance(value, str):
@@ -222,6 +224,15 @@ class QueryBase:
             ),
             None,
         )
+        if column_definition is not None and pa.types.is_timestamp(
+            column_definition.dtype
+        ):
+            try:
+                return datetime.fromisoformat(raw_value)
+            except ValueError as error:
+                raise SystemExit(
+                    f"Invalid {column} '{raw_value}'. Use YYYY-MM-DDTHH:MM format."
+                ) from error
         if column_definition is not None and pa.types.is_date(column_definition.dtype):
             try:
                 event_date = date.fromisoformat(raw_value)

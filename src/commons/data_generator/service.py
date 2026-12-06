@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import random
+import string
 
 import lance
 import pyarrow as pa
@@ -35,17 +36,22 @@ def _default_field_values(
 
         dtype = column.dtype
         if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
-            prefix = column.name[: max(1, (column.length or 32) - 6)]
-            field_values: list[object] = [
-                f"{prefix}_{index:05d}" for index in range(domain_size)
-            ]
-            if column.length is not None:
-                field_values = [
-                    str(value)[-column.length :] for value in field_values
+            if column.name == "holder_id":
+                field_values: list[object] = [
+                    f"ES{rng.randint(1_000_000, 9_999_999)}"
+                    f"{rng.choice(string.ascii_uppercase)}"
+                    for _ in range(domain_size)
                 ]
+            else:
+                prefix = column.name[: max(1, (column.length or 32) - 6)]
+                field_values = [f"{prefix}_{index:05d}" for index in range(domain_size)]
+            if column.length is not None:
+                field_values = [str(value)[-column.length :] for value in field_values]
         elif pa.types.is_integer(dtype):
             bit_width = dtype.bit_width
-            upper_bound = (1 << (bit_width - (0 if pa.types.is_unsigned_integer(dtype) else 1))) - 1
+            upper_bound = (
+                1 << (bit_width - (0 if pa.types.is_unsigned_integer(dtype) else 1))
+            ) - 1
             upper_bound = min(upper_bound, 1_000_000)
             field_values = [rng.randint(0, upper_bound) for _ in range(domain_size)]
         elif pa.types.is_floating(dtype):
@@ -67,11 +73,25 @@ def _default_field_values(
                     for _ in range(domain_size)
                 ]
         elif pa.types.is_timestamp(dtype):
-            start = dt.datetime(2000, 1, 1)
-            field_values = [
-                start + dt.timedelta(seconds=rng.randrange(0, 1_000_000_000))
-                for _ in range(domain_size)
-            ]
+            if "month" in fixed_values and column.name == "date_time":
+                year, month_number = divmod(int(fixed_values["month"]), 100)
+                days_in_month = calendar.monthrange(year, month_number)[1]
+                field_values = [
+                    dt.datetime(
+                        year,
+                        month_number,
+                        rng.randint(1, days_in_month),
+                        rng.randrange(24),
+                        rng.randrange(60),
+                    )
+                    for _ in range(domain_size)
+                ]
+            else:
+                start = dt.datetime(2000, 1, 1)
+                field_values = [
+                    start + dt.timedelta(seconds=rng.randrange(0, 1_000_000_000))
+                    for _ in range(domain_size)
+                ]
         else:
             raise ValueError(
                 f"Cannot synthesize values for {column.name!r} with type {dtype}; "

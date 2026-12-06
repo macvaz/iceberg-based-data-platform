@@ -11,14 +11,14 @@ class QueryValueTests(unittest.TestCase):
         self.assertEqual(args.indexes, "month")
         self.assertEqual(args.values, "202603")
 
-    def test_date_time_values_are_rendered_as_date_literals(self):
+    def test_date_time_values_are_rendered_as_timestamp_literals(self):
         query = QueryBase()
-        value = query.parse_column_value("date_time", "2026-03-04")
+        value = query.parse_column_value("date_time", "2026-03-04T14:30")
 
-        self.assertEqual(value, datetime.date(2026, 3, 4))
+        self.assertEqual(value, datetime.datetime(2026, 3, 4, 14, 30))
         self.assertEqual(
             query.build_lance_filter({"date_time": value}),
-            "`date_time` = DATE '2026-03-04'",
+            "`date_time` = TIMESTAMP '2026-03-04 14:30:00'",
         )
 
 

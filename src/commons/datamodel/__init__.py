@@ -32,4 +32,9 @@ def validate_schema(table: pa.Table, schema: pa.Schema) -> list[str]:
     return ["Schema does not match"]
 
 
-__all__ = ("Code", "validate_schema")
+from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+
+TABLE_DEFINITIONS = (AGGREGATED_RISK_TABLE,)
+
+
+__all__ = ("TABLE_DEFINITIONS", "Code", "validate_schema")

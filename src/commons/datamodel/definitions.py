@@ -60,7 +60,7 @@ class TableDefinition:
 
     name: str
     columns: tuple[ColumnDefinition, ...]
-    primary_key: tuple[str, ...] = ()
+    business_key: tuple[str, ...] = ()
     description: str = ""
     partition_columns: tuple[str, ...] = ()
     index_columns: tuple[str, ...] = ()
@@ -97,8 +97,8 @@ class TableDefinition:
         metadata = {"table": self.name}
         if self.description:
             metadata["doc"] = self.description
-        if self.primary_key:
-            metadata["primary_key"] = ",".join(self.primary_key)
+        if self.business_key:
+            metadata["business_key"] = ",".join(self.business_key)
         return pa.schema([c.to_field() for c in self.columns], metadata=metadata)
 
 
@@ -112,10 +112,10 @@ def get_table_definition(name: str) -> TableDefinition:
 
 
 def list_table_definitions() -> tuple[TableDefinition, ...]:
-    """Return all table definitions available to the application."""
-    from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+    """Return the table definitions registered in the datamodel package."""
+    from commons.datamodel import TABLE_DEFINITIONS
 
-    return (AGGREGATED_RISK_TABLE,)
+    return TABLE_DEFINITIONS
 
 
 __all__ = (

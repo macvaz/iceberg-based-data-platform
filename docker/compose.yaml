@@ -28,6 +28,8 @@ services:
       - ../.env
     environment:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
+    volumes:
+      - ../src:/app/src:ro
     depends_on:
       seaweedfs:
         condition: service_healthy

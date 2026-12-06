@@ -52,7 +52,7 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 
 | Variable | Required | Description |
 |---|---:|---|
-| `LANCE_API_PREWARM` | No | Set to `1`, `true`, or `yes` to preload every active Lance index for every discovered dataset during API startup. |
+| `LANCE_API_PREWARM` | No | Set to `1`, `true`, or `yes` to preload active Lance indexes for registered tables supported by this application during API startup. |
 | `AWS_ACCESS_KEY_ID` | Yes | Admin access key used by S3-compatible clients. |
 | `AWS_SECRET_ACCESS_KEY` | Yes | Admin secret key used by S3-compatible clients. |
 | `AWS_REGION` | No | AWS region name exposed to S3-compatible clients. |
@@ -72,7 +72,7 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 - Filer: `http://127.0.0.1:8888`
 - Storage volume: `seaweedfs-data`
 
-Containers access SeaweedFS through `http://seaweedfs:8333`. Lance datasets are discovered through the configured Lance Directory Catalog and read from SeaweedFS.
+Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Lance tables are resolved through the configured Lance Directory Catalog and backed by data in SeaweedFS. A Lance dataset is not exposed by the API as a table unless it is registered and has a `TableDefinition` supported by this application.
 
 ## Bucket and identities
 
@@ -118,12 +118,12 @@ The Parquet upload is optional; the primary aggregated-risk workflow writes Lanc
 
 ## Query API
 
-The Lance API exposes dataset discovery, Arrow schemas, and indexed lookups:
+The API operates on registered tables that have a supported `TableDefinition`. Datasets that are not catalog-registered or have no supported definition are not exposed through table operations. The catalog endpoints list application-supported definitions:
 
 - `GET /health`
-- `GET /tables`
-- `GET /tables/{name}`
-- `GET /tables/aggregated_risk/query?indexes=month&values=202603&fields=month,holder_id,date_time&limit=100`
+- `GET /catalog`
+- `GET /catalog/definition?table_name=...` (defaults to `aggregated_risk`)
+- `GET /tables/query?table_name=aggregated_risk&indexes=month&values=202603&fields=month,holder_id,date_time&limit=100`
 
 The API is available at `http://127.0.0.1:8000`. Open the interactive documentation at `http://127.0.0.1:8000/docs`.
 
@@ -134,15 +134,19 @@ uv sync
 uv run api
 ```
 
-Query a dataset with:
+Query the registered `aggregated_risk` table with:
 
 ```bash
-curl -G 'http://127.0.0.1:8000/tables/aggregated_risk/query' \
+curl -G 'http://127.0.0.1:8000/tables/query' \
+  --data-urlencode 'table_name=aggregated_risk' \
   --data-urlencode 'indexes=month' \
   --data-urlencode 'values=202603' \
   --data-urlencode 'fields=month,holder_id,date_time,product_type,drawn_total_keur' \
   --data-urlencode 'limit=100'
 ```
+
+Pass `table_name` as a query parameter to target another supported table; it
+defaults to `aggregated_risk`.
 
 The query parameters are:
 
