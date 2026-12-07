@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from lance_namespace.errors import TableNotFoundError
 
 from commons.lance.catalog import LanceCatalog
+from commons.lance.create_indexes import create_index
 from commons.lance.delete_table import delete_lance_table
 from commons.lance.register_lance_table import register_lance_table
 
@@ -39,7 +40,7 @@ def create_table(
 @router.put("/tables/indexes", tags=["Table management"])
 def update_table_indexes(
     table_name: str = "aggregated_risk",
-    month: int | None = Query(None),
+    partition_value: str | None = Query(None),
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, Any]:
     """Create or rebuild the index columns declared by the TableDefinition."""
@@ -49,36 +50,18 @@ def update_table_indexes(
             status_code=422,
             detail=f"TableDefinition {table_name!r} declares no index columns",
         )
-    catalog = LanceCatalog(namespace)
-    if definition.partition_columns:
-        if len(definition.partition_columns) != 1:
-            raise HTTPException(
-                status_code=422,
-                detail="Index updates support one identity partition column",
-            )
-        if month is None:
-            raise HTTPException(
-                status_code=422,
-                detail="month is required for the partitioned aggregated_risk table",
-            )
-        year, month_number = divmod(month, 100)
-        if year < 1 or not 1 <= month_number <= 12:
-            raise HTTPException(
-                status_code=422, detail="month must be in YYYYMM format"
-            )
-        try:
-            dataset = catalog.open_partition(table_name, month)
-        except (RuntimeError, ValueError) as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
-    else:
-        dataset = catalog.open_dataset(table_name)
-
-    for column in definition.index_columns:
-        dataset.create_scalar_index(column, "BTREE", replace=True)
+    try:
+        dataset = create_index(
+            dataset_name=table_name,
+            namespace=namespace,
+            partition_value=partition_value,
+        )
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return {
         "table": table_name,
         "namespace": namespace,
-        "month": month,
+        "partition_value": partition_value,
         "indexes": list(definition.index_columns),
         "location": dataset.uri,
     }

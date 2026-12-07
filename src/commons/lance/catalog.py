@@ -129,31 +129,38 @@ class LanceCatalog:
         self,
         table_name: str,
         partition_value: object,
-        rows: list[dict[str, object]],
+        batches: pa.RecordBatchReader,
         mode: str = "append",
     ) -> LanceDataset:
-        """Write rows to an identity partition using the table PyArrow schema."""
+        """Stream batches to one identity-partition dataset write."""
         metadata = get_table_metadata(table_name, self.namespace)
         if not metadata.partition_columns:
             raise RuntimeError(f"Table is not partitioned: {table_name}")
 
         partition = metadata.partition_columns[0]
-        table = pa.Table.from_pylist(rows, schema=metadata.schema)
-        partition_index = table.schema.get_field_index(partition.name)
+        partition_index = batches.schema.get_field_index(partition.name)
         if partition_index < 0:
             raise RuntimeError(
                 f"Partition column missing from schema: {partition.name}"
             )
 
-        for row in rows:
-            if row.get(partition.name) != partition_value:
-                raise ValueError(
-                    f"{partition.name} must equal {partition_value} for this partition"
-                )
+        def validate_partition() -> object:
+            for batch in batches:
+                for value in batch.column(partition_index):
+                    if value.as_py() != partition_value:
+                        raise ValueError(
+                            f"{partition.name} must equal {partition_value} "
+                            "for this partition"
+                        )
+                yield batch
+
+        validated_batches = pa.RecordBatchReader.from_batches(
+            metadata.schema, validate_partition()
+        )
 
         location = self.get_partition_location(table_name, partition_value)
         return lance.write_dataset(
-            table,
+            validated_batches,
             location,
             schema=metadata.schema,
             mode=mode,

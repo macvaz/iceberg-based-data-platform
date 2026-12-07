@@ -35,6 +35,7 @@ def serialize_table_definition(definition: TableDefinition) -> dict[str, Any]:
         "name": definition.name,
         "description": definition.description,
         "columns": [serialize_column(column) for column in definition.columns],
+        "record_size_bytes": definition.record_size_bytes,
         "business_key": list(definition.business_key),
         "partition_columns": list(definition.partition_columns),
         "index_columns": list(definition.index_columns),

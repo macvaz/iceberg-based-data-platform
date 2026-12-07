@@ -2,26 +2,33 @@
 
 import argparse
 import time
-from collections.abc import Sequence
 
 import lance
 
-from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from commons.datamodel.definitions import get_table_definition
 from commons.lance.catalog import LanceCatalog
 
 
 def create_index(
-    dataset_name: str = AGGREGATED_RISK_TABLE.name,
-    columns: Sequence[str] = AGGREGATED_RISK_TABLE.index_columns,
+    dataset_name: str = "aggregated_risk",
     namespace: str = "curated",
     partition_value: object | None = None,
 ) -> lance.LanceDataset:
-    """Create BTREE indexes on a catalog-resolved Lance table or partition."""
+    """Create BTREE indexes declared by a table's TableDefinition."""
+    definition = get_table_definition(dataset_name)
+    columns = definition.index_columns
+    if not columns:
+        raise ValueError(
+            f"TableDefinition {dataset_name!r} declares no index columns"
+        )
+
     catalog = LanceCatalog(namespace)
-    if catalog.is_partitioned(dataset_name):
+    if definition.partition_columns:
+        if len(definition.partition_columns) != 1:
+            raise ValueError("Index updates support one identity partition column")
         if partition_value is None:
             raise ValueError(
-                f"--partition-value is required for partitioned table {dataset_name}"
+                f"partition_value is required for partitioned table {dataset_name}"
             )
         dataset = catalog.open_partition(dataset_name, partition_value)
         dataset_location = catalog.get_partition_location(dataset_name, partition_value)
@@ -39,7 +46,7 @@ def create_index(
         print(
             f"[{position}/{len(columns)}] Creating index for '{column}'...", flush=True
         )
-        dataset.create_scalar_index(column, "BTREE")
+        dataset.create_scalar_index(column, "BTREE", replace=True)
         elapsed = time.perf_counter() - index_started
         print(
             f"[{position}/{len(columns)}] Created index for '{column}' in {elapsed:.3f}s",
@@ -57,14 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
         "dataset",
         nargs="?",
         type=str,
-        default=AGGREGATED_RISK_TABLE.name,
-    )
-    parser.add_argument(
-        "--columns",
-        nargs="+",
-        default=AGGREGATED_RISK_TABLE.index_columns,
-        metavar="COLUMN",
-        help="Columns to index (default: table index_columns)",
+        default="aggregated_risk",
     )
     parser.add_argument(
         "--namespace",
@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--partition-value",
-        type=int,
+        type=str,
         help="Partition value for partitioned tables",
     )
     return parser
@@ -83,10 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     args = build_parser().parse_args()
     dataset = create_index(
-        args.dataset, args.columns, args.namespace, args.partition_value
+        dataset_name=args.dataset,
+        namespace=args.namespace,
+        partition_value=args.partition_value,
     )
-    columns = ", ".join(args.columns)
-    print(f"Created BTREE indexes on '{columns}' at {dataset.uri}")
+    print(f"Created BTREE indexes for '{args.dataset}' at {dataset.uri}")
 
 
 if __name__ == "__main__":

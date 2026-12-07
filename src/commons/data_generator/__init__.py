@@ -85,12 +85,22 @@ def _default_domain(
             prefix = column.name[: max(1, (column.length or 32) - 6)]
             values = [f"{prefix}_{index:05d}" for index in range(count)]
         elif pa.types.is_integer(dtype):
-            bit_width = dtype.bit_width
-            upper_bound = (
-                1 << (bit_width - (0 if pa.types.is_unsigned_integer(dtype) else 1))
-            ) - 1
-            upper_bound = min(upper_bound, 1_000_000)
-            values = [rng.randint(0, upper_bound) for _ in range(count)]
+            if column.name == "month":
+                values = [
+                    rng.randint(2000, 2026) * 100 + rng.randint(1, 12)
+                    for _ in range(count)
+                ]
+            else:
+                bit_width = dtype.bit_width
+                upper_bound = (
+                    1
+                    << (
+                        bit_width
+                        - (0 if pa.types.is_unsigned_integer(dtype) else 1)
+                    )
+                ) - 1
+                upper_bound = min(upper_bound, 1_000_000)
+                values = [rng.randint(0, upper_bound) for _ in range(count)]
         elif pa.types.is_floating(dtype):
             values = [rng.random() * 1_000_000 for _ in range(count)]
         elif pa.types.is_boolean(dtype):
@@ -100,6 +110,8 @@ def _default_domain(
             if column.name == "date_time" and month_values:
                 month_value = next(iter(month_values))
                 year, month_number = divmod(int(month_value), 100)
+                if year < 1 or not 1 <= month_number <= 12:
+                    raise ValueError("month values must be in YYYYMM format")
                 days_in_month = calendar.monthrange(year, month_number)[1]
                 if pa.types.is_timestamp(dtype):
                     values = [
@@ -144,13 +156,14 @@ def _default_domain(
     return values
 
 
-def generate_table(
+def iter_generate_batches(
     schema: pa.Schema | TableDefinition,
     field_values: FieldValues | int | None = None,
     row_count: int | None = None,
     seed: int | None = None,
-) -> pa.Table:
-    """Generate rows by sampling each column's domain.
+    batch_size: int = 65_536,
+) -> Iterable[pa.RecordBatch]:
+    """Yield bounded Arrow batches by sampling each column's domain.
 
     With a ``TableDefinition``, coded domains and domain expressions come from
     the definition; ``field_values`` can override generated values for
@@ -215,6 +228,8 @@ def generate_table(
         raise TypeError("row_count is required")
     if row_count < 0:
         raise ValueError("row_count must be zero or greater")
+    if batch_size <= 0:
+        raise ValueError("batch_size must be greater than zero")
     if domains is None:
         raise TypeError("field_values is required when schema is a PyArrow schema")
 
@@ -243,19 +258,41 @@ def generate_table(
 
     rng = random.Random(seed)
 
-    columns = {
-        field.name: pa.array(
-            [rng.choice(domains[field.name]) for _ in range(row_count)],
-            type=field.type,
-            safe=True,
+    for offset in range(0, row_count, batch_size):
+        current_batch_size = min(batch_size, row_count - offset)
+        columns = {
+            field.name: pa.array(
+                [rng.choice(domains[field.name]) for _ in range(current_batch_size)],
+                type=field.type,
+                safe=True,
+            )
+            for field in schema
+        }
+        yield pa.RecordBatch.from_arrays(
+            [columns[field.name] for field in schema],
+            schema=schema,
         )
-        for field in schema
-    }
 
-    return pa.Table.from_arrays(
-        [columns[field.name] for field in schema],
-        schema=schema,
+
+def generate_table(
+    schema: pa.Schema | TableDefinition,
+    field_values: FieldValues | int | None = None,
+    row_count: int | None = None,
+    seed: int | None = None,
+) -> pa.Table:
+    """Generate a complete table by sampling each column's domain."""
+    if isinstance(schema, TableDefinition):
+        output_schema = schema.to_schema()
+    else:
+        output_schema = schema
+
+    batches = iter_generate_batches(
+        schema,
+        field_values=field_values,
+        row_count=row_count,
+        seed=seed,
     )
+    return pa.Table.from_batches(list(batches), schema=output_schema)
 
 
-__all__ = ("FieldValues", "generate_table")
+__all__ = ("FieldValues", "generate_table", "iter_generate_batches")

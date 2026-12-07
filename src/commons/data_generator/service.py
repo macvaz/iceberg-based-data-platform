@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import lance
+import pyarrow as pa
 
-from commons.data_generator import generate_table
+from commons.data_generator import iter_generate_batches
 from commons.datamodel.definitions import get_table_definition
 from commons.lance.catalog import LanceCatalog, get_lance_storage_options
 
@@ -37,27 +38,30 @@ def generate_and_write(
             raise ValueError("month can only be used with a month-partitioned table")
         field_values = {}
 
-    table = generate_table(
-        definition,
-        field_values=field_values,
-        row_count=row_count,
-        seed=seed,
+    schema = definition.to_schema()
+    batches = iter_generate_batches(
+        definition, field_values=field_values, row_count=row_count, seed=seed
     )
+    batch_reader = pa.RecordBatchReader.from_batches(schema, batches)
 
     catalog = LanceCatalog(namespace)
     if definition.partition_columns:
-        return catalog.write_partitioned_batch(
+        dataset = catalog.write_partitioned_batch(
             table_name,
             partition_value=month,
-            rows=table.to_pylist(),
+            batches=batch_reader,
             mode=mode,
         )
+    else:
+        location = catalog.get_location(table_name)
+        dataset = lance.write_dataset(
+            batch_reader,
+            location,
+            schema=schema,
+            mode=mode,
+            storage_options=get_lance_storage_options(),
+        )
 
-    location = catalog.get_location(table_name)
-    return lance.write_dataset(
-        table,
-        location,
-        schema=definition.to_schema(),
-        mode=mode,
-        storage_options=get_lance_storage_options(),
-    )
+    for column in definition.index_columns:
+        dataset.create_scalar_index(column, "BTREE", replace=True)
+    return dataset

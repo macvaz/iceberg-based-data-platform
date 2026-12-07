@@ -107,11 +107,12 @@ AGGREGATED_RISK_TABLE = TableDefinition(
         ColumnDefinition(
             "holder_id",
             pa.string(),
-            domain_expr="ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
+            length=11,
+            domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         ),
         ColumnDefinition("date_time", pa.timestamp("us")),
         ColumnDefinition("month", pa.int32()),
-        ColumnDefinition("risk_type", pa.string()),
+        ColumnDefinition("risk_type", pa.string(), length=32),
         # The full definition also declares dimension and amount columns.
     ),
     partition_columns=("month",),
@@ -225,14 +226,19 @@ All FastAPI REST endpoints are available here: [API documentation](http://localh
 | Operation | Purpose |
 |---|---|
 | `GET /catalog` | List available table definitions. |
-| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and declared indexes|
+| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, indexes, and the estimated maximum record payload size in bytes. |
+
+The reported record size sums the fixed-width type sizes and declared string
+lengths, assuming ASCII text; it does not include Arrow or storage-format
+overhead. Variable-width string and binary columns need a declared length for
+this estimate.
 
 #### Table management
 
 | Endpoint | Purpose |
 |---|---|
 | `PUT /tables?table_name=...` | Register a table from its `TableDefinition` |
-| `PUT /tables/indexes?table_name=...` | Create or rebuild the indexes declared in the TableDefinition. |
+| `PUT /tables/indexes?table_name=...&partition_value=...` | Create or rebuild the indexes declared in the TableDefinition; provide `partition_value` for partitioned tables. |
 | `DELETE /tables?table_name=...` | Delete a registered table. |
 
 #### Data generator

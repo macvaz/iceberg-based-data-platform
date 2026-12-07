@@ -1,6 +1,8 @@
 import importlib
 import unittest
 
+import pyarrow as pa
+
 definitions_module = importlib.import_module("commons.datamodel.definitions")
 datamodel_module = importlib.import_module("commons.datamodel")
 
@@ -21,8 +23,30 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         )
         self.assertEqual(
             schema.field("holder_id").metadata[b"domain_expr"],
-            b"ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
+            b"ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
+
+    def test_record_size_sums_column_widths(self):
+        definition = definitions_module.get_table_definition("aggregated_risk")
+
+        self.assertEqual(definition.record_size_bytes, 121)
+
+    def test_column_size_uses_type_width_or_declared_string_length(self):
+        column_definition = definitions_module.ColumnDefinition
+
+        self.assertEqual(column_definition("text", pa.string(), length=7).size_bytes, 7)
+        self.assertEqual(column_definition("flag", pa.bool_()).size_bytes, 1)
+        self.assertEqual(column_definition("small", pa.int32()).size_bytes, 4)
+        self.assertEqual(column_definition("large", pa.int64()).size_bytes, 8)
+        self.assertEqual(
+            column_definition("timestamp", pa.timestamp("us")).size_bytes, 8
+        )
+
+    def test_variable_width_column_requires_a_declared_length(self):
+        column = definitions_module.ColumnDefinition("text", pa.string())
+
+        with self.assertRaisesRegex(ValueError, "needs a declared length"):
+            _ = column.size_bytes
 
 
 if __name__ == "__main__":

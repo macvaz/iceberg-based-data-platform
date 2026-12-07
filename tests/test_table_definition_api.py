@@ -1,6 +1,6 @@
 import importlib
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 api_module = importlib.import_module("api.api")
 catalog_module = importlib.import_module("api.routes.catalog")
@@ -67,11 +67,12 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertEqual(response["business_key"], ["holder_id", "month"])
         self.assertEqual(response["partition_columns"], ["month"])
         self.assertEqual(response["index_columns"], ["date_time", "holder_id"])
+        self.assertEqual(response["record_size_bytes"], 121)
         holder_id = next(
             column for column in response["columns"] if column["name"] == "holder_id"
         )
         self.assertEqual(
-            holder_id["domain_expr"], "ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN"
+            holder_id["domain_expr"], "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
         )
         product_type = next(
             column for column in response["columns"] if column["name"] == "product_type"
@@ -117,7 +118,7 @@ class TableDefinitionApiTests(unittest.TestCase):
             response = generator_module.generate_table_data(
                 generator_module.GenerateDataRequest(
                     month=202603,
-                    rows=50,
+                    rows=1_000_000,
                     seed=9,
                     mode="append",
                 ),
@@ -127,17 +128,17 @@ class TableDefinitionApiTests(unittest.TestCase):
 
         generate.assert_called_once_with(
             table_name="aggregated_risk",
-            row_count=50,
+            row_count=1_000_000,
             namespace="curated",
             mode="append",
             seed=9,
             month=202603,
         )
-        self.assertEqual(response["rows_written"], 50)
+        self.assertEqual(response["rows_written"], 1_000_000)
 
-    @patch("api.routes.tables.LanceCatalog")
-    def test_index_update_uses_only_definition_index_columns(self, catalog_type):
-        dataset = catalog_type.return_value.open_partition.return_value
+    @patch("api.routes.tables.create_index")
+    def test_index_update_uses_only_definition_index_columns(self, index_creator):
+        dataset = index_creator.return_value
         dataset.uri = "s3://bucket/table/month=202603.lance"
 
         with patch(
@@ -145,17 +146,16 @@ class TableDefinitionApiTests(unittest.TestCase):
         ):
             response = tables_module.update_table_indexes(
                 "aggregated_risk",
-                month=202603,
+                partition_value="202603",
                 namespace="curated",
             )
 
-        self.assertEqual(
-            dataset.create_scalar_index.call_args_list,
-            [
-                call("date_time", "BTREE", replace=True),
-                call("holder_id", "BTREE", replace=True),
-            ],
+        index_creator.assert_called_once_with(
+            dataset_name="aggregated_risk",
+            namespace="curated",
+            partition_value="202603",
         )
+        self.assertEqual(response["partition_value"], "202603")
         self.assertEqual(response["indexes"], ["date_time", "holder_id"])
 
     @patch("api.routes.tables.delete_lance_table")
