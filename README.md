@@ -88,6 +88,41 @@ The registered `aggregated_risk` Lance table is backed by a Lance dataset partit
 
 The table catalog resolves registered Lance table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
 
+### 3.1 TableDefinition example
+
+A `TableDefinition` is the application-level contract for a table: it describes
+its columns and domains, business key, partitioning, and indexes. The catalog
+API returns this metadata, and the generator and table operations use it to
+validate and work with registered tables. Here is a shortened excerpt of the
+real `aggregated_risk` definition:
+
+```python
+AGGREGATED_RISK_TABLE = TableDefinition(
+    name="aggregated_risk",
+    description=(
+        "CIR aggregated risk report: one row per holder, data date and combination "
+        "of the dimension columns. Amounts in thousand EUR."
+    ),
+    business_key=("holder_id", "month"),
+    columns=(
+        ColumnDefinition(
+            "holder_id",
+            pa.string(),
+            domain_expr="ESNNNNNNNL || ESLNNNNNNN || USNNNNNNNN",
+        ),
+        ColumnDefinition("date_time", pa.timestamp("us")),
+        ColumnDefinition("month", pa.int32()),
+        ColumnDefinition("risk_type", pa.string()),
+        # The full definition also declares dimension and amount columns.
+    ),
+    partition_columns=("month",),
+    index_columns=("date_time", "holder_id"),
+)
+```
+
+See the complete [`aggregated_risk` TableDefinition](src/commons/datamodel/aggregated_risk/table.py)
+for all columns and their domains.
+
 ### 3.2 Bucket layout
 
 SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the single governed lakehouse bucket. In the current environment, that bucket is `lakehouse`:
@@ -123,6 +158,13 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 
 
 ## 4. Docker compose
+
+With Docker Compose running, these services are available on the host:
+
+| Docker service | Purpose | Local URLs |
+|---|---|---|
+| `query-api` | Table catalog, table management, generation, and query endpoints | [Interactive API docs](http://localhost:8000/docs) |
+| `seaweedfs` | S3-compatible object storage and its management interfaces | [Bucket URL](http://localhost:8888/buckets/lakehouse/) |
 
 See [Docker and S3 setup](docs/docker-setup.md) for starting local services, configuring environment variables, provisioning the bucket, and using the query API.
 
