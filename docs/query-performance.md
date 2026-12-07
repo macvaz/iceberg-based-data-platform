@@ -55,7 +55,4 @@ The response includes the Lance filter, execution time, row and column counts,
 estimated result size, returned column names, and rows. Use `fields` to project
 only the columns needed by the query.
 
-For comparisons across Lance, Polars, and DuckDB, see
-[`notebooks/time_comparison.ipynb`](../notebooks/time_comparison.ipynb). Record
-the workload, partition, projected fields, row count, and elapsed time when
-comparing runs; results depend on the dataset and storage environment.
+
