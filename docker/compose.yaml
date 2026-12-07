@@ -1,7 +1,7 @@
 services:
   seaweedfs:
     image: chrislusf/seaweedfs:latest
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-filer", "-master.volumeSizeLimitMB=1024"]
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-filer", "-master.peers=none", "-master.volumeSizeLimitMB=1024"]
     ports:
       - "9333:9333"
       - "8888:8888"

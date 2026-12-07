@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
@@ -10,6 +11,31 @@ import duckdb
 
 class IcebergQuery:
     """Execute scalar lookups against Iceberg tables with DuckDB."""
+
+    def __init__(self) -> None:
+        self._connection: Any | None = None
+        self._connection_lock = threading.Lock()
+
+    def _get_connection(self, catalog: Any):
+        """Create and configure the process-wide query connection on first use."""
+        if self._connection is None:
+            connection = duckdb.connect()
+            try:
+                connection.execute("INSTALL iceberg")
+                connection.execute("LOAD iceberg")
+                catalog.configure_duckdb_s3(connection)
+            except Exception:
+                connection.close()
+                raise
+            self._connection = connection
+        return self._connection
+
+    def close(self) -> None:
+        """Close the retained DuckDB connection."""
+        with self._connection_lock:
+            if self._connection is not None:
+                self._connection.close()
+                self._connection = None
 
     @staticmethod
     def quote_identifier(identifier: str) -> str:
@@ -30,12 +56,8 @@ class IcebergQuery:
         limit: int,
     ):
         """Filter and project an Iceberg table, returning its Arrow result."""
-        connection = duckdb.connect()
-        try:
-            connection.execute("INSTALL iceberg")
-            connection.execute("LOAD iceberg")
-            catalog.configure_duckdb_s3(connection)
-
+        with self._connection_lock:
+            connection = self._get_connection(catalog)
             projection = (
                 "*"
                 if fields is None
@@ -52,8 +74,6 @@ class IcebergQuery:
             parameters = [*column_values.values(), limit]
 
             started_at = time.perf_counter()
-            result = connection.execute(sql, parameters).fetch_arrow_table()
+            result = connection.sql(sql, params=parameters).to_arrow_table()
             elapsed = time.perf_counter() - started_at
             return result, elapsed
-        finally:
-            connection.close()

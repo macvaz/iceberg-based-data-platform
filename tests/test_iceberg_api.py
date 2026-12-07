@@ -17,7 +17,7 @@ class IcebergApiTests(unittest.TestCase):
     def test_duckdb_iceberg_query_uses_parameterized_filters(self):
         connection = Mock()
         arrow_result = pa.table({"holder_id": ["O'Reilly"]})
-        connection.execute.return_value.fetch_arrow_table.return_value = arrow_result
+        connection.sql.return_value.to_arrow_table.return_value = arrow_result
         catalog = Mock()
         table = type(
             "Table",
@@ -25,23 +25,36 @@ class IcebergApiTests(unittest.TestCase):
             {"metadata_location": "s3://bucket/table/metadata's.json"},
         )()
 
+        query = iceberg_query_module.IcebergQuery()
         with patch.object(
             iceberg_query_module.duckdb, "connect", return_value=connection
         ):
-            result, _ = iceberg_query_module.IcebergQuery().query(
+            result, _ = query.query(
                 table=table,
                 catalog=catalog,
                 column_values={"holder_id": "O'Reilly"},
                 fields=['holder"id'],
                 limit=5,
             )
+            query.query(
+                table=table,
+                catalog=catalog,
+                column_values={"holder_id": "O'Reilly"},
+                fields=['holder"id'],
+                limit=5,
+            )
+            query.close()
 
-        sql, parameters = connection.execute.call_args.args
+        sql = connection.sql.call_args.args[0]
+        parameters = connection.sql.call_args.kwargs["params"]
         self.assertIn('SELECT "holder""id"', sql)
         self.assertIn("iceberg_scan('s3://bucket/table/metadata''s.json')", sql)
         self.assertIn('"holder_id" = ? LIMIT ?', sql)
         self.assertEqual(parameters, ["O'Reilly", 5])
         catalog.configure_duckdb_s3.assert_called_once_with(connection)
+        connection.execute.assert_any_call("INSTALL iceberg")
+        connection.execute.assert_any_call("LOAD iceberg")
+        self.assertEqual(connection.execute.call_count, 2)
         connection.close.assert_called_once()
         self.assertEqual(result, arrow_result)
 

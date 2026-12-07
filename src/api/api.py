@@ -11,7 +11,7 @@ from fastapi import FastAPI
 
 from .routes.catalog import router as catalog_router
 from .routes.generator import router as generator_router
-from .routes.queries import native_query
+from .routes.queries import iceberg_query, native_query
 from .routes.queries import router as queries_router
 from .routes.tables import router as tables_router
 from .services.common import (
@@ -74,7 +74,10 @@ async def lifespan(_: FastAPI):
             tables=tables,
             reason="Set LANCE_API_PREWARM=1 to preload indexes at startup",
         )
-    yield
+    try:
+        yield
+    finally:
+        iceberg_query.close()
 
 
 api = FastAPI(
