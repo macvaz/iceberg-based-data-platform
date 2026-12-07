@@ -1,1 +1,1 @@
-"""ETL experiments for partitioned Lance datasets."""
+"""ETL examples for partitioned datasets and Iceberg tables."""

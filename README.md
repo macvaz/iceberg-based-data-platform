@@ -202,6 +202,24 @@ Configure the S3 credentials and endpoint before running the notebooks; see
 [Docker and S3 setup](docs/docker-setup.md). The project dependencies can be
 installed with `uv sync`.
 
+### Spark Iceberg replacement ETL
+
+`src/etl/iceberg_merge.py` replaces rows for each business key in an input
+Parquet batch. The CLI resolves the target `TableDefinition` and uses its
+`business_key` and `partition_columns`; it retains other keys in affected
+partitions and commits them in one Iceberg overwrite. Partition columns must be
+part of the business key. Run it in a Spark environment with the Iceberg Spark
+runtime and a configured catalog that points to the same Iceberg table:
+
+```bash
+spark-submit --conf <your-iceberg-spark-catalog-options> \
+  src/etl/iceberg_merge.py --source s3://lakehouse/staging/updates.parquet \
+  --target curated.aggregated_risk
+```
+
+Spark and its Iceberg runtime are not installed by `uv sync`; catalog and S3
+settings must be supplied to Spark separately.
+
 ## 6. Cheat sheet
 
 ### 6.1 Installation
