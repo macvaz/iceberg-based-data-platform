@@ -87,7 +87,7 @@ The registered `aggregated_risk` Lance table is backed by a Lance dataset partit
 
 The table catalog resolves registered Lance table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
 
-### 3.1 TableDefinition example
+### 3.2 TableDefinition example
 
 A `TableDefinition` is the application-level contract for a table: it describes
 its columns and domains, business key, partitioning, and indexes. The catalog
@@ -122,7 +122,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
 See the complete [`aggregated_risk` TableDefinition](src/commons/datamodel/aggregated_risk/table.py)
 for all columns and their domains.
 
-### 3.2 Bucket layout
+### 3.3 Bucket layout
 
 SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the single governed lakehouse bucket. In the current environment, that bucket is `lakehouse`:
 
@@ -147,7 +147,7 @@ The Lance catalog is rooted at `s3://lakehouse/catalog/`. Each table directory c
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire Lance `_versions/` or `_transactions/` objects for active tables, because those objects participate in snapshots and ACID commits.
 
-### 3.3 Table formats
+### 3.4 Table formats
 
 
 | Format | Role in this project | Main access pattern |
@@ -165,12 +165,37 @@ With Docker Compose running, these services are available on the host:
 | `query-api` | Table catalog, table management, generation, and query endpoints | [Interactive API docs](http://localhost:8000/docs) |
 | `seaweedfs` | S3-compatible object storage and its management interfaces | [Bucket URL](http://localhost:8888/buckets/lakehouse/) |
 
-See [Docker and S3 setup](docs/docker-setup.md) for starting local services, configuring environment variables, provisioning the bucket, and using the query API.
+The compose reads a `.env file` with the credentials for accesing seaweedFS. The disposable .env variables stored in the repo can be reused for simplicity.
+
+Basic commands for starting the compose:
+
+| Command | Purpose |
+|---|---|
+| `bin/start-docker-compose.sh --build` | Build the docker images and start docker compose (use it the first time). |
+| `bin/start-docker-compose.sh` | Start docker compose without building images. |
+
+See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about starting local services, configuring environment variables and provisioning the bucket.
 
 ## 5. Notebooks
 
-For comparisons across Lance, Polars, and DuckDB, see
-[`notebooks/time_comparison.ipynb`](../notebooks/time_comparison.ipynb). 
+The notebooks provide hands-on examples for preparing an S3-backed Parquet
+comparison dataset and querying it alongside the catalog-registered Lance
+table:
+
+| Notebook | What it covers |
+|---|---|
+| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Opens the `aggregated_risk` Lance partition for month `202603` and uses Polars to write that partition to the configured Parquet comparison object. Run this first when preparing the Parquet input. |
+| [`time_comparison.ipynb`](notebooks/time_comparison.ipynb) | Runs sample filtered reads with Polars against Lance and Parquet; reads Parquet with DuckDB; compares DuckDB queries over Lance and Parquet; and inspects native Lance scanner plans. |
+
+Both notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
+storage. The comparison notebook's sample month and holder ID are set in the
+cells, so adjust them to match the data you have loaded. Its displayed elapsed
+times are useful for exploring the access paths, but are not a controlled
+benchmark: results depend on data size, cache state, and the environment.
+
+Configure the S3 credentials and endpoint before running the notebooks; see
+[Docker and S3 setup](docs/docker-setup.md). The project dependencies can be
+installed with `uv sync`.
 
 ## 6. Cheat sheet
 
