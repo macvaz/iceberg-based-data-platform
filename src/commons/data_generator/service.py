@@ -1,4 +1,4 @@
-"""TableDefinition-driven synthetic data generation for Lance tables."""
+"""TableDefinition-driven synthetic data generation for catalog tables."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import pyarrow as pa
 
 from commons.data_generator import iter_generate_batches
 from commons.datamodel.definitions import get_table_definition
+from commons.iceberg import IcebergCatalog
 from commons.lance.catalog import LanceCatalog, get_lance_storage_options
 
 
@@ -17,7 +18,7 @@ def generate_and_write(
     mode: str = "append",
     seed: int | None = None,
     month: int | None = None,
-) -> lance.LanceDataset:
+) -> object:
     """Generate a table by definition name and write it to its catalog location."""
     definition = get_table_definition(table_name)
     if definition.partition_columns:
@@ -43,6 +44,9 @@ def generate_and_write(
         definition, field_values=field_values, row_count=row_count, seed=seed
     )
     batch_reader = pa.RecordBatchReader.from_batches(schema, batches)
+
+    if definition.format == "iceberg":
+        return IcebergCatalog(namespace).write(table_name, batch_reader, mode=mode)
 
     catalog = LanceCatalog(namespace)
     if definition.partition_columns:

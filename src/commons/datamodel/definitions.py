@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Literal
 
 import pyarrow as pa
 
@@ -94,8 +95,18 @@ class TableDefinition:
     description: str = ""
     partition_columns: tuple[str, ...] = ()
     index_columns: tuple[str, ...] = ()
+    records_per_business_key: int | None = None
+    format: Literal["lance", "iceberg"] = "lance"
 
     def __post_init__(self) -> None:
+        if self.format not in ("lance", "iceberg"):
+            raise ValueError("format must be either 'lance' or 'iceberg'")
+        if self.records_per_business_key is not None and (
+            isinstance(self.records_per_business_key, bool)
+            or not isinstance(self.records_per_business_key, int)
+            or self.records_per_business_key < 3
+        ):
+            raise ValueError("records_per_business_key must be an integer of at least 3")
         if len(self.partition_columns) != len(set(self.partition_columns)):
             raise ValueError("Partition columns must be unique")
         if len(self.index_columns) != len(set(self.index_columns)):

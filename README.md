@@ -125,11 +125,11 @@ for all columns and their domains.
 
 ### 3.3 Bucket layout
 
-SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the single governed lakehouse bucket. In the current environment, that bucket is `lakehouse`:
+SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the shared lakehouse bucket. In the current environment, that bucket is `lakehouse`:
 
 ```text
 s3://lakehouse/
-├── catalog/                 # Lance Directory Catalog root
+├── lance/                   # Lance Directory Catalog root
 │   ├── __manifest/          # V2 namespace and table manifest table
 │   ├── curated/             # Curated-domain namespace
 │   │   └── aggregated_risk/
@@ -139,12 +139,15 @@ s3://lakehouse/
 │   │       ├── month=202601.lance/
 │   │       ├── month=202602.lance/
 │   │       └── month=202603.lance/
-├── staging/                 
-│   └── parquet/             # Parquet datasets
-|       └── aggregated_risk.parquet
+├── iceberg/                 # PyIceberg warehouse
+│   └── curated/
+│       └── aggregated_risk/
+└── staging/
+    └── parquet/             # Parquet datasets
+        └── aggregated_risk.parquet
 ```
 
-The Lance catalog is rooted at `s3://lakehouse/catalog/`. Each table directory contains its own Lance data, manifests, transactions, and indexes. Raw source files remain under `lakehouse/landing/` until validation and conversion, while governed Lance tables live under `lakehouse/catalog/<namespace>/`.
+The Lance catalog is rooted at `s3://lakehouse/lance/`, and the Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`. Staged Parquet files remain under `s3://lakehouse/staging/`. Each format keeps its table data and metadata under its respective root.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire Lance `_versions/` or `_transactions/` objects for active tables, because those objects participate in snapshots and ACID commits.
 
@@ -154,6 +157,7 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 | Format | Role in this project | Main access pattern |
 |---|---|---|
 | Lance | Indexed primary benchmark format | Native Lance scanner, BTREE scalar indexes, and projection pushdown |
+| Apache Iceberg | Alternative table format | PyIceberg SQL catalog backed by SQLite, with table data in the shared S3 warehouse |
 | Apache Parquet | Scan and compatibility baseline | Parallel column scans with DuckDB or Polars |
 
 

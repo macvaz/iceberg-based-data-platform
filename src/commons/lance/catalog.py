@@ -56,7 +56,7 @@ def build_catalog() -> DirectoryNamespace:
     load_env_file()
     bucket = required_env("LANCE_CATALOG_BUCKET")
     return DirectoryNamespace(
-        root=f"s3://{bucket}/catalog",
+        root=f"s3://{bucket}/lance",
         manifest_enabled="true",
         dir_listing_enabled="true",
         **{
@@ -116,7 +116,7 @@ class LanceCatalog:
         load_env_file()
         bucket = required_env("LANCE_CATALOG_BUCKET")
         return (
-            f"s3://{bucket}/catalog/{metadata.namespace}/{table_name}/"
+            f"s3://{bucket}/lance/{metadata.namespace}/{table_name}/"
             f"{partition.name}={partition_value}.lance"
         )
 

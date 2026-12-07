@@ -37,7 +37,7 @@ def register_lance_table(
         if table_metadata.partition_columns
         else f"{namespace}/{dataset}.lance"
     )
-    table_location = f"s3://{bucket}/catalog/{table_relative_location}"
+    table_location = f"s3://{bucket}/lance/{table_relative_location}"
 
     try:
         catalog.create_namespace(

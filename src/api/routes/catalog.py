@@ -6,8 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from commons.datamodel.definitions import (
-    TableDefinition,
+from commons.datamodel.definitions import TableDefinition
+
+from ..services.table_descriptions import (
     get_table_definition,
     list_table_definitions,
 )
@@ -34,9 +35,11 @@ def serialize_table_definition(definition: TableDefinition) -> dict[str, Any]:
     return {
         "name": definition.name,
         "description": definition.description,
+        "format": definition.format,
         "columns": [serialize_column(column) for column in definition.columns],
         "record_size_bytes": definition.record_size_bytes,
         "business_key": list(definition.business_key),
+        "records_per_business_key": definition.records_per_business_key,
         "partition_columns": list(definition.partition_columns),
         "index_columns": list(definition.index_columns),
     }

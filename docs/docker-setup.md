@@ -1,13 +1,14 @@
 # Docker and S3 setup
 
-Start the local environment and provision the catalog bucket:
+Start the local environment and provision the shared lakehouse bucket:
 
 ```bash
+touch docker/iceberg_catalog.compose.db
 docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS and the Lance API, but it does not create S3 buckets. Use the host-side script to create or verify the catalog bucket.
+The Compose project starts SeaweedFS and the API, but it does not create S3 buckets. Use the host-side script to create or verify the shared lakehouse bucket. The `touch` command creates the SQLite file on a fresh checkout; it leaves an existing catalog file unchanged.
 
 ## Host prerequisites
 
@@ -57,7 +58,8 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 | `AWS_SECRET_ACCESS_KEY` | Yes | Admin secret key used by S3-compatible clients. |
 | `AWS_REGION` | No | AWS region name exposed to S3-compatible clients. |
 | `AWS_ENDPOINT_URL_S3` | No | S3-compatible endpoint used by host tools. |
-| `LANCE_CATALOG_BUCKET` | Yes | Catalog bucket name used exclusively by `bin/create-s3-catalog.sh`. |
+| `LANCE_CATALOG_BUCKET` | Yes | Shared bucket for Lance (`lance/`), Iceberg (`iceberg/`), and staging (`staging/`) objects. |
+| `ICEBERG_CATALOG_URI` | No | Optional SQL catalog URI override for Iceberg registrations. Compose sets this to the SQLite file `docker/iceberg_catalog.compose.db`, bind-mounted into the API container. Host-side Python code defaults to that same file. |
 | `SEAWEEDFS_S3_READONLY_ACCESS_KEY` | Yes | Access key for the read-only SeaweedFS S3 identity. |
 | `SEAWEEDFS_S3_READONLY_SECRET_KEY` | Yes | Secret key for the read-only SeaweedFS S3 identity. |
 
@@ -76,16 +78,22 @@ Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Lance ta
 
 ## Bucket and identities
 
-Create or verify the catalog bucket from the host without starting an AWS CLI container:
+Create or verify the shared lakehouse bucket from the host without starting an AWS CLI container:
 
 ```bash
 ./bin/create-s3-catalog.sh
 ```
 
-The script reads the bucket name from `LANCE_CATALOG_BUCKET` and fails if required S3 settings are missing; it does not contain a bucket-name fallback. It also reads the endpoint and region from `.env`. SeaweedFS configures these static S3 identities:
+The script reads the bucket name from `LANCE_CATALOG_BUCKET` and fails if required S3 settings are missing; it does not contain a bucket-name fallback. It also reads the endpoint and region from `.env`. The Lance catalog uses `s3://${LANCE_CATALOG_BUCKET}/lance/`; PyIceberg stores table metadata in `s3://${LANCE_CATALOG_BUCKET}/iceberg/` and catalog registrations in the host file `docker/iceberg_catalog.compose.db`. API registration and generation use this bind-mounted file, and host-side Python code defaults to it as well. Set `ICEBERG_CATALOG_URI` only when you need to override the default, for example:
+
+```bash
+export ICEBERG_CATALOG_URI="sqlite:////$(pwd)/docker/iceberg_catalog.compose.db"
+```
+
+The path in the container remains `/var/lib/iceberg/iceberg_catalog.db`; both paths resolve to the same host file through the bind mount. SQLite registrations are intended for this single-host setup, not a database file shared over a network filesystem. If migrating an older setup that used the `iceberg-catalog-data` named volume, copy its database into `docker/iceberg_catalog.compose.db` before switching Compose; the old volume is not deleted by this configuration change. Staging remains at `s3://${LANCE_CATALOG_BUCKET}/staging/`. SeaweedFS configures these static S3 identities:
 
 - `admin`: the `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` credentials, with full administrative access.
-- `lance-readonly`: read and list access only for the `LANCE_CATALOG_BUCKET` bucket.
+- `lance-readonly`: read and list access for the shared lakehouse bucket.
 
 A static identity is the simplest SeaweedFS equivalent of a service account. In AWS terminology, it is a user/credential plus permissions; it is not an STS-assumable IAM role. Full IAM roles require SeaweedFS's IAM/STS configuration and an identity provider.
 

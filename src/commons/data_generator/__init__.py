@@ -17,6 +17,9 @@ from commons.datamodel.definitions import TableDefinition
 
 FieldValues = Mapping[str, Iterable[Any]]
 
+DEFAULT_BATCH_SIZE_BYTES = 1024 * 1024
+DEFAULT_SCHEMA_BATCH_SIZE = 65_536
+
 
 def _domain_values(values: Iterable[Any]) -> list[Any]:
     if isinstance(values, type) and issubclass(values, Enum):
@@ -161,7 +164,7 @@ def iter_generate_batches(
     field_values: FieldValues | int | None = None,
     row_count: int | None = None,
     seed: int | None = None,
-    batch_size: int = 65_536,
+    batch_size: int | None = None,
 ) -> Iterable[pa.RecordBatch]:
     """Yield bounded Arrow batches by sampling each column's domain.
 
@@ -174,6 +177,7 @@ def iter_generate_batches(
     ``generate_table(schema, field_values, row_count)``. For a definition,
     ``row_count`` can be passed by keyword or as the second positional argument.
     """
+    definition: TableDefinition | None = None
     if isinstance(schema, TableDefinition):
         definition = schema
         if isinstance(field_values, int):
@@ -199,10 +203,18 @@ def iter_generate_batches(
         for name, column in declared_columns.items():
             values: tuple[Any, ...] = tuple(value.code for value in column.domain)
             if column.domain_expr:
+                expression_count = max(1, min(row_count or 1, 256))
+                if (
+                    definition.records_per_business_key is not None
+                    and name in definition.business_key
+                ):
+                    min_records = definition.records_per_business_key - 2
+                    group_count = ((row_count or 0) + min_records - 1) // min_records
+                    expression_count = max(expression_count, group_count * 2)
                 values += tuple(
                     _expression_values(
                         column.domain_expr,
-                        max(1, min(row_count or 1, 256)),
+                        expression_count,
                         domain_rng,
                     )
                 )
@@ -224,6 +236,18 @@ def iter_generate_batches(
     else:
         domains = field_values
 
+    if batch_size is None:
+        batch_size = DEFAULT_SCHEMA_BATCH_SIZE
+        if definition is not None:
+            try:
+                record_size_bytes = definition.record_size_bytes
+            except ValueError:
+                # Some legacy definitions have variable-width columns without
+                # a declared maximum length, so retain the safe row default.
+                pass
+            else:
+                if record_size_bytes > 0:
+                    batch_size = max(1, DEFAULT_BATCH_SIZE_BYTES // record_size_bytes)
     if row_count is None:
         raise TypeError("row_count is required")
     if row_count < 0:
@@ -257,6 +281,74 @@ def iter_generate_batches(
         pa.array(domain, type=field.type, safe=True)
 
     rng = random.Random(seed)
+
+    if (
+        definition is not None
+        and definition.records_per_business_key is not None
+        and definition.business_key
+    ):
+        records_per_key = definition.records_per_business_key
+        min_records = records_per_key - 2
+        max_records = records_per_key + 2
+        key_domains = [
+            tuple(dict.fromkeys(domains[name])) for name in definition.business_key
+        ]
+        combination_count = 1
+        for key_domain in key_domains:
+            combination_count *= len(key_domain)
+
+        group_sizes: list[int] = []
+        generated_row_count = 0
+        while generated_row_count < row_count:
+            group_size = rng.randint(min_records, max_records)
+            group_sizes.append(group_size)
+            generated_row_count += group_size
+        if len(group_sizes) > combination_count:
+            raise ValueError(
+                "Not enough unique business-key combinations for the requested "
+                f"row_count ({combination_count} available, {len(group_sizes)} required)"
+            )
+
+        key_ranks = rng.sample(range(combination_count), len(group_sizes))
+        key_combinations: list[tuple[Any, ...]] = []
+        for rank in key_ranks:
+            values: list[Any] = []
+            for key_domain in reversed(key_domains):
+                values.append(key_domain[rank % len(key_domain)])
+                rank //= len(key_domain)
+            key_combinations.append(tuple(reversed(values)))
+
+        schema_names = [field.name for field in schema]
+        key_indexes = {
+            schema_names.index(name): index
+            for index, name in enumerate(definition.business_key)
+        }
+        buffer: dict[str, list[Any]] = {name: [] for name in schema_names}
+
+        def make_batch() -> pa.RecordBatch:
+            return pa.RecordBatch.from_arrays(
+                [
+                    pa.array(buffer[field.name], type=field.type, safe=True)
+                    for field in schema
+                ],
+                schema=schema,
+            )
+
+        for group_size, key_values in zip(group_sizes, key_combinations):
+            for _ in range(group_size):
+                for index, field in enumerate(schema):
+                    if index in key_indexes:
+                        value = key_values[key_indexes[index]]
+                    else:
+                        value = rng.choice(domains[field.name])
+                    buffer[field.name].append(value)
+                if len(buffer[schema_names[0]]) == batch_size:
+                    yield make_batch()
+                    buffer = {name: [] for name in schema_names}
+
+        if buffer[schema_names[0]]:
+            yield make_batch()
+        return
 
     for offset in range(0, row_count, batch_size):
         current_batch_size = min(batch_size, row_count - offset)

@@ -14,7 +14,12 @@ from .routes.generator import router as generator_router
 from .routes.queries import native_query
 from .routes.queries import router as queries_router
 from .routes.tables import router as tables_router
-from .services.common import get_table_location, lance_catalog, list_table_names
+from .services.common import (
+    catalog_for_format,
+    get_table_location,
+    list_table_names,
+)
+from .services.table_descriptions import get_table_definition
 
 startup_warmup: dict[str, Any] = {"status": "not_started", "tables": []}
 
@@ -31,7 +36,19 @@ async def lifespan(_: FastAPI):
 
     if prewarm_enabled:
         for table_name in list_table_names():
-            if lance_catalog.is_partitioned(table_name):
+            definition = get_table_definition(table_name)
+            catalog = catalog_for_format(definition.format)
+            if definition.format == "iceberg":
+                tables.append(
+                    {
+                        "table": table_name,
+                        "warmed_indexes": [],
+                        "warm_up_time_ms": 0,
+                        "reason": "Iceberg index warmup is not supported",
+                    }
+                )
+                continue
+            if catalog.is_partitioned(table_name):
                 tables.append(
                     {
                         "table": table_name,

@@ -1,6 +1,7 @@
 import datetime
 import re
 import unittest
+from dataclasses import replace
 from enum import Enum
 from unittest.mock import call, patch
 
@@ -19,6 +20,44 @@ from commons.lance.table_metadata import get_table_metadata
 
 
 class GenerateTableTests(unittest.TestCase):
+    def test_iceberg_service_writes_generated_batches_without_lance_indexes(self):
+        definition = replace(
+            get_table_definition("aggregated_risk"), format="iceberg"
+        )
+        with (
+            patch(
+                "commons.data_generator.service.get_table_definition",
+                return_value=definition,
+            ),
+            patch("commons.data_generator.service.IcebergCatalog") as catalog_type,
+        ):
+            result = generate_and_write(
+                "aggregated_risk",
+                row_count=3,
+                namespace="iceberg_namespace",
+                mode="overwrite",
+                seed=17,
+                month=202603,
+            )
+
+        catalog_type.assert_called_once_with("iceberg_namespace")
+        self.assertIs(result, catalog_type.return_value.write.return_value)
+        write_call = catalog_type.return_value.write.call_args
+        self.assertEqual(write_call.args[0], "aggregated_risk")
+        self.assertEqual(write_call.kwargs["mode"], "overwrite")
+        batches = list(write_call.args[1])
+        row_count = sum(batch.num_rows for batch in batches)
+        self.assertGreaterEqual(row_count, 3)
+        self.assertLessEqual(row_count, 10)
+        self.assertEqual(
+            {
+                value.as_py()
+                for batch in batches
+                for value in batch.column(batch.schema.get_field_index("month"))
+            },
+            {202603},
+        )
+
     def test_iter_generate_batches_yields_bounded_batches_with_complete_rows(self):
         schema = pa.schema(
             [
@@ -40,6 +79,23 @@ class GenerateTableTests(unittest.TestCase):
         self.assertEqual([batch.num_rows for batch in batches], [3, 3, 1])
         self.assertEqual(sum(batch.num_rows for batch in batches), 7)
         self.assertTrue(all(batch.schema.equals(schema) for batch in batches))
+
+    def test_definition_batch_size_uses_estimated_record_size(self):
+        definition = TableDefinition(
+            name="sized_rows",
+            columns=(
+                ColumnDefinition("payload", pa.string(), length=113),
+                ColumnDefinition("value", pa.int64()),
+            ),
+        )
+
+        batches = list(iter_generate_batches(definition, row_count=10_000, seed=1))
+
+        expected_rows = (1024 * 1024) // 121
+        self.assertEqual(batches[0].num_rows, expected_rows)
+        self.assertTrue(
+            all(batch.num_rows * definition.record_size_bytes <= 1024 * 1024 for batch in batches)
+        )
 
     def test_domain_expression_generates_each_declared_alternative(self):
         definition = TableDefinition(
@@ -148,8 +204,19 @@ class GenerateTableTests(unittest.TestCase):
         definition = get_table_definition("aggregated_risk")
         table = generate_table(definition, row_count=10, seed=11)
 
-        self.assertEqual(table.num_rows, 10)
+        self.assertGreaterEqual(table.num_rows, 10)
+        self.assertLessEqual(table.num_rows, 17)
         self.assertTrue(table.schema.equals(definition.to_schema()))
+        key_counts = {}
+        for holder_id, month in zip(
+            table.column("holder_id").to_pylist(),
+            table.column("month").to_pylist(),
+        ):
+            key = (holder_id, month)
+            key_counts[key] = key_counts.get(key, 0) + 1
+        self.assertTrue(
+            all(4 <= count <= 8 for count in key_counts.values())
+        )
         holder_ids = table.column("holder_id").to_pylist()
         self.assertTrue(
             all(
@@ -200,7 +267,14 @@ class GenerateTableTests(unittest.TestCase):
         )
 
     def test_partitioned_service_writes_to_the_selected_partition(self):
-        with patch("commons.data_generator.service.LanceCatalog") as catalog_type:
+        definition = replace(get_table_definition("aggregated_risk"), format="lance")
+        with (
+            patch(
+                "commons.data_generator.service.get_table_definition",
+                return_value=definition,
+            ),
+            patch("commons.data_generator.service.LanceCatalog") as catalog_type,
+        ):
             result = generate_and_write(
                 "aggregated_risk",
                 row_count=3,
@@ -222,7 +296,9 @@ class GenerateTableTests(unittest.TestCase):
             ]
         )
         batches = list(write_call.kwargs["batches"])
-        self.assertEqual(sum(batch.num_rows for batch in batches), 3)
+        written_rows = sum(batch.num_rows for batch in batches)
+        self.assertGreaterEqual(written_rows, 3)
+        self.assertLessEqual(written_rows, 10)
         self.assertEqual(
             {
                 value.as_py()
@@ -253,7 +329,7 @@ class GenerateTableTests(unittest.TestCase):
         write_dataset.assert_called_once()
         reader = write_dataset.call_args.args[0]
         batches = list(reader)
-        self.assertEqual([batch.num_rows for batch in batches], [65_536, 1])
+        self.assertEqual([batch.num_rows for batch in batches], [65_537])
         write_dataset.return_value.create_scalar_index.assert_called_once_with(
             "value", "BTREE", replace=True
         )
@@ -285,7 +361,9 @@ class GenerateTableTests(unittest.TestCase):
         self.assertIs(result, write_dataset.return_value)
         write_dataset.assert_called_once()
         written_batches = list(write_dataset.call_args.args[0])
-        self.assertEqual(sum(batch.num_rows for batch in written_batches), 3)
+        written_rows = sum(batch.num_rows for batch in written_batches)
+        self.assertGreaterEqual(written_rows, 3)
+        self.assertLessEqual(written_rows, 10)
         month_index = schema.get_field_index("month")
         self.assertEqual(
             {

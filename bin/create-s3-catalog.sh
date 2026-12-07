@@ -30,9 +30,9 @@ ENDPOINT="$AWS_ENDPOINT_URL_S3"
 REGION="$AWS_REGION"
 
 aws --endpoint-url "$ENDPOINT" --region "$REGION" s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1 && {
-  echo "Catalog bucket already exists: s3://${BUCKET}/"
+  echo "Lakehouse bucket already exists: s3://${BUCKET}/"
   exit 0
 }
 
 aws --endpoint-url "$ENDPOINT" --region "$REGION" s3api create-bucket --bucket "$BUCKET"
-echo "Created catalog bucket: s3://${BUCKET}/"
+echo "Created lakehouse bucket: s3://${BUCKET}/"

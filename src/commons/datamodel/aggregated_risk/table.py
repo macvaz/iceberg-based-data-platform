@@ -16,7 +16,9 @@ from .domain import *
 AGGREGATED_RISK_TABLE = TableDefinition(
     name=TABLE_NAME,
     description=TABLE_DESC,
+    format="iceberg",
     business_key=(HOLDER_ID, MONTH),
+    records_per_business_key=6,
     columns=(
         ColumnDefinition(MONTH, pa.int32()),
         ColumnDefinition(HOLDER_ID, pa.string(),

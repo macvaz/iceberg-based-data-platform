@@ -6,7 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from lance_namespace.errors import TableNotFoundError
+from pyiceberg.exceptions import NoSuchTableError
 
+from commons.iceberg import IcebergCatalog
 from commons.lance.catalog import LanceCatalog
 from commons.lance.create_indexes import create_index
 from commons.lance.delete_table import delete_lance_table
@@ -27,9 +29,16 @@ def create_table(
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, Any]:
     """Register a catalog table using its TableDefinition."""
-    require_table_definition(table_name)
-    register_lance_table(namespace=namespace, dataset=table_name)
-    catalog = LanceCatalog(namespace)
+    definition = require_table_definition(table_name)
+    if definition.format == "iceberg":
+        catalog = IcebergCatalog(namespace)
+        try:
+            catalog.register_table(definition)
+        except (RuntimeError, ValueError) as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+    else:
+        register_lance_table(namespace=namespace, dataset=table_name)
+        catalog = LanceCatalog(namespace)
     return {
         "table": table_name,
         "namespace": namespace,
@@ -45,6 +54,10 @@ def update_table_indexes(
 ) -> dict[str, Any]:
     """Create or rebuild the index columns declared by the TableDefinition."""
     definition = require_registered_table(table_name, namespace)
+    if definition.format == "iceberg":
+        raise HTTPException(
+            status_code=422, detail="Iceberg tables do not support indexes"
+        )
     if not definition.index_columns:
         raise HTTPException(
             status_code=422,
@@ -72,11 +85,16 @@ def delete_table(
     table_name: str = "aggregated_risk",
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, str]:
-    """Delete a registered table from the Lance catalog."""
-    require_table_definition(table_name)
+    """Delete a registered table from its format-specific catalog."""
+    definition = require_table_definition(table_name)
     try:
-        delete_lance_table(table=table_name, namespace=namespace)
+        if definition.format == "iceberg":
+            IcebergCatalog(namespace).drop_table(table_name)
+        else:
+            delete_lance_table(table=table_name, namespace=namespace)
     except TableNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except NoSuchTableError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return {"table": table_name, "namespace": namespace, "status": "deleted"}
 

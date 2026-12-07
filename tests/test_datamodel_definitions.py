@@ -14,6 +14,13 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             datamodel_module.TABLE_DEFINITIONS,
         )
 
+    def test_aggregated_risk_definitions_have_distinct_formats(self):
+        iceberg = definitions_module.get_table_definition("aggregated_risk")
+        lance = definitions_module.get_table_definition("aggregated_risk_lance")
+
+        self.assertEqual(iceberg.format, "iceberg")
+        self.assertEqual(lance.format, "lance")
+
     def test_aggregated_risk_schema_exposes_business_key(self):
         definition = definitions_module.get_table_definition("aggregated_risk")
         schema = definition.to_schema()
@@ -21,6 +28,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(
             schema.metadata[b"business_key"], b"holder_id,month"
         )
+        self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
             schema.field("holder_id").metadata[b"domain_expr"],
             b"ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",

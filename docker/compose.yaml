@@ -28,8 +28,11 @@ services:
       - ../.env
     environment:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
+      ICEBERG_CATALOG_URI: "sqlite:////var/lib/iceberg/iceberg_catalog.db"
+      ICEBERG_WAREHOUSE: "s3://lakehouse/iceberg"
     volumes:
       - ../src:/app/src:ro
+      - ./iceberg_catalog.compose.db:/var/lib/iceberg/iceberg_catalog.db
     depends_on:
       seaweedfs:
         condition: service_healthy

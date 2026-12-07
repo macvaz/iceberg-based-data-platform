@@ -33,8 +33,9 @@ def validate_schema(table: pa.Table, schema: pa.Schema) -> list[str]:
 
 
 from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from commons.datamodel.aggregated_risk.table_lance import AGGREGATED_RISK_TABLE_LANCE
 
-TABLE_DEFINITIONS = (AGGREGATED_RISK_TABLE,)
+TABLE_DEFINITIONS = (AGGREGATED_RISK_TABLE, AGGREGATED_RISK_TABLE_LANCE)
 
 
 __all__ = ("TABLE_DEFINITIONS", "Code", "validate_schema")
