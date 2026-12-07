@@ -6,11 +6,10 @@ A benchmarking project for evaluating random-access and filtered query performan
 
 1. [Description](#1-description)
 2. [Technologies](#2-technologies)
-3. [Data architecture](docs/data-architecture.md)
-4. [Lance tools](docs/lance-tools.md)
-5. [Query performance](docs/query-performance.md)
-6. [Docker and S3 setup](docs/docker-setup.md)
-7. [Cheat sheet](#7-quick-reference)
+3. [Data architecture](#3-data-architecture)
+4. [Docker and S3 setup](#4-docker-compose)
+5. [Notebooks](#5-notebooks)
+6. [Cheat sheet](#6-cheat-sheet)
 
 ## 1. Description
 
