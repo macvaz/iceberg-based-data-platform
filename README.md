@@ -70,22 +70,32 @@ The main source code, tests, and project configuration are organized as follows:
 
 The registered `aggregated_risk` Iceberg table is partitioned by `month`. Queries filter and project table data through DuckDB or Polars; Iceberg does not support scalar indexes. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
 
-```text
-      Query API 
-          |
-          v
-     Table catalog
-     (Iceberg REST)
-          |
-          v
-        SeaweedFS 
-     (Object store)
-          |
-          v
-    Iceberg table data
+```mermaid
+flowchart LR
+    API["FastAPI<br/>PyIceberg / DuckDB / Polars"]
+    ETL["Spark ETLs"]
+    Connect["Spark Connect"]
+    Catalog["Iceberg REST catalog<br/>table metadata and snapshots"]
+    Storage["SeaweedFS<br/>S3-compatible object store"]
+    Data["Iceberg table data<br/>(Parquet files)"]
+
+    API -->|"reads table metadata"| Catalog
+    API -->|"reads table data (S3)"| Storage
+    API -->|"create / drop tables"| Connect
+    Connect -->|"Spark SQL DDL"| Catalog
+    ETL -->|"commits Iceberg metadata"| Catalog
+    ETL -->|"writes table files (S3)"| Storage
+    Storage --- Data
 ```
 
-The table catalog resolves registered Iceberg table names, storage locations, schemas, and snapshots. SeaweedFS supplies the S3-compatible object store and stores the physical table data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
+The API reads table metadata from the Iceberg REST catalog through PyIceberg,
+then reads the table data from SeaweedFS using DuckDB or Polars. Table creation
+and deletion go through Spark Connect. Spark ETLs write Iceberg data files to
+SeaweedFS and commit the corresponding metadata to the catalog. The catalog
+resolves registered table names, storage locations, schemas, and snapshots;
+SeaweedFS also stores optional standalone Parquet comparison files. A physical
+dataset is not an API table unless it is registered and has a supported
+`TableDefinition`; Parquet comparison files are accessed directly through S3.
 
 ### 3.2 TableDefinition example
 
@@ -253,9 +263,15 @@ this estimate.
 
 | Endpoint | Purpose |
 |---|---|
-| `PUT /tables?table_name=...` | Register a table from its `TableDefinition` |
+| `PUT /tables?table_name=...&namespace=...` | Create a table from its `TableDefinition` through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
 | `PUT /tables/indexes?table_name=...` | Returns 422: Iceberg does not support scalar indexes. |
-| `DELETE /tables?table_name=...` | Delete a registered table. |
+| `DELETE /tables?table_name=...&namespace=...` | Delete a registered table through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
+
+The local Spark Connect server is available to host clients at
+`sc://localhost:15002`. The API container connects to it at
+`sc://spark:15002` (configured with `SPARK_CONNECT_URL`). These are Spark
+Connect client URLs, not HTTP API routes. PyIceberg remains in use for catalog
+reads, and the query and data-writing endpoints do not use Spark Connect.
 
 #### Data generator
 

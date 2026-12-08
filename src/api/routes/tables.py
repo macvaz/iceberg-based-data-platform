@@ -5,14 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from pyiceberg.exceptions import NoSuchTableError
-
-from commons.iceberg import IcebergCatalog
 
 from ..services.common import (
     CATALOG_NAMESPACE,
     require_registered_table,
     require_table_definition,
+)
+from ..services.spark_connect import (
+    SparkConnectCatalog,
+    SparkConnectTableNotFoundError,
 )
 
 router = APIRouter()
@@ -23,17 +24,16 @@ def create_table(
     table_name: str = "aggregated_risk",
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, Any]:
-    """Register a catalog table using its TableDefinition."""
+    """Create a catalog table through Spark Connect using its TableDefinition."""
     definition = require_table_definition(table_name)
-    catalog = IcebergCatalog(namespace)
     try:
-        catalog.register_table(definition)
+        location = SparkConnectCatalog().create_table(definition, namespace)
     except (RuntimeError, ValueError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {
         "table": table_name,
         "namespace": namespace,
-        "location": catalog.get_location(table_name),
+        "location": location,
     }
 
 
@@ -45,9 +45,7 @@ def update_table_indexes(
 ) -> dict[str, Any]:
     """Reject index operations, which Iceberg does not support."""
     require_registered_table(table_name, namespace)
-    raise HTTPException(
-        status_code=422, detail="Iceberg tables do not support indexes"
-    )
+    raise HTTPException(status_code=422, detail="Iceberg tables do not support indexes")
 
 
 @router.delete("/tables", tags=["Table management"])
@@ -58,9 +56,7 @@ def delete_table(
     """Delete a registered table from the Iceberg catalog."""
     require_table_definition(table_name)
     try:
-        IcebergCatalog(namespace).drop_table(table_name)
-    except NoSuchTableError as error:
+        SparkConnectCatalog().drop_table(table_name, namespace)
+    except SparkConnectTableNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return {"table": table_name, "namespace": namespace, "status": "deleted"}
-
-

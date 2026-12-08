@@ -51,6 +51,7 @@ services:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
       ICEBERG_CATALOG_URI: "http://iceberg-catalog:8181"
       ICEBERG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg"
+      SPARK_CONNECT_URL: "sc://spark:15002"
     volumes:
       - ../src:/app/src:ro
     depends_on:
@@ -58,14 +59,18 @@ services:
         condition: service_healthy
       iceberg-catalog:
         condition: service_started
+      spark:
+        condition: service_started
 
   spark:
     build:
       context: ./spark
       dockerfile: Dockerfile
+    ports:
+      - "15002:15002"
     env_file:
       - ../.env
-    command: ["bash", "-lc", "sleep infinity"]
+    command: ["/opt/spark/sbin/start-connect-server.sh", "--wait"]
     depends_on:
       seaweedfs:
         condition: service_healthy

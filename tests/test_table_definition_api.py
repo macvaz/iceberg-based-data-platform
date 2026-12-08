@@ -59,7 +59,9 @@ class TableDefinitionApiTests(unittest.TestCase):
         ):
             parameters = paths[path][method]["parameters"]
             table_name = next(
-                parameter for parameter in parameters if parameter["name"] == "table_name"
+                parameter
+                for parameter in parameters
+                if parameter["name"] == "table_name"
             )
             self.assertEqual(table_name["in"], "query")
             self.assertEqual(table_name["schema"]["default"], "aggregated_risk")
@@ -84,7 +86,9 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertIsInstance(product_type["domain"], str)
         self.assertTrue(product_type["domain"])
         self.assertNotIn("description", product_type["domain"])
-        month = next(column for column in response["columns"] if column["name"] == "month")
+        month = next(
+            column for column in response["columns"] if column["name"] == "month"
+        )
         self.assertNotIn("domain", month)
         self.assertNotIn("length", month)
 
@@ -114,21 +118,22 @@ class TableDefinitionApiTests(unittest.TestCase):
                 return_value=["aggregated_risk", "hits"],
             ),
         ):
-
             self.assertEqual(
                 common_module.list_table_names(common_module.CATALOG_NAMESPACE),
                 ["aggregated_risk"],
             )
 
-    @patch("api.routes.tables.IcebergCatalog")
-    def test_register_endpoint_uses_a_table_definition(self, catalog_type):
-        catalog_type.return_value.get_location.return_value = "s3://bucket/table"
+    @patch("api.routes.tables.SparkConnectCatalog")
+    def test_create_endpoint_uses_spark_connect_and_a_table_definition(
+        self, creator_type
+    ):
+        creator_type.return_value.create_table.return_value = "s3://bucket/table"
 
         response = tables_module.create_table("aggregated_risk", "curated")
 
-        catalog_type.assert_called_once_with("curated")
-        catalog_type.return_value.register_table.assert_called_once_with(
-            common_module.require_table_definition("aggregated_risk")
+        creator_type.assert_called_once_with()
+        creator_type.return_value.create_table.assert_called_once_with(
+            common_module.require_table_definition("aggregated_risk"), "curated"
         )
         self.assertEqual(response["location"], "s3://bucket/table")
 
@@ -181,13 +186,30 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 422)
         self.assertIn("do not support indexes", raised.exception.detail)
 
-    @patch("api.routes.tables.IcebergCatalog")
+    @patch("api.routes.tables.SparkConnectCatalog")
     def test_delete_endpoint_deletes_the_named_catalog_table(self, catalog_type):
         response = tables_module.delete_table("aggregated_risk", "curated")
 
-        catalog_type.assert_called_once_with("curated")
-        catalog_type.return_value.drop_table.assert_called_once_with("aggregated_risk")
+        catalog_type.assert_called_once_with()
+        catalog_type.return_value.drop_table.assert_called_once_with(
+            "aggregated_risk", "curated"
+        )
         self.assertEqual(response["status"], "deleted")
+
+    @patch("api.routes.tables.SparkConnectCatalog")
+    def test_delete_endpoint_returns_not_found_for_missing_table(self, catalog_type):
+        from api.services.spark_connect import SparkConnectTableNotFoundError
+
+        catalog_type.return_value.drop_table.side_effect = (
+            SparkConnectTableNotFoundError(
+                "Catalog table not found: curated.aggregated_risk"
+            )
+        )
+
+        with self.assertRaises(HTTPException) as raised:
+            tables_module.delete_table("aggregated_risk", "curated")
+
+        self.assertEqual(raised.exception.status_code, 404)
 
 
 if __name__ == "__main__":

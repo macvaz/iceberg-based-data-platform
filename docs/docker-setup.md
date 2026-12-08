@@ -7,7 +7,7 @@ docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the API, and a Spark container with Iceberg support. The Spark container stays available for `docker compose exec` commands. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
+The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the API, and a Spark container with Iceberg and Spark Connect support. The Spark Connect server listens on port `15002` and stays available for `docker compose exec` commands. Connect clients can use `sc://localhost:15002`. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
 
 Open a Spark SQL session and check that the REST catalog is reachable:
 

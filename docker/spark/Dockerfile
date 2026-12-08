@@ -17,4 +17,6 @@ RUN chmod 644 /opt/spark/jars/iceberg-*.jar \
 
 COPY spark-defaults.conf /opt/spark/conf/spark-defaults.conf
 
+EXPOSE 15002
+
 USER spark
