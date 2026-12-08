@@ -72,23 +72,26 @@ The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAP
 
 ```mermaid
 flowchart LR
-    API["&lt;&lt;query-api&gt;&gt;<br/>FastAPI / DuckDB"]
-    Catalog["&lt;&lt;iceberg-catalog&gt;&gt;<br/>Iceberg REST catalog<br/>table metadata and snapshots"]
-    Storage["&lt;&lt;seaweedfs&gt;&gt;<br/>S3-compatible object store"]
-    Data["Iceberg table data<br/>(Parquet files)"]
+    API["<b>QUERY-API</b><br/><br/>FastAPI / DuckDB"]
+    Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg REST catalog<br/>table metadata and snapshots"]
 
-    subgraph SparkService["&lt;&lt;spark&gt;&gt;"]
-        TableManager["Table manager<br/>create / delete tables<br/>Spark Connect"]
+    subgraph SparkService["<b>SPARK</b>"]
+        TableManager["Table manager<br/>Spark Connect"]
         SparkETL["Spark ETL"]
     end
 
+    subgraph Storage["<b>STORAGE</b>"]
+        SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3-compatible object store"]
+        Data["Iceberg table data<br/>(Parquet files)"]
+    end
+
     API -->|"reads table metadata"| Catalog
-    API -->|"reads table data (S3)"| Storage
-    API -->|"create / drop tables (Spark Connect)"| TableManager
+    API -->|"reads table data (S3)"| SeaweedFS
+    API -->|"create / drop tables"| TableManager
     TableManager -->|"Spark SQL DDL / catalog mutations"| Catalog
     SparkETL -->|"commits Iceberg metadata"| Catalog
-    SparkETL -->|"writes table files (S3)"| Storage
-    Storage --- Data
+    SparkETL -->|"writes table files (S3)"| SeaweedFS
+    SeaweedFS --- Data
 ```
 
 FastAPI uses DuckDB for catalog metadata and table-data access; it does not use
