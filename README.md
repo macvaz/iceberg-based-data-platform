@@ -68,34 +68,38 @@ The main source code, tests, and project configuration are organized as follows:
 
 ### 3.1 Data access
 
-The registered `aggregated_risk` Iceberg table is partitioned by `month`. Queries filter and project table data through DuckDB or Polars; Iceberg does not support scalar indexes. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
+The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAPI filters and projects table data through DuckDB; Iceberg does not support scalar indexes. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
 
 ```mermaid
 flowchart LR
-    API["FastAPI<br/>PyIceberg / DuckDB / Polars"]
-    ETL["Spark ETLs"]
-    Connect["Spark Connect"]
-    Catalog["Iceberg REST catalog<br/>table metadata and snapshots"]
-    Storage["SeaweedFS<br/>S3-compatible object store"]
+    API["&lt;&lt;query-api&gt;&gt;<br/>FastAPI / DuckDB"]
+    Catalog["&lt;&lt;iceberg-catalog&gt;&gt;<br/>Iceberg REST catalog<br/>table metadata and snapshots"]
+    Storage["&lt;&lt;seaweedfs&gt;&gt;<br/>S3-compatible object store"]
     Data["Iceberg table data<br/>(Parquet files)"]
+
+    subgraph SparkService["&lt;&lt;spark&gt;&gt;"]
+        TableManager["Table manager<br/>create / delete tables<br/>Spark Connect"]
+        SparkETL["Spark ETL"]
+    end
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| Storage
-    API -->|"create / drop tables"| Connect
-    Connect -->|"Spark SQL DDL"| Catalog
-    ETL -->|"commits Iceberg metadata"| Catalog
-    ETL -->|"writes table files (S3)"| Storage
+    API -->|"create / drop tables (Spark Connect)"| TableManager
+    TableManager -->|"Spark SQL DDL / catalog mutations"| Catalog
+    SparkETL -->|"commits Iceberg metadata"| Catalog
+    SparkETL -->|"writes table files (S3)"| Storage
     Storage --- Data
 ```
 
-The API reads table metadata from the Iceberg REST catalog through PyIceberg,
-then reads the table data from SeaweedFS using DuckDB or Polars. Table creation
-and deletion go through Spark Connect. Spark ETLs write Iceberg data files to
-SeaweedFS and commit the corresponding metadata to the catalog. The catalog
-resolves registered table names, storage locations, schemas, and snapshots;
-SeaweedFS also stores optional standalone Parquet comparison files. A physical
-dataset is not an API table unless it is registered and has a supported
-`TableDefinition`; Parquet comparison files are accessed directly through S3.
+FastAPI uses DuckDB for catalog metadata and table-data access; it does not use
+PyIceberg or Polars. The `spark` service contains two components: a table
+manager that uses Spark Connect for table creation and deletion, and the Spark
+ETL. The ETL writes Iceberg data files to `seaweedfs` and commits the
+corresponding metadata to `iceberg-catalog`. The catalog resolves registered
+table names, storage locations, schemas, and snapshots; `seaweedfs` also stores
+optional standalone Parquet comparison files. A physical dataset is not an API
+table unless it is registered and has a supported `TableDefinition`; Parquet
+comparison files are accessed directly through S3.
 
 ### 3.2 TableDefinition example
 
