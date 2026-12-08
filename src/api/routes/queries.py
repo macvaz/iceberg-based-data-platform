@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import duckdb
 from fastapi import APIRouter, HTTPException, Query
 
 from ..models import QueryResponse
@@ -9,8 +10,7 @@ from ..queries.base import QueryBase
 from ..queries.iceberg import IcebergQuery
 from ..services.common import (
     CATALOG_NAMESPACE,
-    get_catalog,
-    require_registered_table,
+    require_table_definition,
 )
 
 router = APIRouter()
@@ -26,7 +26,7 @@ def execute_query(
     limit: int,
     namespace: str = CATALOG_NAMESPACE,
 ) -> QueryResponse:
-    require_registered_table(table_name, namespace)
+    require_table_definition(table_name)
     column_values: dict[str, object] = {}
     for column, raw_value in zip(index_names, raw_values, strict=True):
         if not raw_value:
@@ -41,30 +41,23 @@ def execute_query(
     columns = (
         None if requested_columns is None else list(dict.fromkeys(requested_columns))
     )
-    iceberg_catalog = get_catalog(namespace)
-    iceberg_table = iceberg_catalog.load_table(table_name)
-    schema_names = iceberg_table.schema().column_names
-    for column in index_names:
-        if column not in schema_names:
-            raise HTTPException(
-                status_code=422, detail=f"Unknown condition column: {column}"
-            )
-    if columns is not None:
-        unknown = [column for column in columns if column not in schema_names]
-        if unknown:
-            raise HTTPException(
-                status_code=422, detail=f"Unknown columns: {', '.join(unknown)}"
-            )
     iceberg_filter = " AND ".join(
         f"{column} == {value!r}" for column, value in column_values.items()
     )
-    table, elapsed = iceberg_query.query(
-        table=iceberg_table,
-        catalog=iceberg_catalog,
-        column_values=column_values,
-        fields=columns,
-        limit=limit,
-    )
+    try:
+        table, elapsed = iceberg_query.query(
+            table_name=table_name,
+            namespace=namespace,
+            column_values=column_values,
+            fields=columns,
+            limit=limit,
+        )
+    except duckdb.CatalogException as error:
+        raise HTTPException(
+            status_code=404, detail=f"Iceberg table not registered: {table_name}"
+        ) from error
+    except (duckdb.BinderException, duckdb.ConversionException) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
     return QueryResponse(
         table=table_name,

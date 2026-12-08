@@ -22,7 +22,7 @@ from pyiceberg.table.name_mapping import MappedField, NameMapping
 from pyiceberg.transforms import IdentityTransform
 
 from commons.datamodel.definitions import TableDefinition
-from commons.env import get_s3_storage_options, load_env_file
+from commons.env import load_env_file
 
 PARQUET_TARGET_FILE_SIZE_BYTES = 128 * 1024 * 1024
 
@@ -100,28 +100,12 @@ class IcebergCatalog:
             self._catalog = load_catalog("default", **_catalog_properties())
         return self._catalog
 
-    def configure_duckdb_s3(self, connection: Any) -> None:
-        """Configure a DuckDB connection to access the project Iceberg data in S3."""
-        storage = get_s3_storage_options()
-        endpoint_url = storage["endpoint"]
-        endpoint = endpoint_url.removeprefix("http://").removeprefix("https://")
-        use_ssl = endpoint_url.startswith("https://")
-        connection.execute(
-            "CREATE OR REPLACE SECRET iceberg_s3 ("
-            "TYPE S3, KEY_ID ?, SECRET ?, REGION ?, ENDPOINT ?, "
-            f"URL_STYLE 'path', USE_SSL {str(use_ssl).lower()})",
-            [
-                storage["aws_access_key_id"],
-                storage["aws_secret_access_key"],
-                storage["region"],
-                endpoint,
-            ],
-        )
-
     def list_tables(self) -> list[str]:
         catalog = self.get_catalog()
         try:
-            return [identifier[-1] for identifier in catalog.list_tables(self.namespace)]
+            return [
+                identifier[-1] for identifier in catalog.list_tables(self.namespace)
+            ]
         except (ValueError, NoSuchNamespaceError, NoSuchTableError):
             return []
 

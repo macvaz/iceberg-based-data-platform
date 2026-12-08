@@ -40,11 +40,15 @@ class DuckDBQuery(QueryBase):
         fields: list[str] | None = None,
         namespace: str = "curated",
     ) -> tuple[pa.Table, float]:
-        catalog = self.get_catalog(namespace)
-        table = catalog.load_table(table_name)
         query = IcebergQuery()
         try:
-            return query.query(table, catalog, column_values, fields, limit=None)
+            return query.query(
+                table_name=table_name,
+                namespace=namespace,
+                column_values=column_values,
+                fields=fields,
+                limit=None,
+            )
         finally:
             query.close()
 

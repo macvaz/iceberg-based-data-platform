@@ -31,26 +31,6 @@ class IcebergCatalogTests(unittest.TestCase):
         self.assertEqual(properties["type"], "rest")
         self.assertEqual(properties["uri"], "http://127.0.0.1:8181")
 
-    def test_configure_duckdb_s3_uses_project_storage_settings(self):
-        connection = unittest.mock.Mock()
-        storage = {
-            "endpoint": "https://s3.example.test:9000",
-            "aws_access_key_id": "access-key",
-            "aws_secret_access_key": "secret-key",
-            "region": "test-region",
-        }
-        with patch.object(
-            iceberg_catalog_module, "get_s3_storage_options", return_value=storage
-        ):
-            IcebergCatalog().configure_duckdb_s3(connection)
-
-        sql, parameters = connection.execute.call_args.args
-        self.assertIn("URL_STYLE 'path', USE_SSL true", sql)
-        self.assertEqual(
-            parameters,
-            ["access-key", "secret-key", "test-region", "s3.example.test:9000"],
-        )
-
     def test_unpartitioned_write_registers_staged_files(self):
         catalog = IcebergCatalog()
         table = MagicMock()

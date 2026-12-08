@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from typing import Any
 
 import duckdb
+
+from commons.env import get_s3_storage_options, load_env_file
 
 
 class IcebergQuery:
@@ -16,19 +19,55 @@ class IcebergQuery:
         self._connection: Any | None = None
         self._connection_lock = threading.Lock()
 
-    def _get_connection(self, catalog: Any):
+    @staticmethod
+    def _configure_s3(connection: Any) -> None:
+        """Configure object-store access without a PyIceberg catalog."""
+        storage = get_s3_storage_options()
+        endpoint_url = storage["endpoint"]
+        endpoint = endpoint_url.removeprefix("http://").removeprefix("https://")
+        use_ssl = endpoint_url.startswith("https://")
+        connection.execute(
+            "CREATE OR REPLACE SECRET iceberg_s3 ("
+            "TYPE S3, KEY_ID ?, SECRET ?, REGION ?, ENDPOINT ?, "
+            f"URL_STYLE 'path', USE_SSL {str(use_ssl).lower()})",
+            [
+                storage["aws_access_key_id"],
+                storage["aws_secret_access_key"],
+                storage["region"],
+                endpoint,
+            ],
+        )
+
+    def _get_connection(self):
         """Create and configure the process-wide query connection on first use."""
         if self._connection is None:
+            load_env_file()
+            uri = os.getenv("ICEBERG_CATALOG_URI", "http://127.0.0.1:8181")
+            warehouse = os.getenv(
+                "ICEBERG_WAREHOUSE",
+                f"s3://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}/iceberg",
+            )
             connection = duckdb.connect()
             try:
                 connection.execute("INSTALL iceberg")
                 connection.execute("LOAD iceberg")
-                catalog.configure_duckdb_s3(connection)
+                self._configure_s3(connection)
+                connection.execute(
+                    f"ATTACH {self.sql_literal(warehouse)} AS iceberg_catalog ("
+                    f"TYPE iceberg, URI {self.sql_literal(uri)}, "
+                    "AUTHORIZATION_TYPE 'none', ACCESS_DELEGATION_MODE 'none', "
+                    "READ_ONLY)"
+                )
             except Exception:
                 connection.close()
                 raise
             self._connection = connection
         return self._connection
+
+    def connect(self) -> Any:
+        """Return the retained REST-catalog connection for notebook SQL queries."""
+        with self._connection_lock:
+            return self._get_connection()
 
     def close(self) -> None:
         """Close the retained DuckDB connection."""
@@ -49,15 +88,15 @@ class IcebergQuery:
 
     def query(
         self,
-        table: Any,
-        catalog: Any,
+        table_name: str,
         column_values: dict[str, object],
         fields: list[str] | None,
         limit: int | None,
+        namespace: str = "curated",
     ):
         """Filter and project an Iceberg table, returning its Arrow result."""
         with self._connection_lock:
-            connection = self._get_connection(catalog)
+            connection = self._get_connection()
             projection = (
                 "*"
                 if fields is None
@@ -68,7 +107,8 @@ class IcebergQuery:
             )
             sql = (
                 f"SELECT {projection} "
-                f"FROM iceberg_scan({self.sql_literal(table.metadata_location)}) "
+                f"FROM iceberg_catalog.{self.quote_identifier(namespace)}."
+                f"{self.quote_identifier(table_name)} "
                 f"WHERE {conditions}"
             )
             parameters = list(column_values.values())

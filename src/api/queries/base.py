@@ -3,12 +3,15 @@
 import argparse
 import ipaddress
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 import pyarrow as pa
 
 from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from commons.env import get_s3_storage_options, load_env_file, required_env
-from commons.iceberg import IcebergCatalog
+
+if TYPE_CHECKING:
+    from commons.iceberg import IcebergCatalog
 
 
 class QueryBase:
@@ -160,5 +163,7 @@ class QueryBase:
     def get_s3_storage_options(self) -> dict[str, str]:
         return get_s3_storage_options()
 
-    def get_catalog(self, namespace: str = "curated") -> IcebergCatalog:
+    def get_catalog(self, namespace: str = "curated") -> "IcebergCatalog":
+        from commons.iceberg import IcebergCatalog
+
         return IcebergCatalog(namespace)

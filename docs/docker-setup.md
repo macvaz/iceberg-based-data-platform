@@ -70,6 +70,7 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 | `ICEBERG_CATALOG_BUCKET` | Yes | Shared bucket for Iceberg (`iceberg/`) and staging (`staging/`) objects. |
 | `ICEBERG_CATALOG_NAMESPACE` | No | API catalog namespace; defaults to `curated`. |
 | `ICEBERG_CATALOG_URI` | No | Iceberg REST catalog URL. Compose uses `http://iceberg-catalog:8181`; host-side Python code defaults to `http://127.0.0.1:8181`. |
+| `ICEBERG_WAREHOUSE` | No | Iceberg warehouse; defaults to `s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg`. |
 | `SEAWEEDFS_S3_READONLY_ACCESS_KEY` | Yes | Access key for the read-only SeaweedFS S3 identity. |
 | `SEAWEEDFS_S3_READONLY_SECRET_KEY` | Yes | Secret key for the read-only SeaweedFS S3 identity. |
 
@@ -85,6 +86,8 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 - Storage volume: `seaweedfs-data`
 
 Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Iceberg tables are resolved through the REST catalog and backed by data in SeaweedFS. An Iceberg table is not exposed by the API unless it is registered and has a `TableDefinition` supported by this application.
+
+DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly. Queries do not load tables or schemas with PyIceberg; PyIceberg remains available for writes and other catalog operations.
 
 The Spark `lake` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
 
