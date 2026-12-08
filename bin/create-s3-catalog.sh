@@ -11,7 +11,7 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
-for variable in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_ENDPOINT_URL_S3 LANCE_CATALOG_BUCKET; do
+for variable in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_ENDPOINT_URL_S3 ICEBERG_CATALOG_BUCKET; do
   if [[ -z "${!variable:-}" ]]; then
     echo "Error: ${variable} must be set in ${ENV_FILE}." >&2
     exit 1
@@ -25,7 +25,7 @@ fi
 
 export AWS_EC2_METADATA_DISABLED=true
 
-BUCKET="$LANCE_CATALOG_BUCKET"
+BUCKET="$ICEBERG_CATALOG_BUCKET"
 ENDPOINT="$AWS_ENDPOINT_URL_S3"
 REGION="$AWS_REGION"
 

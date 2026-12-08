@@ -1,4 +1,4 @@
-"""Lance benchmark API package."""
+"""Iceberg benchmark API package."""
 
 from .api import api, main
 

@@ -18,6 +18,27 @@ services:
       timeout: 3s
       retries: 30
 
+  iceberg-catalog:
+    image: apache/iceberg-rest-fixture:1.10.1
+    ports:
+      - "8181:8181"
+    env_file:
+      - ../.env
+    environment:
+      CATALOG_CATALOG_NAME: "default"
+      CATALOG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg"
+      CATALOG_IO__IMPL: "org.apache.iceberg.aws.s3.S3FileIO"
+      CATALOG_S3_ENDPOINT: "http://seaweedfs:8333"
+      CATALOG_S3_ACCESS__KEY__ID: "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}"
+      CATALOG_S3_SECRET__ACCESS__KEY: "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}"
+      CATALOG_S3_REGION: "${AWS_REGION:-us-east-1}"
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes:
+      - iceberg-catalog-data:/tmp
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
   query-api:
     build:
       context: ..
@@ -28,14 +49,29 @@ services:
       - ../.env
     environment:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
-      ICEBERG_CATALOG_URI: "sqlite:////var/lib/iceberg/iceberg_catalog.db"
-      ICEBERG_WAREHOUSE: "s3://lakehouse/iceberg"
+      ICEBERG_CATALOG_URI: "http://iceberg-catalog:8181"
+      ICEBERG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg"
     volumes:
       - ../src:/app/src:ro
-      - ./iceberg_catalog.compose.db:/var/lib/iceberg/iceberg_catalog.db
     depends_on:
       seaweedfs:
         condition: service_healthy
+      iceberg-catalog:
+        condition: service_started
+
+  spark:
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
+    env_file:
+      - ../.env
+    command: ["bash", "-lc", "sleep infinity"]
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+      iceberg-catalog:
+        condition: service_started
 
 volumes:
   seaweedfs-data:
+  iceberg-catalog-data:

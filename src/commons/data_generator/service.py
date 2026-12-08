@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import lance
 import pyarrow as pa
 
 from commons.data_generator import iter_generate_batches
 from commons.datamodel.definitions import get_table_definition
 from commons.iceberg import IcebergCatalog
-from commons.lance.catalog import LanceCatalog, get_lance_storage_options
 
 
 def generate_and_write(
@@ -45,27 +43,4 @@ def generate_and_write(
     )
     batch_reader = pa.RecordBatchReader.from_batches(schema, batches)
 
-    if definition.format == "iceberg":
-        return IcebergCatalog(namespace).write(table_name, batch_reader, mode=mode)
-
-    catalog = LanceCatalog(namespace)
-    if definition.partition_columns:
-        dataset = catalog.write_partitioned_batch(
-            table_name,
-            partition_value=month,
-            batches=batch_reader,
-            mode=mode,
-        )
-    else:
-        location = catalog.get_location(table_name)
-        dataset = lance.write_dataset(
-            batch_reader,
-            location,
-            schema=schema,
-            mode=mode,
-            storage_options=get_lance_storage_options(),
-        )
-
-    for column in definition.index_columns:
-        dataset.create_scalar_index(column, "BTREE", replace=True)
-    return dataset
+    return IcebergCatalog(namespace).write(table_name, batch_reader, mode=mode)

@@ -3,12 +3,23 @@
 Start the local environment and provision the shared lakehouse bucket:
 
 ```bash
-touch docker/iceberg_catalog.compose.db
 docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS and the API, but it does not create S3 buckets. Use the host-side script to create or verify the shared lakehouse bucket. The `touch` command creates the SQLite file on a fresh checkout; it leaves an existing catalog file unchanged.
+The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the API, and a Spark container with Iceberg support. The Spark container stays available for `docker compose exec` commands. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
+
+Open a Spark SQL session and check that the REST catalog is reachable:
+
+```bash
+docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql
+```
+
+At the `spark-sql` prompt, the `lake` catalog is available, for example:
+
+```sql
+SHOW NAMESPACES IN lake;
+```
 
 ## Host prerequisites
 
@@ -41,29 +52,28 @@ aws s3 ls
 The API and S3 credentials are supplied through the top-level `.env` file:
 
 ```env
-LANCE_API_PREWARM=0
 AWS_ACCESS_KEY_ID=<admin-access-key>
 AWS_SECRET_ACCESS_KEY=<admin-secret-key>
 AWS_REGION=us-east-1
 AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333
-LANCE_CATALOG_BUCKET=lakehouse
+ICEBERG_CATALOG_BUCKET=lakehouse
 SEAWEEDFS_S3_READONLY_ACCESS_KEY=<read-only-access-key>
 SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 ```
 
 | Variable | Required | Description |
 |---|---:|---|
-| `LANCE_API_PREWARM` | No | Set to `1`, `true`, or `yes` to preload active Lance indexes for registered tables supported by this application during API startup. |
 | `AWS_ACCESS_KEY_ID` | Yes | Admin access key used by S3-compatible clients. |
 | `AWS_SECRET_ACCESS_KEY` | Yes | Admin secret key used by S3-compatible clients. |
 | `AWS_REGION` | No | AWS region name exposed to S3-compatible clients. |
 | `AWS_ENDPOINT_URL_S3` | No | S3-compatible endpoint used by host tools. |
-| `LANCE_CATALOG_BUCKET` | Yes | Shared bucket for Lance (`lance/`), Iceberg (`iceberg/`), and staging (`staging/`) objects. |
-| `ICEBERG_CATALOG_URI` | No | Optional SQL catalog URI override for Iceberg registrations. Compose sets this to the SQLite file `docker/iceberg_catalog.compose.db`, bind-mounted into the API container. Host-side Python code defaults to that same file. |
+| `ICEBERG_CATALOG_BUCKET` | Yes | Shared bucket for Iceberg (`iceberg/`) and staging (`staging/`) objects. |
+| `ICEBERG_CATALOG_NAMESPACE` | No | API catalog namespace; defaults to `curated`. |
+| `ICEBERG_CATALOG_URI` | No | Iceberg REST catalog URL. Compose uses `http://iceberg-catalog:8181`; host-side Python code defaults to `http://127.0.0.1:8181`. |
 | `SEAWEEDFS_S3_READONLY_ACCESS_KEY` | Yes | Access key for the read-only SeaweedFS S3 identity. |
 | `SEAWEEDFS_S3_READONLY_SECRET_KEY` | Yes | Secret key for the read-only SeaweedFS S3 identity. |
 
-Without prewarming, indexes are loaded lazily when first queried. Startup warm-up status is available from `/health`.
+Iceberg does not support scalar indexes or index prewarming. `/health` reports service health.
 
 ## S3 object store server
 
@@ -74,7 +84,9 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 - Filer: `http://127.0.0.1:8888`
 - Storage volume: `seaweedfs-data`
 
-Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Lance tables are resolved through the configured Lance Directory Catalog and backed by data in SeaweedFS. A Lance dataset is not exposed by the API as a table unless it is registered and has a `TableDefinition` supported by this application.
+Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Iceberg tables are resolved through the REST catalog and backed by data in SeaweedFS. An Iceberg table is not exposed by the API unless it is registered and has a `TableDefinition` supported by this application.
+
+The Spark `lake` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
 
 ## Bucket and identities
 
@@ -84,16 +96,10 @@ Create or verify the shared lakehouse bucket from the host without starting an A
 ./bin/create-s3-catalog.sh
 ```
 
-The script reads the bucket name from `LANCE_CATALOG_BUCKET` and fails if required S3 settings are missing; it does not contain a bucket-name fallback. It also reads the endpoint and region from `.env`. The Lance catalog uses `s3://${LANCE_CATALOG_BUCKET}/lance/`; PyIceberg stores table metadata in `s3://${LANCE_CATALOG_BUCKET}/iceberg/` and catalog registrations in the host file `docker/iceberg_catalog.compose.db`. API registration and generation use this bind-mounted file, and host-side Python code defaults to it as well. Set `ICEBERG_CATALOG_URI` only when you need to override the default, for example:
-
-```bash
-export ICEBERG_CATALOG_URI="sqlite:////$(pwd)/docker/iceberg_catalog.compose.db"
-```
-
-The path in the container remains `/var/lib/iceberg/iceberg_catalog.db`; both paths resolve to the same host file through the bind mount. SQLite registrations are intended for this single-host setup, not a database file shared over a network filesystem. If migrating an older setup that used the `iceberg-catalog-data` named volume, copy its database into `docker/iceberg_catalog.compose.db` before switching Compose; the old volume is not deleted by this configuration change. Staging remains at `s3://${LANCE_CATALOG_BUCKET}/staging/`. SeaweedFS configures these static S3 identities:
+The script reads the bucket name from `ICEBERG_CATALOG_BUCKET` and fails if required S3 settings are missing; it does not contain a bucket-name fallback. It also reads the endpoint and region from `.env`. Iceberg table metadata and data are stored under `s3://${ICEBERG_CATALOG_BUCKET}/iceberg/`, while the REST fixture manages catalog registrations. The fixture's default JDBC catalog database is persisted in the `iceberg-catalog-data` named volume. The API and host-side Python code connect to the REST service rather than opening a local catalog database. Staging remains at `s3://${ICEBERG_CATALOG_BUCKET}/staging/`. SeaweedFS configures these static S3 identities:
 
 - `admin`: the `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` credentials, with full administrative access.
-- `lance-readonly`: read and list access for the shared lakehouse bucket.
+- `lakehouse-readonly`: read and list access for the shared lakehouse bucket.
 
 A static identity is the simplest SeaweedFS equivalent of a service account. In AWS terminology, it is a user/credential plus permissions; it is not an STS-assumable IAM role. Full IAM roles require SeaweedFS's IAM/STS configuration and an identity provider.
 
@@ -109,10 +115,10 @@ source .env
 set +a
 
 aws s3 cp datasets/aggregated_risk.parquet \
-  "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/aggregated_risk.parquet" \
+  "s3://${ICEBERG_CATALOG_BUCKET}/staging/parquet/aggregated_risk.parquet" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
-aws s3 ls "s3://${LANCE_CATALOG_BUCKET}/staging/parquet/" \
+aws s3 ls "s3://${ICEBERG_CATALOG_BUCKET}/staging/parquet/" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 ```
 
@@ -122,4 +128,4 @@ This writes the object to:
 s3://lakehouse/staging/parquet/aggregated_risk.parquet
 ```
 
-The Parquet upload is optional; the primary aggregated-risk workflow writes Lance data directly through `generate_lance_data`.
+The Parquet upload is optional; the primary aggregated-risk workflow writes Iceberg data through `generate_and_write`.

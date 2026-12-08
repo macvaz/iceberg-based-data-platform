@@ -9,7 +9,6 @@ wheels/
 # Virtual environments
 .venv
 
-# Aggregated-risk Parquet source and converted Lance dataset
+# Aggregated-risk Parquet source
 aggregated_risk.parquet
 *.crdownload
-*.lance/

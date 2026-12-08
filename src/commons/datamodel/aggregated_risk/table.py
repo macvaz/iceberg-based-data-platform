@@ -1,5 +1,5 @@
 """
-PyArrow schema and Lance table metadata for aggregated CIR risk data.
+PyArrow schema and Iceberg table metadata for aggregated CIR risk data.
 https://sedeelectronica.bde.es/f/websede/INF/Comun/Relcionados/Informes_a_partir_de_enero_2021-documento_explicativo_de_las_claves_utilizadas.pdf
 """
 

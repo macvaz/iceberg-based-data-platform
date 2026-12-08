@@ -1,5 +1,6 @@
 import importlib
 import unittest
+from dataclasses import replace
 
 import pyarrow as pa
 
@@ -14,12 +15,24 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             datamodel_module.TABLE_DEFINITIONS,
         )
 
-    def test_aggregated_risk_definitions_have_distinct_formats(self):
-        iceberg = definitions_module.get_table_definition("aggregated_risk")
-        lance = definitions_module.get_table_definition("aggregated_risk_lance")
+    def test_only_iceberg_definitions_are_registered(self):
+        definitions = definitions_module.list_table_definitions()
 
-        self.assertEqual(iceberg.format, "iceberg")
-        self.assertEqual(lance.format, "lance")
+        self.assertEqual([definition.name for definition in definitions], ["aggregated_risk"])
+        self.assertTrue(all(definition.format == "iceberg" for definition in definitions))
+
+    def test_table_format_defaults_to_iceberg(self):
+        definition = definitions_module.TableDefinition(name="example", columns=())
+        self.assertEqual(definition.format, "iceberg")
+
+    def test_other_table_formats_are_rejected(self):
+        definition = definitions_module.get_table_definition("aggregated_risk")
+        for table_format in ("lance", "parquet", "", "unsupported"):
+            with (
+                self.subTest(format=table_format),
+                self.assertRaisesRegex(ValueError, "format must be 'iceberg'"),
+            ):
+                replace(definition, format=table_format)
 
     def test_aggregated_risk_schema_exposes_business_key(self):
         definition = definitions_module.get_table_definition("aggregated_risk")

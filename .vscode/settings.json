@@ -4,7 +4,7 @@
     "**/__init__.py": false
   },
   "terminal.integrated.env.linux": {
-    "LANCE_BENCHMARKS_ENV": "${workspaceFolder}/.env"
+    "PROJECT_ENV_FILE": "${workspaceFolder}/.env"
   },
   "terminal.integrated.profiles.linux": {
     "bash-project-env": {

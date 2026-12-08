@@ -1,31 +1,23 @@
-"""Shared query argument and Lance-formatting behavior."""
+"""Shared query arguments and value parsing."""
 
 import argparse
 import ipaddress
-import re
 from datetime import date, datetime
 
-import lance
 import pyarrow as pa
-from lance.dataset import LanceDataset
 
 from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
-from commons.lance.catalog import (
-    LanceCatalog,
-    build_catalog,
-    get_lance_storage_options,
-    load_env_file,
-    required_env,
-)
+from commons.env import get_s3_storage_options, load_env_file, required_env
+from commons.iceberg import IcebergCatalog
 
 
 class QueryBase:
-    """Common command-line parsing and Lance result formatting."""
+    """Common command-line parsing and result formatting."""
 
     def build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument(
-            "--lance",
+            "--iceberg",
             nargs="?",
             const=AGGREGATED_RISK_TABLE.name,
             metavar="DATASET",
@@ -37,14 +29,14 @@ class QueryBase:
             metavar="DATASET",
         )
         parser.add_argument(
-            "--namespace", default="curated", help="Lance catalog namespace"
+            "--namespace", default="curated", help="Iceberg catalog namespace"
         )
         parser.add_argument(
             "--indexes",
             default=AGGREGATED_RISK_TABLE.partition_columns[0]
             if AGGREGATED_RISK_TABLE.partition_columns
             else "",
-            help="comma-separated index names",
+            help="comma-separated condition columns",
         )
         parser.add_argument(
             "--values",
@@ -122,25 +114,6 @@ class QueryBase:
             raise SystemExit("--fields must contain at least one field or '*'")
         return fields
 
-    def format_lance_value(self, value: object) -> str:
-        if isinstance(value, datetime):
-            return f"TIMESTAMP '{value.isoformat(sep=' ')}'"
-        if isinstance(value, date):
-            return f"DATE '{value.isoformat()}'"
-        if isinstance(value, str):
-            escaped = value.replace("\\", "\\\\").replace("'", "\\'")
-            return f"'{escaped}'"
-        if isinstance(value, bool):
-            return "true" if value else "false"
-        return str(value)
-
-    def build_lance_filter(self, column_values: dict[str, object]) -> str:
-        conditions = [
-            f"`{column}` = {self.format_lance_value(value)}"
-            for column, value in column_values.items()
-        ]
-        return " AND ".join(conditions)
-
     def format_bytes(self, size_bytes: float) -> str:
         size = float(size_bytes)
         for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -149,73 +122,8 @@ class QueryBase:
             size /= 1000
         return f"{size:.2f} TB"
 
-    def parse_metrics(self, metrics_text: str) -> list[tuple[str, str]]:
-        content = metrics_text.strip()[1:-1]
-        parsed: list[tuple[str, str]] = []
-        for item in content.split(","):
-            if "=" in item:
-                name, value = item.split("=", 1)
-                parsed.append((name.strip(), value.strip()))
-        return parsed
-
-    def print_metrics_table(
-        self, section_name: str, metrics: list[tuple[str, str]]
-    ) -> None:
-        name_width = max(len("Metric"), *(len(name) for name, _ in metrics))
-        print(f"\n{section_name}", flush=True)
-        print(f"{'Metric':<{name_width}}  Value", flush=True)
-        print(f"{'-' * name_width}  {'-' * 18}", flush=True)
-        for name, value in metrics:
-            print(f"{name:<{name_width}}  {value}", flush=True)
-
-    def print_lance_analysis(
-        self,
-        dataset_path: str,
-        column_values: dict[str, object],
-        fields: list[str] | None = None,
-    ) -> None:
-        lance_filter = self.build_lance_filter(column_values)
-        dataset = lance.dataset(
-            dataset_path,
-            storage_options=self.get_lance_storage_options(),
-        )
-        scanner = (
-            dataset.scanner(filter=lance_filter)
-            if fields is None
-            else dataset.scanner(filter=lance_filter, columns=fields)
-        )
-        analysis = scanner.analyze_plan()
-
-        print(f"Lance filter: {lance_filter}", flush=True)
-        print("Lance performance metrics:", flush=True)
-
-        lance_read_match = re.search(
-            r"LanceRead:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL
-        )
-        if lance_read_match:
-            self.print_metrics_table(
-                "LanceRead", self.parse_metrics(lance_read_match.group(1))
-            )
-
-        scalar_match = re.search(
-            r"ScalarIndexQuery:.*?metrics=(\[[^\n]*\])", analysis, flags=re.DOTALL
-        )
-        if scalar_match:
-            scalar_metrics = dict(self.parse_metrics(scalar_match.group(1)))
-            self.print_metrics_table(
-                "ScalarIndexQuery",
-                [
-                    ("indexed", "yes"),
-                    ("output_rows", scalar_metrics.get("output_rows", "0")),
-                    ("output_bytes", scalar_metrics.get("output_bytes", "0 B")),
-                    ("search_time", scalar_metrics.get("search_time", "0s")),
-                ],
-            )
-        else:
-            self.print_metrics_table("ScalarIndexQuery", [("indexed", "no")])
-
     def parse_column_value(self, column: str, raw_value: str) -> object:
-        """Convert one human-readable value for Lance and Parquet queries."""
+        """Convert one human-readable value for Iceberg and Parquet queries."""
         column_definition = next(
             (
                 candidate
@@ -249,50 +157,8 @@ class QueryBase:
     def required_env(self, name: str) -> str:
         return required_env(name)
 
-    def get_lance_storage_options(self) -> dict[str, str]:
-        return get_lance_storage_options()
+    def get_s3_storage_options(self) -> dict[str, str]:
+        return get_s3_storage_options()
 
-    def get_catalog(self):
-        return build_catalog()
-
-    def get_lance_location(
-        self,
-        dataset_name: str,
-        namespace: str = "curated",
-        column_values: dict[str, object] | None = None,
-    ) -> str:
-        catalog = LanceCatalog(namespace)
-        if catalog.is_partitioned(dataset_name):
-            if column_values is None:
-                raise SystemExit(
-                    f"Table '{dataset_name}' is partitioned; supply its partition column in --indexes/--values"
-                )
-            try:
-                _, partition_value = catalog.get_partition_value(
-                    dataset_name, column_values
-                )
-            except (RuntimeError, ValueError) as error:
-                raise SystemExit(str(error)) from error
-            return catalog.get_partition_location(dataset_name, partition_value)
-        try:
-            return catalog.get_location(dataset_name)
-        except RuntimeError as error:
-            raise SystemExit(str(error)) from error
-
-    def open_lance_dataset(
-        self,
-        dataset_name: str,
-        namespace: str = "curated",
-        column_values: dict[str, object] | None = None,
-    ) -> LanceDataset:
-        catalog = LanceCatalog(namespace)
-        if catalog.is_partitioned(dataset_name):
-            if column_values is None:
-                raise SystemExit(
-                    f"Table '{dataset_name}' is partitioned; supply its partition column in --indexes/--values"
-                )
-            _, partition_value = catalog.get_partition_value(
-                dataset_name, column_values
-            )
-            return catalog.open_partition(dataset_name, partition_value)
-        return catalog.open_dataset(dataset_name)
+    def get_catalog(self, namespace: str = "curated") -> IcebergCatalog:
+        return IcebergCatalog(namespace)

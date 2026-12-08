@@ -25,9 +25,9 @@ def generate_table_data(
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> dict[str, Any]:
     """Generate and write synthetic data using the named TableDefinition."""
-    definition = require_registered_table(table_name, namespace)
+    require_registered_table(table_name, namespace)
     try:
-        dataset = generate_and_write(
+        generate_and_write(
             table_name=table_name,
             row_count=request.rows,
             namespace=namespace,
@@ -37,11 +37,7 @@ def generate_table_data(
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    location = (
-        IcebergCatalog(namespace).get_location(table_name)
-        if definition.format == "iceberg"
-        else dataset.uri
-    )
+    location = IcebergCatalog(namespace).get_location(table_name)
     return {
         "table": table_name,
         "namespace": namespace,

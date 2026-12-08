@@ -1,4 +1,4 @@
-"""Compare Lance and Parquet scalar lookups with Polars."""
+"""Compare Iceberg and standalone Parquet scalar lookups with Polars."""
 
 import time
 from collections.abc import Callable
@@ -7,13 +7,13 @@ from pathlib import Path
 import polars as pl
 
 from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
-from commons.lance.catalog import load_env_file, required_env
+from commons.env import load_env_file, required_env
 
 from .base import QueryBase
 
 
 class PolarsQuery(QueryBase):
-    """Execute and compare Lance and Parquet lookups with Polars."""
+    """Execute and compare Iceberg and Parquet lookups with Polars."""
 
     def query(
         self,
@@ -58,25 +58,20 @@ class PolarsQuery(QueryBase):
         column_values = self.parse_column_values(indexes, args.values)
         print(column_values, flush=True)
 
-        load_env_file()
-        parquet_location = (
-            f"s3://{required_env('LANCE_CATALOG_BUCKET')}"
-            f"/staging/parquet/{AGGREGATED_RISK_TABLE.name}.parquet"
-        )
-
         selected_formats: list[tuple[str, str | Path, Callable[..., pl.LazyFrame]]] = []
-        if args.lance is not None:
-            lance_location = self.get_lance_location(
-                args.lance, args.namespace, column_values
-            )
-            lance_dataset = self.open_lance_dataset(
-                args.lance, args.namespace, column_values
-            )
+        if args.iceberg is not None or args.parquet is None:
+            table_name = args.iceberg or AGGREGATED_RISK_TABLE.name
+            iceberg_table = self.get_catalog(args.namespace).load_table(table_name)
             selected_formats.append(
-                ("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset))
+                ("Iceberg", table_name, lambda _path: pl.scan_iceberg(iceberg_table))
             )
         if args.parquet is not None:
-            storage = self.get_lance_storage_options()
+            load_env_file()
+            parquet_location = (
+                f"s3://{required_env('ICEBERG_CATALOG_BUCKET')}"
+                f"/staging/parquet/{args.parquet}.parquet"
+            )
+            storage = self.get_s3_storage_options()
             selected_formats.append(
                 (
                     "Parquet",
@@ -93,17 +88,6 @@ class PolarsQuery(QueryBase):
                     ),
                 )
             )
-        if not selected_formats:
-            lance_location = self.get_lance_location(
-                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
-            )
-            lance_dataset = self.open_lance_dataset(
-                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
-            )
-            selected_formats.append(
-                ("Lance", lance_location, lambda _path: pl.scan_lance(lance_dataset))
-            )
-
         results: dict[str, tuple[pl.DataFrame, float]] = {}
         for name, dataset_path, scanner in selected_formats:
             frame, elapsed = self.query(
@@ -111,15 +95,15 @@ class PolarsQuery(QueryBase):
             )
             results[name] = (frame, elapsed)
             self.format_read_details(name, dataset_path, frame, elapsed)
-            if name == "Lance" and isinstance(dataset_path, str):
-                self.print_lance_analysis(dataset_path, column_values, fields)
 
         if len(results) == 2:
-            lance_frame = results["Lance"][0]
+            iceberg_frame = results["Iceberg"][0]
             parquet_frame = results["Parquet"][0]
-            if not lance_frame.equals(parquet_frame):
+            if not iceberg_frame.sort(iceberg_frame.columns).equals(
+                parquet_frame.sort(parquet_frame.columns)
+            ):
                 print("Rows differ.", flush=True)
-                print(lance_frame)
+                print(iceberg_frame)
                 print(parquet_frame)
                 raise SystemExit(1)
 

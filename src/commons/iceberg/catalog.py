@@ -1,4 +1,4 @@
-"""SQLite-backed Iceberg catalog and table operations."""
+"""REST-backed Iceberg catalog and table operations."""
 
 from __future__ import annotations
 
@@ -22,27 +22,23 @@ from pyiceberg.table.name_mapping import MappedField, NameMapping
 from pyiceberg.transforms import IdentityTransform
 
 from commons.datamodel.definitions import TableDefinition
-from commons.lance.catalog import (
-    PROJECT_ROOT,
-    get_lance_storage_options,
-    load_env_file,
-)
+from commons.env import get_s3_storage_options, load_env_file
 
 PARQUET_TARGET_FILE_SIZE_BYTES = 128 * 1024 * 1024
 
 
 def _catalog_properties() -> dict[str, str]:
-    """Build a local SQL catalog configuration, with optional S3 table storage."""
+    """Build a REST catalog configuration with optional S3 table storage."""
     load_env_file()
     uri = os.getenv(
         "ICEBERG_CATALOG_URI",
-        f"sqlite:///{PROJECT_ROOT / 'docker' / 'iceberg_catalog.compose.db'}",
+        "http://127.0.0.1:8181",
     )
     warehouse = os.getenv(
         "ICEBERG_WAREHOUSE",
-        f"s3://{os.getenv('LANCE_CATALOG_BUCKET', 'lakehouse')}/iceberg",
+        f"s3://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}/iceberg",
     )
-    properties = {"type": "sql", "uri": uri, "warehouse": warehouse}
+    properties = {"type": "rest", "uri": uri, "warehouse": warehouse}
 
     endpoint = os.getenv("AWS_ENDPOINT_URL_S3")
     access_key = os.getenv("AWS_ACCESS_KEY_ID")
@@ -93,7 +89,7 @@ def iceberg_partition_spec(definition: TableDefinition, schema: Any) -> Partitio
 
 
 class IcebergCatalog:
-    """Manage Iceberg tables through a SQLite SQL catalog."""
+    """Manage Iceberg tables through an Iceberg REST catalog."""
 
     def __init__(self, namespace: str = "curated") -> None:
         self.namespace = namespace
@@ -106,7 +102,7 @@ class IcebergCatalog:
 
     def configure_duckdb_s3(self, connection: Any) -> None:
         """Configure a DuckDB connection to access the project Iceberg data in S3."""
-        storage = get_lance_storage_options()
+        storage = get_s3_storage_options()
         endpoint_url = storage["endpoint"]
         endpoint = endpoint_url.removeprefix("http://").removeprefix("https://")
         use_ssl = endpoint_url.startswith("https://")
@@ -138,9 +134,9 @@ class IcebergCatalog:
         except FileNotFoundError as error:
             raise RuntimeError(
                 f"Iceberg table {self.namespace}.{table_name} is registered, "
-                "but its metadata file is missing. The SQL catalog may be out "
+                "but its metadata file is missing. The REST catalog may be out "
                 "of sync with the object store, or this process may be using "
-                "a different catalog database."
+                "a different REST catalog or warehouse."
             ) from error
 
     def get_location(self, table_name: str) -> str:

@@ -3,7 +3,7 @@ import re
 import unittest
 from dataclasses import replace
 from enum import Enum
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 import pyarrow as pa
 
@@ -15,12 +15,10 @@ from commons.datamodel.definitions import (
     TableDefinition,
     get_table_definition,
 )
-from commons.lance.catalog import LanceCatalog
-from commons.lance.table_metadata import get_table_metadata
 
 
 class GenerateTableTests(unittest.TestCase):
-    def test_iceberg_service_writes_generated_batches_without_lance_indexes(self):
+    def test_iceberg_service_writes_generated_batches(self):
         definition = replace(
             get_table_definition("aggregated_risk"), format="iceberg"
         )
@@ -239,15 +237,9 @@ class GenerateTableTests(unittest.TestCase):
 
     def test_aggregated_risk_declares_month_partition(self):
         definition = get_table_definition("aggregated_risk")
-        metadata = get_table_metadata("aggregated_risk")
 
         self.assertEqual(definition.partition_columns, ("month",))
         self.assertEqual(definition.index_columns, ("date_time", "holder_id"))
-        self.assertEqual(
-            tuple(partition.name for partition in metadata.partition_columns),
-            ("month",),
-        )
-        self.assertIn("lance.partition-table", metadata.namespace_properties)
 
     def test_partitioned_defaults_keep_month_and_date_time_consistent(self):
         definition = get_table_definition("aggregated_risk")
@@ -266,54 +258,10 @@ class GenerateTableTests(unittest.TestCase):
             )
         )
 
-    def test_partitioned_service_writes_to_the_selected_partition(self):
-        definition = replace(get_table_definition("aggregated_risk"), format="lance")
-        with (
-            patch(
-                "commons.data_generator.service.get_table_definition",
-                return_value=definition,
-            ),
-            patch("commons.data_generator.service.LanceCatalog") as catalog_type,
-        ):
-            result = generate_and_write(
-                "aggregated_risk",
-                row_count=3,
-                month=202603,
-                seed=5,
-            )
-
-        self.assertIs(
-            result, catalog_type.return_value.write_partitioned_batch.return_value
-        )
-        write_call = catalog_type.return_value.write_partitioned_batch.call_args
-        self.assertEqual(write_call.args[:2], ("aggregated_risk",))
-        self.assertEqual(write_call.kwargs["partition_value"], 202603)
-        self.assertEqual(write_call.kwargs["mode"], "append")
-        result.create_scalar_index.assert_has_calls(
-            [
-                call("date_time", "BTREE", replace=True),
-                call("holder_id", "BTREE", replace=True),
-            ]
-        )
-        batches = list(write_call.kwargs["batches"])
-        written_rows = sum(batch.num_rows for batch in batches)
-        self.assertGreaterEqual(written_rows, 3)
-        self.assertLessEqual(written_rows, 10)
-        self.assertEqual(
-            {
-                value.as_py()
-                for batch in batches
-                for value in batch.column(batch.schema.get_field_index("month"))
-            },
-            {202603},
-        )
-
-    @patch("commons.data_generator.service.LanceCatalog")
-    @patch("commons.data_generator.service.get_lance_storage_options", return_value={})
-    @patch("commons.data_generator.service.lance.write_dataset")
+    @patch("commons.data_generator.service.IcebergCatalog")
     @patch("commons.data_generator.service.get_table_definition")
-    def test_service_streams_batches_through_one_lance_write(
-        self, get_definition, write_dataset, _storage_options, catalog_type
+    def test_service_streams_batches_through_one_iceberg_write(
+        self, get_definition, catalog_type
     ):
         definition = TableDefinition(
             name="example",
@@ -321,58 +269,17 @@ class GenerateTableTests(unittest.TestCase):
             index_columns=("value",),
         )
         get_definition.return_value = definition
-        catalog_type.return_value.get_location.return_value = "s3://bucket/example.lance"
 
         result = generate_and_write("example", row_count=65_537, seed=5)
 
-        self.assertIs(result, write_dataset.return_value)
-        write_dataset.assert_called_once()
-        reader = write_dataset.call_args.args[0]
+        write = catalog_type.return_value.write
+        self.assertIs(result, write.return_value)
+        write.assert_called_once()
+        self.assertEqual(write.call_args.args[0], "example")
+        reader = write.call_args.args[1]
+        self.assertIsInstance(reader, pa.RecordBatchReader)
         batches = list(reader)
         self.assertEqual([batch.num_rows for batch in batches], [65_537])
-        write_dataset.return_value.create_scalar_index.assert_called_once_with(
-            "value", "BTREE", replace=True
-        )
-
-    @patch("commons.lance.catalog.get_lance_storage_options", return_value={})
-    @patch("commons.lance.catalog.lance.write_dataset")
-    def test_partitioned_catalog_streams_validated_batches_in_one_write(
-        self, write_dataset, _storage_options
-    ):
-        definition = get_table_definition("aggregated_risk")
-        schema = definition.to_schema()
-        batches = iter_generate_batches(
-            definition,
-            field_values={"month": (202603,)},
-            row_count=3,
-            seed=5,
-        )
-        reader = pa.RecordBatchReader.from_batches(schema, batches)
-
-        with patch.object(
-            LanceCatalog,
-            "get_partition_location",
-            return_value="s3://bucket/aggregated_risk/month=202603.lance",
-        ):
-            result = LanceCatalog().write_partitioned_batch(
-                "aggregated_risk", 202603, reader
-            )
-
-        self.assertIs(result, write_dataset.return_value)
-        write_dataset.assert_called_once()
-        written_batches = list(write_dataset.call_args.args[0])
-        written_rows = sum(batch.num_rows for batch in written_batches)
-        self.assertGreaterEqual(written_rows, 3)
-        self.assertLessEqual(written_rows, 10)
-        month_index = schema.get_field_index("month")
-        self.assertEqual(
-            {
-                value.as_py()
-                for batch in written_batches
-                for value in batch.column(month_index)
-            },
-            {202603},
-        )
 
     def test_partitioned_service_requires_month(self):
         with self.assertRaisesRegex(ValueError, "month value is required"):

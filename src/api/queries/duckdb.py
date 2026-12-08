@@ -1,4 +1,4 @@
-"""Compare Lance and Parquet scalar lookups with DuckDB."""
+"""Compare Iceberg and standalone Parquet scalar lookups with DuckDB."""
 
 import time
 from collections.abc import Callable
@@ -6,17 +6,17 @@ from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
-import lance
 import pyarrow as pa
 
 from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
-from commons.lance.catalog import load_env_file, required_env
+from commons.env import load_env_file, required_env
 
 from .base import QueryBase
+from .iceberg import IcebergQuery
 
 
 class DuckDBQuery(QueryBase):
-    """Execute and compare Lance and Parquet lookups with DuckDB."""
+    """Execute and compare Iceberg and Parquet lookups with DuckDB."""
 
     def quote_identifier(self, identifier: str) -> str:
         return '"' + identifier.replace('"', '""') + '"'
@@ -32,43 +32,21 @@ class DuckDBQuery(QueryBase):
             return "true" if value else "false"
         return str(value)
 
-    def query_lance(
+    def query_iceberg(
         self,
-        dataset_path: str | Path,
+        table_name: str,
         column_values: dict[str, object],
         indexes: list[str],
         fields: list[str] | None = None,
+        namespace: str = "curated",
     ) -> tuple[pa.Table, float]:
-        connection = duckdb.connect()
-        dataset = lance.dataset(
-            dataset_path,
-            storage_options=self.get_lance_storage_options(),
-        )
-        lance_filter = self.build_lance_filter(column_values)
-        scanner_columns = fields
-        if fields is not None:
-            scanner_columns = list(dict.fromkeys([*fields, *indexes]))
-
-        started_at = time.perf_counter()
-        scanner = (
-            dataset.scanner(filter=lance_filter)
-            if scanner_columns is None
-            else dataset.scanner(filter=lance_filter, columns=scanner_columns)
-        )
-        table = scanner.to_table()
-
-        connection.register("lance_result", table)
-        projection = (
-            "*"
-            if fields is None
-            else ", ".join(self.quote_identifier(field) for field in fields)
-        )
-        order_by = ", ".join(self.quote_identifier(index) for index in indexes)
-        sql = f"SELECT {projection} FROM lance_result ORDER BY {order_by}"
-        table = connection.sql(sql).to_arrow_table()
-        elapsed = time.perf_counter() - started_at
-        connection.close()
-        return table, elapsed
+        catalog = self.get_catalog(namespace)
+        table = catalog.load_table(table_name)
+        query = IcebergQuery()
+        try:
+            return query.query(table, catalog, column_values, fields, limit=None)
+        finally:
+            query.close()
 
     def query_parquet(
         self,
@@ -78,10 +56,11 @@ class DuckDBQuery(QueryBase):
         fields: list[str] | None = None,
     ) -> tuple[pa.Table, float]:
         connection = duckdb.connect()
-        storage = self.get_lance_storage_options()
-        endpoint = storage["endpoint"].removeprefix("http://")
+        storage = self.get_s3_storage_options()
+        endpoint = storage["endpoint"].removeprefix("http://").removeprefix("https://")
+        use_ssl = storage["endpoint"].startswith("https://")
         connection.execute(
-            """
+            f"""
             CREATE OR REPLACE SECRET seaweedfs (
                 TYPE S3,
                 KEY_ID ?,
@@ -89,7 +68,7 @@ class DuckDBQuery(QueryBase):
                 REGION ?,
                 ENDPOINT ?,
                 URL_STYLE 'path',
-                USE_SSL false
+                USE_SSL {str(use_ssl).lower()}
             )
         """,
             [
@@ -147,24 +126,24 @@ class DuckDBQuery(QueryBase):
         selected_formats: list[
             tuple[str, str | Path, Callable[..., tuple[pa.Table, float]]]
         ] = []
-        if args.lance is not None:
-            lance_location = self.get_lance_location(
-                args.lance, args.namespace, column_values
+        if args.iceberg is not None or args.parquet is None:
+            table_name = args.iceberg or AGGREGATED_RISK_TABLE.name
+            selected_formats.append(
+                (
+                    "Iceberg",
+                    table_name,
+                    lambda name, values, indexes, fields: self.query_iceberg(
+                        name, values, indexes, fields, namespace=args.namespace
+                    ),
+                )
             )
-            selected_formats.append(("Lance", lance_location, self.query_lance))
         if args.parquet is not None:
             load_env_file()
             parquet_location = (
-                f"s3://{required_env('LANCE_CATALOG_BUCKET')}"
-                f"/staging/parquet/{AGGREGATED_RISK_TABLE.name}.parquet"
+                f"s3://{required_env('ICEBERG_CATALOG_BUCKET')}"
+                f"/staging/parquet/{args.parquet}.parquet"
             )
             selected_formats.append(("Parquet", parquet_location, self.query_parquet))
-        if not selected_formats:
-            lance_location = self.get_lance_location(
-                AGGREGATED_RISK_TABLE.name, args.namespace, column_values
-            )
-            selected_formats.append(("Lance", lance_location, self.query_lance))
-
         results: dict[str, tuple[pa.Table, float]] = {}
         for name, dataset_path, query_function in selected_formats:
             table, elapsed = query_function(
@@ -172,15 +151,17 @@ class DuckDBQuery(QueryBase):
             )
             results[name] = (table, elapsed)
             self.format_read_details(name, dataset_path, table, elapsed)
-            if name == "Lance" and isinstance(dataset_path, str):
-                self.print_lance_analysis(dataset_path, column_values, fields)
 
         if len(results) == 2:
-            lance_table = results["Lance"][0]
+            iceberg_table = results["Iceberg"][0]
             parquet_table = results["Parquet"][0]
-            if lance_table.to_pylist() != parquet_table.to_pylist():
+            sort_keys = [(column, "ascending") for column in iceberg_table.column_names]
+            if (
+                iceberg_table.sort_by(sort_keys).to_pylist()
+                != parquet_table.sort_by(sort_keys).to_pylist()
+            ):
                 print("Rows differ.", flush=True)
-                print(lance_table)
+                print(iceberg_table)
                 print(parquet_table)
                 raise SystemExit(1)
 

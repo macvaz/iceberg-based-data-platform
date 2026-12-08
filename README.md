@@ -1,6 +1,6 @@
 # Lakehouse architecture with random access
 
-A benchmarking project for evaluating random-access and filtered query performance across table formats, query engines, and object storage.
+A benchmarking project for evaluating random-access and filtered Iceberg query performance across query engines and object storage.
 
 ## Index
 
@@ -13,7 +13,7 @@ A benchmarking project for evaluating random-access and filtered query performan
 
 ## 1. Description
 
-This repository focuses on the `aggregated_risk` table, backed by a Lance dataset, with Apache Parquet as an optional comparison format. It covers schema-driven data generation, catalog registration, scalar-index lookups, projection pushdown, and querying with DuckDB, Polars, and the Lance API.
+This repository focuses on the `aggregated_risk` Iceberg table, with standalone Apache Parquet files as an optional comparison baseline. Iceberg is the only supported table format. The project covers schema-driven data generation, catalog registration, filtered lookups, projection pushdown, and querying with DuckDB and Polars.
 
 The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts. Clients resolve registered tables through the catalog and access standalone comparison files through S3.
 
@@ -36,14 +36,14 @@ The main source code, tests, and project configuration are organized as follows:
 ├── src/
 │   ├── api/
 │   │   ├── models/              # API request/response models
-│   │   ├── queries/             # DuckDB, Polars, and native Lance queries
+│   │   ├── queries/             # DuckDB and Polars queries
 │   │   ├── routes/              # Catalog, table, generator, and query routes
 │   │   └── services/
 │   ├── commons/
 │   │   ├── data_generator/      # Schema-driven synthetic data generation
 │   │   ├── datamodel/
 │   │   │   └── aggregated_risk/
-│   │   └── lance/               # Catalog, registration, and index operations
+│   │   └── iceberg/             # REST catalog, registration, and table operations
 │   └── etl/                     # Partition-reading examples
 └── .opencode/                   # Project-level OpenCode configuration
 ```
@@ -53,13 +53,13 @@ The main source code, tests, and project configuration are organized as follows:
 | Technology | Purpose |
 |---|---|
 | Python 3.12 | Application and benchmark runtime |
-| Lance / pylance | Columnar Lance dataset storage, BTREE indexes, native filtering, and scanning |
+| Apache Iceberg / PyIceberg | Table storage, snapshots, filtering, and partition pruning |
 | Apache Parquet | Baseline columnar file format and full-scan comparison |
 | PyArrow | Arrow tables and interoperability |
-| Polars | DataFrame query and Lance/Parquet comparison |
+| Polars | DataFrame query and Iceberg/Parquet comparison |
 | DuckDB | SQL and parallel scan benchmark engine |
-| FastAPI / Uvicorn | HTTP API for registered tables and indexed lookups |
-| Lance catalog | Metadata, namespace, table, and snapshot discovery layer |
+| FastAPI / Uvicorn | HTTP API for registered tables and filtered lookups |
+| Iceberg REST catalog | Metadata, namespace, table, and snapshot discovery layer |
 | SeaweedFS | S3-compatible object-storage provider |
 | Docker Compose | Local API and SeaweedFS environment |
 | `uv` | Python dependency and command management |
@@ -68,24 +68,24 @@ The main source code, tests, and project configuration are organized as follows:
 
 ### 3.1 Data access
 
-The registered `aggregated_risk` Lance table is backed by a Lance dataset partitioned by `month` and can use BTREE indexes on fields such as `holder_id` and `date_time`. Parquet remains an optional portable comparison format. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
+The registered `aggregated_risk` Iceberg table is partitioned by `month`. Queries filter and project table data through DuckDB or Polars; Iceberg does not support scalar indexes. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
 
 ```text
       Query API 
           |
           v
      Table catalog
-   (Lance Directory)
+     (Iceberg REST)
           |
           v
         SeaweedFS 
      (Object store)
           |
           v
-   Lance or Parquet data
+    Iceberg table data
 ```
 
-The table catalog resolves registered Lance table names, storage locations, schemas, and versions. SeaweedFS supplies the S3-compatible object store and stores the physical Lance data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
+The table catalog resolves registered Iceberg table names, storage locations, schemas, and snapshots. SeaweedFS supplies the S3-compatible object store and stores the physical table data as well as optional standalone Parquet comparison files. A physical dataset is not an API table unless it is registered and has a supported `TableDefinition`; Parquet comparison files are accessed directly through S3.
 
 ### 3.2 TableDefinition example
 
@@ -125,20 +125,10 @@ for all columns and their domains.
 
 ### 3.3 Bucket layout
 
-SeaweedFS uses the `LANCE_CATALOG_BUCKET` setting from `.env` as the shared lakehouse bucket. In the current environment, that bucket is `lakehouse`:
+SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared lakehouse bucket. In the current environment, that bucket is `lakehouse`:
 
 ```text
 s3://lakehouse/
-├── lance/                   # Lance Directory Catalog root
-│   ├── __manifest/          # V2 namespace and table manifest table
-│   ├── curated/             # Curated-domain namespace
-│   │   └── aggregated_risk/
-│   │       ├── _transactions/
-│   │       ├── _versions/
-│   │       ├── data/
-│   │       ├── month=202601.lance/
-│   │       ├── month=202602.lance/
-│   │       └── month=202603.lance/
 ├── iceberg/                 # PyIceberg warehouse
 │   └── curated/
 │       └── aggregated_risk/
@@ -147,30 +137,33 @@ s3://lakehouse/
         └── aggregated_risk.parquet
 ```
 
-The Lance catalog is rooted at `s3://lakehouse/lance/`, and the Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`. Staged Parquet files remain under `s3://lakehouse/staging/`. Each format keeps its table data and metadata under its respective root.
+The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`. Staged Parquet files remain under `s3://lakehouse/staging/`.
 
-Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire Lance `_versions/` or `_transactions/` objects for active tables, because those objects participate in snapshots and ACID commits.
+Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
 ### 3.4 Table formats
 
 
 | Format | Role in this project | Main access pattern |
 |---|---|---|
-| Lance | Indexed primary benchmark format | Native Lance scanner, BTREE scalar indexes, and projection pushdown |
-| Apache Iceberg | Alternative table format | PyIceberg SQL catalog backed by SQLite, with table data in the shared S3 warehouse |
-| Apache Parquet | Scan and compatibility baseline | Parallel column scans with DuckDB or Polars |
+| Apache Iceberg | Only supported table format | Apache Iceberg REST fixture catalog, with table data in the shared S3 warehouse |
+| Apache Parquet | Standalone file baseline, not a registered table format | Parallel column scans with DuckDB or Polars |
 
 
 ## 4. Docker compose
 
-With Docker Compose running, these services are available on the host:
+The Compose file provides four services. Their host-accessible endpoints (or
+the way to access them, for services without an HTTP API) are:
 
-| Docker service | Purpose | Local URLs |
+| Docker service | Purpose | Local endpoints / access |
 |---|---|---|
-| `query-api` | Table catalog, table management, generation, and query endpoints | [Interactive API docs](http://localhost:8000/docs) |
-| `seaweedfs` | S3-compatible object storage and its management interfaces | [Bucket URL](http://localhost:8888/buckets/lakehouse/) |
+| `query-api` | Table catalog, table management, data generation, and query API | [API docs](http://localhost:8000/docs); API base `http://localhost:8000` |
+| `iceberg-catalog` | Apache Iceberg REST catalog | REST API `http://localhost:8181` |
+| `seaweedfs` | S3-compatible object storage and management interfaces | S3 API `http://localhost:8333`; filer UI [http://localhost:8888](http://localhost:8888); master UI/API [http://localhost:9333](http://localhost:9333); volume server `http://localhost:18080` |
+| `spark` | Spark SQL client configured for the Iceberg REST catalog and SeaweedFS | No host port/API; run commands with `docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql` |
 
-The compose reads a `.env file` with the credentials for accesing seaweedFS. The disposable .env variables stored in the repo can be reused for simplicity.
+Compose reads a `.env` file for the SeaweedFS credentials. The disposable
+`.env` values stored in the repo can be reused for simplicity.
 
 Basic commands for starting the compose:
 
@@ -184,15 +177,16 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 ## 5. Notebooks
 
 The notebooks provide hands-on examples for preparing an S3-backed Parquet
-comparison dataset and querying it alongside the catalog-registered Lance
+comparison dataset and querying it alongside the catalog-registered Iceberg
 table:
 
 | Notebook | What it covers |
 |---|---|
-| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Opens the `aggregated_risk` Lance partition for month `202603` and uses Polars to write that partition to the configured Parquet comparison object. Run this first when preparing the Parquet input. |
-| [`time_comparison.ipynb`](notebooks/time_comparison.ipynb) | Runs sample filtered reads with Polars against Lance and Parquet; reads Parquet with DuckDB; compares DuckDB queries over Lance and Parquet; and inspects native Lance scanner plans. |
+| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the current Iceberg table to standalone Parquet comparison files and compares their layouts with DuckDB. |
+| [`time_comparison.ipynb`](notebooks/time_comparison.ipynb) | Compares filtered Iceberg and Parquet reads with Polars and DuckDB. |
+| [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Compares Polars/PyIceberg and DuckDB reads of the current Iceberg table. |
 
-Both notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
+The notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
 storage. The comparison notebook's sample month and holder ID are set in the
 cells, so adjust them to match the data you have loaded. Its displayed elapsed
 times are useful for exploring the access paths, but are not a controlled
@@ -260,7 +254,7 @@ this estimate.
 | Endpoint | Purpose |
 |---|---|
 | `PUT /tables?table_name=...` | Register a table from its `TableDefinition` |
-| `PUT /tables/indexes?table_name=...&partition_value=...` | Create or rebuild the indexes declared in the TableDefinition; provide `partition_value` for partitioned tables. |
+| `PUT /tables/indexes?table_name=...` | Returns 422: Iceberg does not support scalar indexes. |
 | `DELETE /tables?table_name=...` | Delete a registered table. |
 
 #### Data generator

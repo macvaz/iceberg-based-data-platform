@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -16,33 +17,42 @@ from commons.iceberg import IcebergCatalog
 from commons.iceberg import catalog as iceberg_catalog_module
 
 
+@contextmanager
+def local_sql_catalog(directory: Path):
+    """Use an isolated SQL catalog for table-operation unit tests."""
+    with patch.object(
+        iceberg_catalog_module,
+        "_catalog_properties",
+        return_value={
+            "type": "sql",
+            "uri": f"sqlite:///{directory / 'catalog.db'}",
+            "warehouse": str(directory / "warehouse"),
+        },
+    ):
+        yield
+
+
 class IcebergCatalogTests(unittest.TestCase):
-    def test_compose_uses_a_persistent_iceberg_catalog_uri(self):
+    def test_compose_uses_the_rest_fixture_catalog(self):
         compose_file = Path(__file__).resolve().parents[1] / "docker" / "compose.yaml"
         compose = compose_file.read_text()
-        catalog_uri = "sqlite:////var/lib/iceberg/iceberg_catalog.db"
+        catalog_uri = "http://iceberg-catalog:8181"
 
+        self.assertIn("image: apache/iceberg-rest-fixture:1.10.1", compose)
         self.assertIn(f'ICEBERG_CATALOG_URI: "{catalog_uri}"', compose)
-        self.assertIn(
-            "./iceberg_catalog.compose.db:/var/lib/iceberg/iceberg_catalog.db",
-            compose,
-        )
         with patch.dict(os.environ, {"ICEBERG_CATALOG_URI": catalog_uri}):
-            self.assertEqual(iceberg_catalog_module._catalog_properties()["uri"], catalog_uri)
+            properties = iceberg_catalog_module._catalog_properties()
+        self.assertEqual(properties["type"], "rest")
+        self.assertEqual(properties["uri"], catalog_uri)
 
-    def test_host_default_uses_compose_catalog_file(self):
-        expected_uri = (
-            f"sqlite:///{iceberg_catalog_module.PROJECT_ROOT}"
-            "/docker/iceberg_catalog.compose.db"
-        )
+    def test_host_default_uses_local_rest_fixture(self):
         with (
             patch.object(iceberg_catalog_module, "load_env_file"),
             patch.dict(os.environ, {}, clear=True),
         ):
-            self.assertEqual(
-                iceberg_catalog_module._catalog_properties()["uri"],
-                expected_uri,
-            )
+            properties = iceberg_catalog_module._catalog_properties()
+        self.assertEqual(properties["type"], "rest")
+        self.assertEqual(properties["uri"], "http://127.0.0.1:8181")
 
     def test_configure_duckdb_s3_uses_project_storage_settings(self):
         connection = unittest.mock.Mock()
@@ -53,7 +63,7 @@ class IcebergCatalogTests(unittest.TestCase):
             "region": "test-region",
         }
         with patch.object(
-            iceberg_catalog_module, "get_lance_storage_options", return_value=storage
+            iceberg_catalog_module, "get_s3_storage_options", return_value=storage
         ):
             IcebergCatalog().configure_duckdb_s3(connection)
 
@@ -64,14 +74,10 @@ class IcebergCatalogTests(unittest.TestCase):
             ["access-key", "secret-key", "test-region", "s3.example.test:9000"],
         )
 
-    def test_sqlite_catalog_registers_and_drops_definition_table(self):
+    def test_local_sql_catalog_registers_and_drops_definition_table(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            environment = {
-                "ICEBERG_CATALOG_URI": f"sqlite:///{root / 'catalog.db'}",
-                "ICEBERG_WAREHOUSE": str(root / "warehouse"),
-            }
-            with patch.dict(os.environ, environment):
+            with local_sql_catalog(root):
                 definition = replace(
                     get_table_definition("aggregated_risk"), format="iceberg"
                 )
@@ -100,11 +106,7 @@ class IcebergCatalogTests(unittest.TestCase):
     def test_load_table_reports_stale_catalog_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            environment = {
-                "ICEBERG_CATALOG_URI": f"sqlite:///{root / 'catalog.db'}",
-                "ICEBERG_WAREHOUSE": str(root / "warehouse"),
-            }
-            with patch.dict(os.environ, environment):
+            with local_sql_catalog(root):
                 definition = replace(
                     get_table_definition("aggregated_risk"), format="iceberg"
                 )
@@ -115,7 +117,7 @@ class IcebergCatalogTests(unittest.TestCase):
 
                 with self.assertRaisesRegex(
                     RuntimeError,
-                    r"registered, but its metadata file is missing.*different catalog database",
+                    r"registered, but its metadata file is missing.*different REST catalog or warehouse",
                 ) as context:
                     catalog.load_table(definition.name)
 
@@ -147,10 +149,6 @@ class IcebergCatalogTests(unittest.TestCase):
     def test_partitioned_writes_keep_batches_bounded_and_preserve_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            environment = {
-                "ICEBERG_CATALOG_URI": f"sqlite:///{root / 'catalog.db'}",
-                "ICEBERG_WAREHOUSE": str(root / "warehouse"),
-            }
             definition = TableDefinition(
                 name="events",
                 columns=(
@@ -173,7 +171,7 @@ class IcebergCatalogTests(unittest.TestCase):
                 return pa.RecordBatchReader.from_batches(schema, batches)
 
             with (
-                patch.dict(os.environ, environment),
+                local_sql_catalog(root),
                 patch.object(
                     iceberg_catalog_module,
                     "PARQUET_TARGET_FILE_SIZE_BYTES",

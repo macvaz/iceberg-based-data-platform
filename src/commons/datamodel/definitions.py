@@ -96,11 +96,11 @@ class TableDefinition:
     partition_columns: tuple[str, ...] = ()
     index_columns: tuple[str, ...] = ()
     records_per_business_key: int | None = None
-    format: Literal["lance", "iceberg"] = "lance"
+    format: Literal["iceberg"] = "iceberg"
 
     def __post_init__(self) -> None:
-        if self.format not in ("lance", "iceberg"):
-            raise ValueError("format must be either 'lance' or 'iceberg'")
+        if self.format != "iceberg":
+            raise ValueError("format must be 'iceberg'")
         if self.records_per_business_key is not None and (
             isinstance(self.records_per_business_key, bool)
             or not isinstance(self.records_per_business_key, int)

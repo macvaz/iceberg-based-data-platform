@@ -58,6 +58,29 @@ class IcebergApiTests(unittest.TestCase):
         connection.close.assert_called_once()
         self.assertEqual(result, arrow_result)
 
+    def test_iceberg_query_can_return_the_full_result_for_cli_comparisons(self):
+        connection = Mock()
+        catalog = Mock()
+        table = Mock(metadata_location="file:///warehouse/metadata.json")
+        query = iceberg_query_module.IcebergQuery()
+        with patch.object(
+            iceberg_query_module.duckdb, "connect", return_value=connection
+        ):
+            try:
+                query.query(
+                    table=table,
+                    catalog=catalog,
+                    column_values={"month": 202603},
+                    fields=None,
+                    limit=None,
+                )
+            finally:
+                query.close()
+
+        sql = connection.sql.call_args.args[0]
+        self.assertNotIn("LIMIT", sql)
+        self.assertEqual(connection.sql.call_args.kwargs["params"], [202603])
+
     def test_query_routes_to_iceberg_and_returns_format_specific_filter(self):
         definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
         arrow_result = pa.table({"month": [202603], "holder_id": ["US123456789"]})
@@ -80,7 +103,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
             patch.object(
                 queries_module,
-                "catalog_for_format",
+                "get_catalog",
                 return_value=iceberg_catalog,
             ),
             patch.object(
@@ -100,9 +123,7 @@ class IcebergApiTests(unittest.TestCase):
             fields=None,
             limit=20,
         )
-        self.assertIsNone(response.lance_filter)
         self.assertEqual(response.iceberg_filter, "month == 202603")
-        self.assertNotIn("lance_filter", response.model_dump(exclude_none=True))
         self.assertEqual(response.rows, arrow_result.to_pylist())
 
     def test_iceberg_index_update_is_rejected(self):

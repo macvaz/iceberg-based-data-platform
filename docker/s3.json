@@ -1,7 +1,7 @@
 {
   "identities": [
     {
-      "name": "lance-readonly",
+      "name": "lakehouse-readonly",
       "credentials": [
         {
           "accessKey": "${SEAWEEDFS_S3_READONLY_ACCESS_KEY}",
@@ -9,8 +9,8 @@
         }
       ],
       "actions": [
-        "Read:${LANCE_CATALOG_BUCKET}/*",
-        "List:${LANCE_CATALOG_BUCKET}"
+        "Read:${ICEBERG_CATALOG_BUCKET}/*",
+        "List:${ICEBERG_CATALOG_BUCKET}"
       ]
     }
   ]

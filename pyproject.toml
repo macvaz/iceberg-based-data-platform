@@ -1,7 +1,7 @@
 [project]
 name = "lance-benchmarks"
 version = "0.1.0"
-description = "Testing random access performance of Lance datasets"
+description = "Testing random access performance of Iceberg tables"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -9,8 +9,7 @@ dependencies = [
     "fastapi>=0.115.0",
     "polars>=2.1.0",
     "pyarrow>=26.0.1",
-    "pyiceberg[s3fs,sql-sqlite]>=0.10.0",
-    "pylance>=14.0.3",
+    "pyiceberg[s3fs]>=0.12.0",
     "uvicorn[standard]>=0.34.0",
 ]
 
@@ -32,6 +31,8 @@ include = ["api*", "commons*", "etl*"]
 dev = [
     "ipykernel>=7.0.0",
     "ipython>=9.0.0",
+    "pyiceberg[sql-sqlite]>=0.12.0",
+    "pytest>=8.0.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
 ]

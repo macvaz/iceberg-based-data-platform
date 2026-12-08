@@ -9,20 +9,20 @@ from fastapi import HTTPException
 
 from commons.datamodel.definitions import TableDefinition
 from commons.iceberg import IcebergCatalog
-from commons.lance.catalog import LanceCatalog
 
 from .table_descriptions import get_table_definition, list_table_definitions
 
 TABLE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-CATALOG_NAMESPACE = os.getenv("LANCE_CATALOG_NAMESPACE", "curated")
-lance_catalog = LanceCatalog(CATALOG_NAMESPACE)
+CATALOG_NAMESPACE = os.getenv("ICEBERG_CATALOG_NAMESPACE", "curated")
 iceberg_catalog = IcebergCatalog(CATALOG_NAMESPACE)
 
 
-def catalog_for_format(table_format: str, namespace: str = CATALOG_NAMESPACE):
-    if table_format == "iceberg":
-        return iceberg_catalog if namespace == CATALOG_NAMESPACE else IcebergCatalog(namespace)
-    return lance_catalog if namespace == CATALOG_NAMESPACE else LanceCatalog(namespace)
+def get_catalog(namespace: str = CATALOG_NAMESPACE) -> IcebergCatalog:
+    return (
+        iceberg_catalog
+        if namespace == CATALOG_NAMESPACE
+        else IcebergCatalog(namespace)
+    )
 
 
 def require_table_definition(table_name: str) -> TableDefinition:
@@ -39,20 +39,17 @@ def normalize_table_name(table_name: str, namespace: str = CATALOG_NAMESPACE) ->
         name = name[len(prefix) :]
     elif name.startswith(f"{namespace}."):
         name = name[len(namespace) + 1 :]
-    return name.removesuffix(".lance")
+    return name
 
 
 def list_table_names(namespace: str = CATALOG_NAMESPACE) -> list[str]:
     definitions = list_table_definitions()
     supported_definitions = {item.name for item in definitions}
-    names: set[str] = set()
-    for table_format in {item.format for item in definitions}:
-        catalog = catalog_for_format(table_format, namespace)
-        names.update(
-            normalized
-            for name in catalog.list_tables()
-            if (normalized := normalize_table_name(name, namespace))
-        )
+    names = {
+        normalized
+        for name in get_catalog(namespace).list_tables()
+        if (normalized := normalize_table_name(name, namespace))
+    }
     return sorted(
         name
         for name in names
@@ -85,20 +82,8 @@ def get_table_location(
 ) -> str:
     validate_table_name(table_name)
     require_registered_table(table_name, namespace)
-    catalog = catalog_for_format(
-        require_table_definition(table_name).format, namespace
-    )
+    catalog = get_catalog(namespace)
     try:
-        if require_table_definition(table_name).format == "iceberg":
-            return catalog.get_location(table_name)
-        if catalog.is_partitioned(table_name):
-            if column_values is None:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Partition value is required for table: {table_name}",
-                )
-            _, partition_value = catalog.get_partition_value(table_name, column_values)
-            return catalog.get_partition_location(table_name, partition_value)
         return catalog.get_location(table_name)
     except (RuntimeError, ValueError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

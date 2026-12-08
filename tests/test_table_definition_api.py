@@ -3,6 +3,8 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 api_module = importlib.import_module("api.api")
 catalog_module = importlib.import_module("api.routes.catalog")
 common_module = importlib.import_module("api.services.common")
@@ -86,11 +88,11 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertNotIn("domain", month)
         self.assertNotIn("length", month)
 
-    def test_lance_definition_response_is_available_separately(self):
-        response = catalog_module.table_definition("aggregated_risk_lance")
+    def test_unknown_definition_is_not_available(self):
+        with self.assertRaises(HTTPException) as raised:
+            catalog_module.table_definition("unsupported_table")
 
-        self.assertEqual(response["name"], "aggregated_risk_lance")
-        self.assertEqual(response["format"], "lance")
+        self.assertEqual(raised.exception.status_code, 404)
 
     def test_definition_response_exposes_iceberg_format(self):
         definition = replace(
@@ -105,36 +107,33 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertEqual(response["format"], "iceberg")
 
     def test_registered_table_helper_only_includes_supported_definitions(self):
-        with patch.object(common_module.lance_catalog, "list_tables") as list_tables:
-            list_tables.return_value = [
-                "aggregated_risk",
-                "aggregated_risk_lance",
-                "hits",
-            ]
+        with (
+            patch.object(
+                common_module.iceberg_catalog,
+                "list_tables",
+                return_value=["aggregated_risk", "hits"],
+            ),
+        ):
 
             self.assertEqual(
                 common_module.list_table_names(common_module.CATALOG_NAMESPACE),
-                ["aggregated_risk", "aggregated_risk_lance"],
+                ["aggregated_risk"],
             )
 
-    @patch("api.routes.tables.register_lance_table")
-    @patch("api.routes.tables.LanceCatalog")
-    def test_register_endpoint_uses_a_table_definition(
-        self, catalog_type, register_lance
-    ):
+    @patch("api.routes.tables.IcebergCatalog")
+    def test_register_endpoint_uses_a_table_definition(self, catalog_type):
         catalog_type.return_value.get_location.return_value = "s3://bucket/table"
 
-        response = tables_module.create_table("aggregated_risk_lance", "curated")
+        response = tables_module.create_table("aggregated_risk", "curated")
 
-        register_lance.assert_called_once_with(
-            namespace="curated",
-            dataset="aggregated_risk_lance",
+        catalog_type.assert_called_once_with("curated")
+        catalog_type.return_value.register_table.assert_called_once_with(
+            common_module.require_table_definition("aggregated_risk")
         )
         self.assertEqual(response["location"], "s3://bucket/table")
 
     @patch("api.routes.generator.generate_and_write")
     def test_generate_endpoint_forwards_request_options(self, generate):
-        generate.return_value.uri = "s3://bucket/table/month=202603.lance"
         with patch("api.routes.generator.IcebergCatalog") as iceberg_catalog:
             iceberg_catalog.return_value.get_location.return_value = (
                 "s3://bucket/iceberg/aggregated_risk"
@@ -165,37 +164,29 @@ class TableDefinitionApiTests(unittest.TestCase):
         self.assertEqual(response["rows_written"], 1_000_000)
         self.assertEqual(response["location"], "s3://bucket/iceberg/aggregated_risk")
 
-    @patch("api.routes.tables.create_index")
-    def test_index_update_uses_only_definition_index_columns(self, index_creator):
-        dataset = index_creator.return_value
-        dataset.uri = "s3://bucket/table/month=202603.lance"
-
-        with patch(
-            "api.services.common.list_table_names",
-            return_value=["aggregated_risk_lance"],
+    def test_index_update_is_not_supported(self):
+        with (
+            patch(
+                "api.services.common.list_table_names",
+                return_value=["aggregated_risk"],
+            ),
+            self.assertRaises(HTTPException) as raised,
         ):
-            response = tables_module.update_table_indexes(
-                "aggregated_risk_lance",
+            tables_module.update_table_indexes(
+                "aggregated_risk",
                 partition_value="202603",
                 namespace="curated",
             )
 
-        index_creator.assert_called_once_with(
-            dataset_name="aggregated_risk_lance",
-            namespace="curated",
-            partition_value="202603",
-        )
-        self.assertEqual(response["partition_value"], "202603")
-        self.assertEqual(response["indexes"], ["date_time", "holder_id"])
+        self.assertEqual(raised.exception.status_code, 422)
+        self.assertIn("do not support indexes", raised.exception.detail)
 
-    @patch("api.routes.tables.delete_lance_table")
-    def test_delete_endpoint_deletes_the_named_catalog_table(self, delete_table):
-        response = tables_module.delete_table("aggregated_risk_lance", "curated")
+    @patch("api.routes.tables.IcebergCatalog")
+    def test_delete_endpoint_deletes_the_named_catalog_table(self, catalog_type):
+        response = tables_module.delete_table("aggregated_risk", "curated")
 
-        delete_table.assert_called_once_with(
-            table="aggregated_risk_lance",
-            namespace="curated",
-        )
+        catalog_type.assert_called_once_with("curated")
+        catalog_type.return_value.drop_table.assert_called_once_with("aggregated_risk")
         self.assertEqual(response["status"], "deleted")
 
 

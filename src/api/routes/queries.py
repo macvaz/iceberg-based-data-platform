@@ -1,21 +1,20 @@
-"""Indexed Lance query routes."""
+"""Iceberg table query routes."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
 from ..models import QueryResponse
+from ..queries.base import QueryBase
 from ..queries.iceberg import IcebergQuery
-from ..queries.native import NativeQuery
 from ..services.common import (
     CATALOG_NAMESPACE,
-    catalog_for_format,
-    get_table_location,
+    get_catalog,
     require_registered_table,
 )
 
 router = APIRouter()
-native_query = NativeQuery()
+query_values = QueryBase()
 iceberg_query = IcebergQuery()
 
 
@@ -27,7 +26,7 @@ def execute_query(
     limit: int,
     namespace: str = CATALOG_NAMESPACE,
 ) -> QueryResponse:
-    definition = require_registered_table(table_name, namespace)
+    require_registered_table(table_name, namespace)
     column_values: dict[str, object] = {}
     for column, raw_value in zip(index_names, raw_values, strict=True):
         if not raw_value:
@@ -35,71 +34,40 @@ def execute_query(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
             )
         try:
-            column_values[column] = native_query.parse_column_value(column, raw_value)
+            column_values[column] = query_values.parse_column_value(column, raw_value)
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     columns = (
         None if requested_columns is None else list(dict.fromkeys(requested_columns))
     )
-    if definition.format == "iceberg":
-        lance_filter = None
-        iceberg_catalog = catalog_for_format("iceberg", namespace)
-        iceberg_table = iceberg_catalog.load_table(table_name)
-        schema_names = iceberg_table.schema().column_names
-        for column in index_names:
-            if column not in schema_names:
-                raise HTTPException(
-                    status_code=422, detail=f"Unknown condition column: {column}"
-                )
-        if columns is not None:
-            unknown = [column for column in columns if column not in schema_names]
-            if unknown:
-                raise HTTPException(
-                    status_code=422, detail=f"Unknown columns: {', '.join(unknown)}"
-                )
-        iceberg_filter = " AND ".join(
-            f"{column} == {value!r}" for column, value in column_values.items()
-        )
-        table, elapsed = iceberg_query.query(
-            table=iceberg_table,
-            catalog=iceberg_catalog,
-            column_values=column_values,
-            fields=columns,
-            limit=limit,
-        )
-    else:
-        location = get_table_location(table_name, column_values, namespace)
-        dataset = native_query.get_dataset(location)
-
-        for column in index_names:
-            if column not in dataset.schema.names:
-                raise HTTPException(
-                    status_code=422, detail=f"Unknown condition column: {column}"
-                )
-
-        if columns is not None:
-            unknown = [
-                column for column in columns if column not in dataset.schema.names
-            ]
-            if unknown:
-                raise HTTPException(
-                    status_code=422, detail=f"Unknown columns: {', '.join(unknown)}"
-                )
-
-        lance_filter = native_query.build_lance_filter(column_values)
-        iceberg_filter = None
-        table, elapsed = native_query.query_lance(
-            dataset_path=location,
-            column_values=column_values,
-            indexes=index_names,
-            fields=columns,
-            limit=limit,
-        )
+    iceberg_catalog = get_catalog(namespace)
+    iceberg_table = iceberg_catalog.load_table(table_name)
+    schema_names = iceberg_table.schema().column_names
+    for column in index_names:
+        if column not in schema_names:
+            raise HTTPException(
+                status_code=422, detail=f"Unknown condition column: {column}"
+            )
+    if columns is not None:
+        unknown = [column for column in columns if column not in schema_names]
+        if unknown:
+            raise HTTPException(
+                status_code=422, detail=f"Unknown columns: {', '.join(unknown)}"
+            )
+    iceberg_filter = " AND ".join(
+        f"{column} == {value!r}" for column, value in column_values.items()
+    )
+    table, elapsed = iceberg_query.query(
+        table=iceberg_table,
+        catalog=iceberg_catalog,
+        column_values=column_values,
+        fields=columns,
+        limit=limit,
+    )
 
     return QueryResponse(
         table=table_name,
-        lance_filter=lance_filter,
         iceberg_filter=iceberg_filter,
         execution_time_ms=elapsed * 1000,
         row_count=table.num_rows,

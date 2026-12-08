@@ -53,7 +53,7 @@ class IcebergQuery:
         catalog: Any,
         column_values: dict[str, object],
         fields: list[str] | None,
-        limit: int,
+        limit: int | None,
     ):
         """Filter and project an Iceberg table, returning its Arrow result."""
         with self._connection_lock:
@@ -69,9 +69,12 @@ class IcebergQuery:
             sql = (
                 f"SELECT {projection} "
                 f"FROM iceberg_scan({self.sql_literal(table.metadata_location)}) "
-                f"WHERE {conditions} LIMIT ?"
+                f"WHERE {conditions}"
             )
-            parameters = [*column_values.values(), limit]
+            parameters = list(column_values.values())
+            if limit is not None:
+                sql += " LIMIT ?"
+                parameters.append(limit)
 
             started_at = time.perf_counter()
             result = connection.sql(sql, params=parameters).to_arrow_table()
