@@ -28,7 +28,6 @@ def _serialize_definition(definition: TableDefinition) -> str:
             "business_key": definition.business_key,
             "records_per_business_key": definition.records_per_business_key,
             "partition_columns": definition.partition_columns,
-            "index_columns": definition.index_columns,
             "columns": [
                 {
                     "name": column.name,
@@ -48,6 +47,15 @@ def _serialize_definition(definition: TableDefinition) -> str:
     )
 
 
+def _deserialize_dtype(dtype: str) -> pa.DataType:
+    """Restore Arrow aliases and parameterized timestamp type strings."""
+    if dtype.startswith("timestamp[") and dtype.endswith("]"):
+        timestamp_type = dtype[len("timestamp[") : -1]
+        unit, separator, timezone = timestamp_type.partition(", tz=")
+        return pa.timestamp(unit, tz=timezone if separator else None)
+    return pa.type_for_alias(dtype)
+
+
 def _deserialize_definition(payload: str) -> TableDefinition:
     data: dict[str, Any] = json.loads(payload)
     return TableDefinition(
@@ -57,17 +65,14 @@ def _deserialize_definition(payload: str) -> TableDefinition:
         business_key=tuple(data["business_key"]),
         records_per_business_key=data["records_per_business_key"],
         partition_columns=tuple(data["partition_columns"]),
-        index_columns=tuple(data["index_columns"]),
         columns=tuple(
             ColumnDefinition(
                 name=column["name"],
-                dtype=pa.type_for_alias(column["dtype"]),
+                dtype=_deserialize_dtype(column["dtype"]),
                 nullable=column["nullable"],
                 desc=column["desc"],
                 length=column["length"],
-                domain=tuple(
-                    DomainValue(**value) for value in column["domain"]
-                ),
+                domain=tuple(DomainValue(**value) for value in column["domain"]),
                 domain_expr=column["domain_expr"],
             )
             for column in data["columns"]

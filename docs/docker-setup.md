@@ -74,7 +74,7 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 | `SEAWEEDFS_S3_READONLY_ACCESS_KEY` | Yes | Access key for the read-only SeaweedFS S3 identity. |
 | `SEAWEEDFS_S3_READONLY_SECRET_KEY` | Yes | Secret key for the read-only SeaweedFS S3 identity. |
 
-Iceberg does not support scalar indexes or index prewarming. `/health` reports service health.
+`/health` reports service health.
 
 ## S3 object store server
 

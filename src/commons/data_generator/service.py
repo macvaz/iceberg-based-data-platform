@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import pyarrow as pa
-
-from commons.data_generator import iter_generate_batches
 from commons.datamodel.definitions import get_table_definition
-from commons.iceberg import IcebergCatalog
+from etl.data_generator import generate_dataframe
 
 
 def generate_and_write(
@@ -37,10 +34,18 @@ def generate_and_write(
             raise ValueError("month can only be used with a month-partitioned table")
         field_values = {}
 
-    schema = definition.to_schema()
-    batches = iter_generate_batches(
-        definition, field_values=field_values, row_count=row_count, seed=seed
-    )
-    batch_reader = pa.RecordBatchReader.from_batches(schema, batches)
+    # Import lazily because the API route also imports this generator service.
+    from pyspark.sql import SparkSession
 
-    return IcebergCatalog(namespace).write(table_name, batch_reader, mode=mode)
+    from api.services.spark_connect import SparkConnectCatalog
+
+    catalog = SparkConnectCatalog()
+    spark = SparkSession.builder.remote(catalog.connect_url).getOrCreate()
+    dataframe = generate_dataframe(
+        spark,
+        definition,
+        row_count=row_count,
+        field_values=field_values,
+        seed=seed,
+    )
+    return catalog.write(table_name, namespace, dataframe, mode=mode)

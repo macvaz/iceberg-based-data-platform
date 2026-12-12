@@ -87,14 +87,13 @@ class ColumnDefinition:
 
 @dataclass(frozen=True, slots=True)
 class TableDefinition:
-    """Named table definition, key columns, indexes, and identity partitions."""
+    """Named table definition, key columns, and identity partitions."""
 
     name: str
     columns: tuple[ColumnDefinition, ...]
     business_key: tuple[str, ...] = ()
     description: str = ""
     partition_columns: tuple[str, ...] = ()
-    index_columns: tuple[str, ...] = ()
     records_per_business_key: int | None = None
     format: Literal["iceberg"] = "iceberg"
 
@@ -109,19 +108,12 @@ class TableDefinition:
             raise ValueError("records_per_business_key must be an integer of at least 3")
         if len(self.partition_columns) != len(set(self.partition_columns)):
             raise ValueError("Partition columns must be unique")
-        if len(self.index_columns) != len(set(self.index_columns)):
-            raise ValueError("Index columns must be unique")
         column_names = {column.name for column in self.columns}
         unknown_partitions = set(self.partition_columns) - column_names
         if unknown_partitions:
             raise ValueError(
                 "Unknown partition columns: "
                 + ", ".join(sorted(unknown_partitions))
-            )
-        unknown_indexes = set(self.index_columns) - column_names
-        if unknown_indexes:
-            raise ValueError(
-                "Unknown index columns: " + ", ".join(sorted(unknown_indexes))
             )
         nullable_partitions = {
             column.name

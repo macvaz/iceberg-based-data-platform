@@ -20,7 +20,7 @@ iceberg_query = IcebergQuery()
 
 def execute_query(
     table_name: str,
-    index_names: list[str],
+    filter_columns: list[str],
     raw_values: list[str],
     requested_columns: list[str] | None,
     limit: int,
@@ -28,7 +28,7 @@ def execute_query(
 ) -> QueryResponse:
     require_table_definition(table_name)
     column_values: dict[str, object] = {}
-    for column, raw_value in zip(index_names, raw_values, strict=True):
+    for column, raw_value in zip(filter_columns, raw_values, strict=True):
         if not raw_value:
             raise HTTPException(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
@@ -78,28 +78,33 @@ def execute_query(
 )
 def query_table_get(
     table_name: str = "aggregated_risk",
-    indexes: str = Query("month", description="Comma-separated condition columns"),
+    filter_columns: str = Query(
+        "month", description="Comma-separated columns to filter by"
+    ),
     values: str = Query(
-        "202603", description="Comma-separated values in index-column order"
+        "202603", description="Comma-separated values in filter-column order"
     ),
     fields: str = Query("*", description="Comma-separated returned columns, or '*'"),
     limit: int = Query(100, ge=1, le=10_000),
     namespace: str = Query(CATALOG_NAMESPACE),
 ) -> QueryResponse:
-    index_names = [item.strip() for item in indexes.split(",") if item.strip()]
+    filter_column_names = [
+        item.strip() for item in filter_columns.split(",") if item.strip()
+    ]
     raw_values = [item.strip() for item in values.split(",") if item.strip()]
-    if not index_names:
+    if not filter_column_names:
         raise HTTPException(
-            status_code=422, detail="indexes must contain at least one column"
+            status_code=422, detail="filter_columns must contain at least one column"
         )
-    if len(index_names) != len(raw_values):
+    if len(filter_column_names) != len(raw_values):
         raise HTTPException(
             status_code=422,
-            detail="indexes and values must contain the same number of items",
+            detail="filter_columns and values must contain the same number of items",
         )
-    if len(index_names) != len(set(index_names)):
+    if len(filter_column_names) != len(set(filter_column_names)):
         raise HTTPException(
-            status_code=422, detail="indexes must not contain duplicate columns"
+            status_code=422,
+            detail="filter_columns must not contain duplicate columns",
         )
 
     requested_columns = None
@@ -112,7 +117,7 @@ def query_table_get(
 
     return execute_query(
         table_name,
-        index_names,
+        filter_column_names,
         raw_values,
         requested_columns,
         limit,

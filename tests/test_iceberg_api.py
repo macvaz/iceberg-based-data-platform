@@ -13,7 +13,6 @@ from commons.datamodel.definitions import get_table_definition
 queries_module = importlib.import_module("api.routes.queries")
 iceberg_query_module = importlib.import_module("api.queries.iceberg")
 duckdb_query_module = importlib.import_module("api.queries.duckdb")
-tables_module = importlib.import_module("api.routes.tables")
 
 
 class IcebergApiTests(unittest.TestCase):
@@ -258,20 +257,6 @@ class IcebergApiTests(unittest.TestCase):
 
             self.assertEqual(raised.exception.status_code, 422)
             self.assertEqual(raised.exception.detail, str(error))
-
-    def test_iceberg_index_update_is_rejected(self):
-        definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
-        with (
-            patch.object(
-                tables_module, "require_registered_table", return_value=definition
-            ),
-            self.assertRaises(HTTPException) as raised,
-        ):
-            tables_module.update_table_indexes("aggregated_risk")
-
-        self.assertEqual(raised.exception.status_code, 422)
-        self.assertIn("do not support indexes", raised.exception.detail)
-
 
 if __name__ == "__main__":
     unittest.main()

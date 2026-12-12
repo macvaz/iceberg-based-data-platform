@@ -33,10 +33,7 @@ class TableDefinitionApiTests(unittest.TestCase):
             ["Table management"],
         )
         self.assertNotIn("/tables/detail", paths)
-        self.assertEqual(
-            paths["/tables/indexes"]["put"]["tags"],
-            ["Table management"],
-        )
+        self.assertNotIn("/tables/indexes", paths)
         self.assertEqual(
             paths["/tables/data"]["post"]["tags"],
             ["Data generator"],
@@ -49,12 +46,17 @@ class TableDefinitionApiTests(unittest.TestCase):
             paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
             "aggregated_risk",
         )
+        query_parameters = {
+            parameter["name"]
+            for parameter in paths["/tables/query"]["get"]["parameters"]
+        }
+        self.assertIn("filter_columns", query_parameters)
+        self.assertNotIn("indexes", query_parameters)
 
         for path, method in (
             ("/tables", "put"),
             ("/tables", "delete"),
             ("/tables/data", "post"),
-            ("/tables/indexes", "put"),
             ("/tables/query", "get"),
         ):
             parameters = paths[path][method]["parameters"]
@@ -66,13 +68,13 @@ class TableDefinitionApiTests(unittest.TestCase):
             self.assertEqual(table_name["in"], "query")
             self.assertEqual(table_name["schema"]["default"], "aggregated_risk")
 
-    def test_definition_response_exposes_domains_partitions_and_indexes(self):
+    def test_definition_response_exposes_domains_and_partitions(self):
         response = catalog_module.table_definition("aggregated_risk")
 
         self.assertEqual(response["format"], "iceberg")
         self.assertEqual(response["business_key"], ["holder_id", "month"])
         self.assertEqual(response["partition_columns"], ["month"])
-        self.assertEqual(response["index_columns"], ["date_time", "holder_id"])
+        self.assertNotIn("index_columns", response)
         self.assertEqual(response["record_size_bytes"], 121)
         holder_id = next(
             column for column in response["columns"] if column["name"] == "holder_id"
@@ -168,23 +170,6 @@ class TableDefinitionApiTests(unittest.TestCase):
         )
         self.assertEqual(response["rows_written"], 1_000_000)
         self.assertEqual(response["location"], "s3://bucket/iceberg/aggregated_risk")
-
-    def test_index_update_is_not_supported(self):
-        with (
-            patch(
-                "api.services.common.list_table_names",
-                return_value=["aggregated_risk"],
-            ),
-            self.assertRaises(HTTPException) as raised,
-        ):
-            tables_module.update_table_indexes(
-                "aggregated_risk",
-                partition_value="202603",
-                namespace="curated",
-            )
-
-        self.assertEqual(raised.exception.status_code, 422)
-        self.assertIn("do not support indexes", raised.exception.detail)
 
     @patch("api.routes.tables.SparkConnectCatalog")
     def test_delete_endpoint_deletes_the_named_catalog_table(self, catalog_type):

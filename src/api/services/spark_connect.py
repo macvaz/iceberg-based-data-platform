@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 
 import pyarrow as pa
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.connect.functions import lit
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 
@@ -54,7 +55,7 @@ def _spark_type(column: ColumnDefinition) -> str:
     ):
         return "BINARY"
     if pa.types.is_timestamp(dtype):
-        return "TIMESTAMP"
+        return "TIMESTAMP_LTZ" if dtype.tz is not None else "TIMESTAMP_NTZ"
     if pa.types.is_date(dtype):
         return "DATE"
     if pa.types.is_decimal(dtype):
@@ -125,6 +126,37 @@ class SparkConnectCatalog:
                 f"Catalog table not found: {namespace}.{table_name}"
             )
         spark.sql(f"DROP TABLE {qualified_table}")
+
+    def write(
+        self,
+        table_name: str,
+        namespace: str,
+        dataframe: DataFrame,
+        mode: str = "append",
+    ) -> None:
+        """Write one Spark DataFrame to an existing Iceberg table."""
+        if mode not in {"append", "overwrite", "create"}:
+            raise ValueError(f"Unsupported write mode: {mode}")
+
+        spark = SparkSession.builder.remote(self.connect_url).getOrCreate()
+        qualified_table = _qualified_table(namespace, table_name)
+        if (
+            mode == "create"
+            and spark.sql(
+                f"SELECT 1 FROM {qualified_table}.snapshots LIMIT 1"
+            ).collect()
+        ):
+            raise ValueError(
+                f"Table already contains data: {namespace}.{table_name}; "
+                "use append or overwrite"
+            )
+
+        if mode == "overwrite":
+            dataframe.writeTo(qualified_table).overwrite(lit(True))
+        else:
+            # "create" preserves its existing semantics: reject tables with
+            # snapshots, then write the initial rows as an append.
+            dataframe.writeTo(qualified_table).append()
 
 
 __all__ = ("SparkConnectCatalog", "SparkConnectTableNotFoundError")

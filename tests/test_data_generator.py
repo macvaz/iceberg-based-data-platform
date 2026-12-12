@@ -18,17 +18,22 @@ from commons.datamodel.definitions import (
 
 
 class GenerateTableTests(unittest.TestCase):
-    def test_iceberg_service_writes_generated_batches(self):
-        definition = replace(
-            get_table_definition("aggregated_risk"), format="iceberg"
-        )
+    def test_spark_connect_service_writes_generated_dataframe(self):
+        definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
+        dataframe = object()
         with (
             patch(
                 "commons.data_generator.service.get_table_definition",
                 return_value=definition,
             ),
-            patch("commons.data_generator.service.IcebergCatalog") as catalog_type,
+            patch(
+                "commons.data_generator.service.generate_dataframe",
+                return_value=dataframe,
+            ) as generate,
+            patch("pyspark.sql.SparkSession") as spark_session,
+            patch("api.services.spark_connect.SparkConnectCatalog") as catalog_type,
         ):
+            catalog_type.return_value.connect_url = "sc://spark:15002"
             result = generate_and_write(
                 "aggregated_risk",
                 row_count=3,
@@ -38,22 +43,18 @@ class GenerateTableTests(unittest.TestCase):
                 month=202603,
             )
 
-        catalog_type.assert_called_once_with("iceberg_namespace")
+        catalog_type.assert_called_once_with()
         self.assertIs(result, catalog_type.return_value.write.return_value)
-        write_call = catalog_type.return_value.write.call_args
-        self.assertEqual(write_call.args[0], "aggregated_risk")
-        self.assertEqual(write_call.kwargs["mode"], "overwrite")
-        batches = list(write_call.args[1])
-        row_count = sum(batch.num_rows for batch in batches)
-        self.assertGreaterEqual(row_count, 3)
-        self.assertLessEqual(row_count, 10)
-        self.assertEqual(
-            {
-                value.as_py()
-                for batch in batches
-                for value in batch.column(batch.schema.get_field_index("month"))
-            },
-            {202603},
+        spark_session.builder.remote.assert_called_once_with("sc://spark:15002")
+        generate.assert_called_once_with(
+            spark_session.builder.remote.return_value.getOrCreate.return_value,
+            definition,
+            row_count=3,
+            field_values={"month": (202603,)},
+            seed=17,
+        )
+        catalog_type.return_value.write.assert_called_once_with(
+            "aggregated_risk", "iceberg_namespace", dataframe, mode="overwrite"
         )
 
     def test_iter_generate_batches_yields_bounded_batches_with_complete_rows(self):
@@ -92,7 +93,10 @@ class GenerateTableTests(unittest.TestCase):
         expected_rows = (1024 * 1024) // 121
         self.assertEqual(batches[0].num_rows, expected_rows)
         self.assertTrue(
-            all(batch.num_rows * definition.record_size_bytes <= 1024 * 1024 for batch in batches)
+            all(
+                batch.num_rows * definition.record_size_bytes <= 1024 * 1024
+                for batch in batches
+            )
         )
 
     def test_domain_expression_generates_each_declared_alternative(self):
@@ -106,9 +110,11 @@ class GenerateTableTests(unittest.TestCase):
                 ),
             ),
         )
-        values = generate_table(definition, row_count=100, seed=11).column(
-            "holder_id"
-        ).to_pylist()
+        values = (
+            generate_table(definition, row_count=100, seed=11)
+            .column("holder_id")
+            .to_pylist()
+        )
 
         first_pattern = r"ES\d{8}[A-Z]"
         second_pattern = r"ES[A-Z]\d{8}"
@@ -212,9 +218,7 @@ class GenerateTableTests(unittest.TestCase):
         ):
             key = (holder_id, month)
             key_counts[key] = key_counts.get(key, 0) + 1
-        self.assertTrue(
-            all(4 <= count <= 8 for count in key_counts.values())
-        )
+        self.assertTrue(all(4 <= count <= 8 for count in key_counts.values()))
         holder_ids = table.column("holder_id").to_pylist()
         self.assertTrue(
             all(
@@ -235,11 +239,48 @@ class GenerateTableTests(unittest.TestCase):
             any(value.hour != 0 for value in table.column("date_time").to_pylist())
         )
 
+    def test_spark_generator_preserves_timezone_aware_timestamp_type(self):
+        from pyspark.sql import SparkSession
+        from pyspark.sql.types import TimestampNTZType, TimestampType
+
+        from etl.data_generator import generate_dataframe
+
+        spark = (
+            SparkSession.builder.master("local[1]")
+            .appName("timestamp-schema-test")
+            .getOrCreate()
+        )
+        try:
+            spark.conf.set("spark.sql.timestampType", "TIMESTAMP_NTZ")
+            dataframe = generate_dataframe(
+                spark,
+                get_table_definition("aggregated_risk"),
+                row_count=10,
+                field_values={"month": (202603,)},
+                seed=11,
+            )
+
+            timestamp_type = dataframe.schema["date_time"].dataType
+            # Spark's TimestampType is TIMESTAMP_LTZ; its schema string is
+            # simply "timestamp". Iceberg maps it to required timestamptz.
+            self.assertIs(type(timestamp_type), TimestampType)
+            self.assertNotIsInstance(timestamp_type, TimestampNTZType)
+            self.assertEqual(
+                str(
+                    dataframe.select("date_time")
+                    .toArrow()
+                    .schema.field("date_time")
+                    .type
+                ),
+                "timestamp[us, tz=UTC]",
+            )
+        finally:
+            spark.stop()
+
     def test_aggregated_risk_declares_month_partition(self):
         definition = get_table_definition("aggregated_risk")
 
         self.assertEqual(definition.partition_columns, ("month",))
-        self.assertEqual(definition.index_columns, ("date_time", "holder_id"))
 
     def test_partitioned_defaults_keep_month_and_date_time_consistent(self):
         definition = get_table_definition("aggregated_risk")
@@ -258,28 +299,34 @@ class GenerateTableTests(unittest.TestCase):
             )
         )
 
-    @patch("commons.data_generator.service.IcebergCatalog")
+    @patch("api.services.spark_connect.SparkConnectCatalog")
+    @patch("pyspark.sql.SparkSession")
+    @patch("commons.data_generator.service.generate_dataframe")
     @patch("commons.data_generator.service.get_table_definition")
-    def test_service_streams_batches_through_one_iceberg_write(
-        self, get_definition, catalog_type
+    def test_service_writes_one_generated_dataframe(
+        self, get_definition, generate, spark_session, catalog_type
     ):
         definition = TableDefinition(
             name="example",
             columns=(ColumnDefinition("value", pa.int64(), nullable=False),),
-            index_columns=("value",),
         )
+        dataframe = object()
         get_definition.return_value = definition
+        generate.return_value = dataframe
+        catalog_type.return_value.connect_url = "sc://spark:15002"
 
         result = generate_and_write("example", row_count=65_537, seed=5)
 
         write = catalog_type.return_value.write
         self.assertIs(result, write.return_value)
-        write.assert_called_once()
-        self.assertEqual(write.call_args.args[0], "example")
-        reader = write.call_args.args[1]
-        self.assertIsInstance(reader, pa.RecordBatchReader)
-        batches = list(reader)
-        self.assertEqual([batch.num_rows for batch in batches], [65_537])
+        write.assert_called_once_with("example", "curated", dataframe, mode="append")
+        generate.assert_called_once_with(
+            spark_session.builder.remote.return_value.getOrCreate.return_value,
+            definition,
+            row_count=65_537,
+            field_values={},
+            seed=5,
+        )
 
     def test_partitioned_service_requires_month(self):
         with self.assertRaisesRegex(ValueError, "month value is required"):

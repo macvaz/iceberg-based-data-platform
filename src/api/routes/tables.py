@@ -1,4 +1,4 @@
-"""Table registration, inspection, index, and deletion routes."""
+"""Table registration, inspection, and deletion routes."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..services.common import (
     CATALOG_NAMESPACE,
-    require_registered_table,
     require_table_definition,
 )
 from ..services.spark_connect import (
@@ -35,17 +34,6 @@ def create_table(
         "namespace": namespace,
         "location": location,
     }
-
-
-@router.put("/tables/indexes", tags=["Table management"])
-def update_table_indexes(
-    table_name: str = "aggregated_risk",
-    partition_value: str | None = Query(None),
-    namespace: str = Query(CATALOG_NAMESPACE),
-) -> dict[str, Any]:
-    """Reject index operations, which Iceberg does not support."""
-    require_registered_table(table_name, namespace)
-    raise HTTPException(status_code=422, detail="Iceberg tables do not support indexes")
 
 
 @router.delete("/tables", tags=["Table management"])

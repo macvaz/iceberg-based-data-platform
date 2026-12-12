@@ -68,7 +68,7 @@ The main source code, tests, and project configuration are organized as follows:
 
 ### 3.1 Data access
 
-The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAPI filters and projects table data through DuckDB; Iceberg does not support scalar indexes. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
+The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAPI filters and projects table data through DuckDB. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
 
 ```mermaid
 flowchart LR
@@ -107,7 +107,7 @@ comparison files are accessed directly through S3.
 ### 3.2 TableDefinition example
 
 A `TableDefinition` is the application-level contract for a table: it describes
-its columns and domains, business key, partitioning, and indexes. The catalog
+its columns and domains, business key, and partitioning. The catalog
 API returns this metadata, and the generator and table operations use it to
 validate and work with registered tables. Here is a shortened excerpt of the
 real `aggregated_risk` definition:
@@ -133,7 +133,6 @@ AGGREGATED_RISK_TABLE = TableDefinition(
         # The full definition also declares dimension and amount columns.
     ),
     partition_columns=("month",),
-    index_columns=("date_time", "holder_id"),
 )
 ```
 
@@ -259,7 +258,7 @@ All FastAPI REST endpoints are available here: [API documentation](http://localh
 | Operation | Purpose |
 |---|---|
 | `GET /catalog` | List available table definitions. |
-| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, indexes, and the estimated maximum record payload size in bytes. |
+| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and the estimated maximum record payload size in bytes. |
 
 The reported record size sums the fixed-width type sizes and declared string
 lengths, assuming ASCII text; it does not include Arrow or storage-format
@@ -271,14 +270,13 @@ this estimate.
 | Endpoint | Purpose |
 |---|---|
 | `PUT /tables?table_name=...&namespace=...` | Create a table from its `TableDefinition` through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
-| `PUT /tables/indexes?table_name=...` | Returns 422: Iceberg does not support scalar indexes. |
 | `DELETE /tables?table_name=...&namespace=...` | Delete a registered table through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
 
 The local Spark Connect server is available to host clients at
 `sc://localhost:15002`. The API container connects to it at
 `sc://spark:15002` (configured with `SPARK_CONNECT_URL`). These are Spark
 Connect client URLs, not HTTP API routes. PyIceberg remains in use for catalog
-reads, and the query and data-writing endpoints do not use Spark Connect.
+reads, while table management and data-generator writes use Spark Connect.
 
 #### Data generator
 
@@ -290,7 +288,7 @@ reads, and the query and data-writing endpoints do not use Spark Connect.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /tables/query?table_name=...` | Query a table by different filtering criteria. |
+| `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `month`; `values` defaults to `202603`. |
 
 ### 6.4 Local S3 deployment
 
