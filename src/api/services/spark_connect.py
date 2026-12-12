@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import os
 
-import pyarrow as pa
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.connect.functions import lit
 
-from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.definitions import TableDefinition
+from etl.type_mapping import arrow_type_to_spark_type
 
 SPARK_CATALOG = "lake"
 
@@ -31,36 +31,6 @@ def _qualified_table(namespace: str, table_name: str) -> str:
 
 class SparkConnectTableNotFoundError(LookupError):
     """Raised when a requested Spark catalog table does not exist."""
-
-
-def _spark_type(column: ColumnDefinition) -> str:
-    """Convert supported Arrow primitive types to Spark SQL types."""
-    dtype = column.dtype
-    if pa.types.is_boolean(dtype):
-        return "BOOLEAN"
-    if pa.types.is_int8(dtype) or pa.types.is_int16(dtype) or pa.types.is_int32(dtype):
-        return "INT"
-    if pa.types.is_int64(dtype):
-        return "BIGINT"
-    if pa.types.is_float16(dtype) or pa.types.is_float32(dtype):
-        return "FLOAT"
-    if pa.types.is_float64(dtype):
-        return "DOUBLE"
-    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
-        return "STRING"
-    if (
-        pa.types.is_binary(dtype)
-        or pa.types.is_large_binary(dtype)
-        or pa.types.is_fixed_size_binary(dtype)
-    ):
-        return "BINARY"
-    if pa.types.is_timestamp(dtype):
-        return "TIMESTAMP_LTZ" if dtype.tz is not None else "TIMESTAMP_NTZ"
-    if pa.types.is_date(dtype):
-        return "DATE"
-    if pa.types.is_decimal(dtype):
-        return f"DECIMAL({dtype.precision},{dtype.scale})"
-    raise ValueError(f"Unsupported Spark SQL type for column {column.name!r}: {dtype}")
 
 
 class SparkConnectCatalog:
@@ -89,7 +59,8 @@ class SparkConnectCatalog:
         for column in definition.columns:
             nullability = "" if column.nullable else " NOT NULL"
             columns.append(
-                f"{_quote_identifier(column.name)} {_spark_type(column)}{nullability}"
+                f"{_quote_identifier(column.name)} "
+                f"{arrow_type_to_spark_type(column.dtype, column.name)}{nullability}"
             )
         ddl = (
             f"CREATE TABLE IF NOT EXISTS {qualified_table} "

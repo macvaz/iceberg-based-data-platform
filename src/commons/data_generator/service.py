@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from commons.datamodel.definitions import get_table_definition
-from etl.data_generator import generate_dataframe
+from etl.data_generator.generate import generate_dataframe
 
 
 def generate_and_write(

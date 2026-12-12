@@ -243,7 +243,7 @@ class GenerateTableTests(unittest.TestCase):
         from pyspark.sql import SparkSession
         from pyspark.sql.types import TimestampNTZType, TimestampType
 
-        from etl.data_generator import generate_dataframe
+        from etl.data_generator.generate import generate_dataframe
 
         spark = (
             SparkSession.builder.master("local[1]")

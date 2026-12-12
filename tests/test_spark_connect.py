@@ -3,8 +3,9 @@ from unittest.mock import Mock, patch
 
 import pyarrow as pa
 
-from api.services.spark_connect import SparkConnectCatalog, _spark_type
+from api.services.spark_connect import SparkConnectCatalog
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from etl.type_mapping import arrow_type_to_spark_type
 
 
 class SparkConnectTests(unittest.TestCase):
@@ -124,13 +125,11 @@ class SparkConnectTests(unittest.TestCase):
 
         for dtype, expected in types:
             with self.subTest(dtype=dtype):
-                self.assertEqual(
-                    _spark_type(ColumnDefinition("value", dtype)), expected
-                )
+                self.assertEqual(arrow_type_to_spark_type(dtype, "value"), expected)
 
     def test_unsupported_arrow_type_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported Spark SQL type"):
-            _spark_type(ColumnDefinition("value", pa.list_(pa.int32())))
+            arrow_type_to_spark_type(pa.list_(pa.int32()), "value")
 
 
 if __name__ == "__main__":
