@@ -78,6 +78,7 @@ flowchart LR
     subgraph SparkService["<b>SPARK</b>"]
         TableManager["Table manager<br/>Spark Connect"]
         SparkETL["Spark ETL"]
+        DataGenerator["Data generator"]
     end
 
     subgraph Storage["<b>STORAGE</b>"]
@@ -91,18 +92,20 @@ flowchart LR
     TableManager -->|"Spark SQL DDL / catalog mutations"| Catalog
     SparkETL -->|"commits Iceberg metadata"| Catalog
     SparkETL -->|"writes table files (S3)"| SeaweedFS
+    DataGenerator -->|"commits Iceberg metadata"| Catalog
+    DataGenerator -->|"writes generated table files (S3)"| SeaweedFS
     SeaweedFS --- Data
 ```
 
 FastAPI uses DuckDB for catalog metadata and table-data access; it does not use
-PyIceberg or Polars. The `spark` service contains two components: a table
-manager that uses Spark Connect for table creation and deletion, and the Spark
-ETL. The ETL writes Iceberg data files to `seaweedfs` and commits the
-corresponding metadata to `iceberg-catalog`. The catalog resolves registered
-table names, storage locations, schemas, and snapshots; `seaweedfs` also stores
-optional standalone Parquet comparison files. A physical dataset is not an API
-table unless it is registered and has a supported `TableDefinition`; Parquet
-comparison files are accessed directly through S3.
+PyIceberg or Polars. The `spark` service contains a table manager that uses
+Spark Connect for table creation and deletion, the Spark ETL, and a data
+generator. The ETL and generator write Iceberg data files to `seaweedfs` and
+commit the corresponding metadata to `iceberg-catalog`. The catalog resolves
+registered table names, storage locations, schemas, and snapshots; `seaweedfs`
+also stores optional standalone Parquet comparison files. A physical dataset
+is not an API table unless it is registered and has a supported
+`TableDefinition`; Parquet comparison files are accessed directly through S3.
 
 ### 3.2 TableDefinition example
 
