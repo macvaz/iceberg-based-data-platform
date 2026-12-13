@@ -204,6 +204,7 @@ flowchart LR
         direction LR
         PlatformLegend["Docker containers"]
         JobsLegend["Spark jobs"]
+        PlatformLegend ~~~ JobsLegend
     end
 
     API -->|"reads table metadata"| Catalog
@@ -220,7 +221,7 @@ flowchart LR
     class PlatformLegend platformLegend
     class JobsLegend jobsLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
-    style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px
+    style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px,padding:2px
 ```
 
 Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
