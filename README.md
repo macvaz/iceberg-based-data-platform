@@ -16,9 +16,6 @@ A benchmarking project for evaluating random-access and filtered Iceberg query p
 This project explores a lakehouse architecture that uses Apache Iceberg as its
 only table format and a shared data model.
 
-All project code is written in Python and organized as a **monorepo** with four
-distribution packages: `api`, `commons`, `etl`, and `tables`. 
-
 The data platform supports two distinct access patterns:
 
 * **Batch writes:** Spark ETL jobs add data during overnight processing.
@@ -40,6 +37,9 @@ the query API and Spark images.
 
 ### 1.1 Project layout
 
+All project code is written in **Python** and organized as a **monorepo** with four
+distribution packages. `uv` is the selected project-management tool.
+
 The main source code, tests, and project configuration are organized as follows:
 
 ```text
@@ -48,7 +48,8 @@ The main source code, tests, and project configuration are organized as follows:
 ├── bin/                         # Local service and S3 helper scripts
 ├── docker/
 │   ├── compose.yaml
-│   ├── query-api/Dockerfile     # Query API image
+│   ├── query-api/
+│   │   ├── Dockerfile           # Query API image
 │   ├── spark/
 │   │   ├── Dockerfile           # Spark Connect image
 │   │   └── spark-defaults.conf
