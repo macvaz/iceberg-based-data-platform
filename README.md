@@ -14,22 +14,27 @@ A benchmarking project for evaluating random-access and filtered Iceberg query p
 ## 1. Description
 
 This project explores a lakehouse architecture that uses Apache Iceberg as its
-only table format and a shared data model to support two distinct access
-patterns:
+only table format and a shared data model.
+
+All project code is written in Python and organized as a monorepo with four
+distribution packages: `api`, `commons`, `etl`, and `tables`. The platform
+supports two distinct access patterns:
 
 * **Batch writes:** Spark ETL jobs add data during overnight processing.
 * **Random reads:** DuckDB serves infrequent, low-concurrency random lookups for
   user-facing applications.
 
-Tables are described by metadata-driven `TableDefinition`s, which capture their
-columns, domains, business keys, and partitioning. Project tools use these
-definitions to generate data and manage catalog tables, while the API exposes
-table metadata and supports filtered queries with projection pushdown.
+Tables are described by metadata-driven
+[`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
+which capture their columns, domains, business keys, and partitioning. Project
+tools use these definitions to generate data and manage catalog tables, while
+the API exposes table metadata and supports filtered queries with projection
+pushdown.
 
-Docker Compose provides a local environment for the architecture, bringing up
-SeaweedFS for S3-compatible storage, the Iceberg REST catalog, the Spark
-Connect server, and the query API. Separate Dockerfiles build the query API and
-Spark images.
+[`Docker Compose`](docker/compose.yaml) provides a local environment for the
+architecture, bringing up SeaweedFS for S3-compatible storage, the Iceberg REST
+catalog, the Spark Connect server, and the query API. Separate Dockerfiles build
+the query API and Spark images.
 
 
 ### 1.1 Project layout
