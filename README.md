@@ -99,14 +99,18 @@ flowchart LR
         SparkOperational["Operational<br/>jobs<br/>(table creation)"]
     end
 
-    subgraph Storage["<b>STORAGE</b>"]
-        SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
-    end
+    SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
     SparkService -->|"commits Iceberg metadata"| Catalog
     SparkService -->|"writes table files (S3)"| SeaweedFS
+
+    classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
+    classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
+    class API,Catalog,SeaweedFS outer
+    class SparkBusiness,SparkOperational sparkJob
+    style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
 ```
 
 FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
