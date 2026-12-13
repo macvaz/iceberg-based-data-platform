@@ -113,6 +113,8 @@ flowchart LR
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
 ```
 
+**Color key:** Blue — docker container; yellow — Spark jobs.
+
 FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
 for discovery; it does not manage tables or generate data. Spark remains
 available for separate ETL workflows that write Iceberg data files to
