@@ -150,7 +150,7 @@ def get_table_definition(name: str) -> TableDefinition:
 
 
 def list_table_definitions() -> tuple[TableDefinition, ...]:
-    """Return the table definitions registered in the datamodel package."""
+    """Return the table definitions registered in the commons datamodel package."""
     from commons.datamodel import TABLE_DEFINITIONS
 
     return TABLE_DEFINITIONS

@@ -5,7 +5,7 @@ import pyarrow as pa
 
 from api.services.spark_connect import SparkConnectCatalog
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
-from etl.type_mapping import arrow_type_to_spark_type
+from commons.datamodel.sql import arrow_type_to_spark_type
 
 
 class SparkConnectTests(unittest.TestCase):

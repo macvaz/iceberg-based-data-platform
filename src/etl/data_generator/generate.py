@@ -9,7 +9,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from commons.datamodel.definitions import TableDefinition
-from etl.type_mapping import arrow_type_to_spark_type
+from commons.datamodel.sql import arrow_type_to_spark_type
 
 from . import helpers
 

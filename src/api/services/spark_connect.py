@@ -8,7 +8,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.connect.functions import lit
 
 from commons.datamodel.definitions import TableDefinition
-from etl.type_mapping import arrow_type_to_spark_type
+from commons.datamodel.sql import create_table_ddl
 
 SPARK_CATALOG = "lake"
 
@@ -55,23 +55,7 @@ class SparkConnectCatalog:
 
         spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {catalog}.{qualified_namespace}")
 
-        columns = []
-        for column in definition.columns:
-            nullability = "" if column.nullable else " NOT NULL"
-            columns.append(
-                f"{_quote_identifier(column.name)} "
-                f"{arrow_type_to_spark_type(column.dtype, column.name)}{nullability}"
-            )
-        ddl = (
-            f"CREATE TABLE IF NOT EXISTS {qualified_table} "
-            f"({', '.join(columns)}) USING iceberg"
-        )
-        if definition.partition_columns:
-            partitions = ", ".join(
-                _quote_identifier(column) for column in definition.partition_columns
-            )
-            ddl += f" PARTITIONED BY ({partitions})"
-        spark.sql(ddl)
+        spark.sql(create_table_ddl(definition, namespace, catalog=SPARK_CATALOG))
 
         description = spark.sql(f"DESCRIBE TABLE EXTENDED {qualified_table}")
         for row in description.collect():

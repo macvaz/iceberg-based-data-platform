@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pyarrow as pa
 
-from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from commons.env import get_s3_storage_options, load_env_file, required_env
+from tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 if TYPE_CHECKING:
     from commons.iceberg import IcebergCatalog

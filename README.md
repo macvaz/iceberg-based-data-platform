@@ -42,9 +42,10 @@ The main source code, tests, and project configuration are organized as follows:
 │   ├── commons/
 │   │   ├── data_generator/      # Schema-driven synthetic data generation
 │   │   ├── datamodel/
-│   │   │   └── aggregated_risk/
 │   │   └── iceberg/             # REST catalog, registration, and table operations
-│   └── etl/                     # Partition-reading examples
+│   ├── etl/                     # Partition-reading examples
+│   └── tables/
+│       └── aggregated_risk/     # Table definitions and domain values
 └── .opencode/                   # Project-level OpenCode configuration
 ```
 
@@ -139,7 +140,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
 )
 ```
 
-See the complete [`aggregated_risk` TableDefinition](src/commons/datamodel/aggregated_risk/table.py)
+See the complete [`aggregated_risk` TableDefinition](src/tables/aggregated_risk/table.py)
 for all columns and their domains.
 
 ### 3.3 Bucket layout
@@ -214,24 +215,6 @@ benchmark: results depend on data size, cache state, and the environment.
 Configure the S3 credentials and endpoint before running the notebooks; see
 [Docker and S3 setup](docs/docker-setup.md). The project dependencies can be
 installed with `uv sync`.
-
-### Spark Iceberg replacement ETL
-
-`src/etl/iceberg_merge.py` replaces rows for each business key in an input
-Parquet batch. The CLI resolves the target `TableDefinition` and uses its
-`business_key` and `partition_columns`; it retains other keys in affected
-partitions and commits them in one Iceberg overwrite. Partition columns must be
-part of the business key. Run it in a Spark environment with the Iceberg Spark
-runtime and a configured catalog that points to the same Iceberg table:
-
-```bash
-spark-submit --conf <your-iceberg-spark-catalog-options> \
-  src/etl/iceberg_merge.py --source s3://lakehouse/staging/updates.parquet \
-  --target curated.aggregated_risk
-```
-
-Spark and its Iceberg runtime are not installed by `uv sync`; catalog and S3
-settings must be supplied to Spark separately.
 
 ## 6. Cheat sheet
 

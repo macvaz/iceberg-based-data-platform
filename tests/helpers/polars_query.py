@@ -7,8 +7,8 @@ from pathlib import Path
 import polars as pl
 
 from api.queries.base import QueryBase
-from commons.datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from commons.env import load_env_file, required_env
+from tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 
 class PolarsQuery(QueryBase):

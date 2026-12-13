@@ -26,12 +26,12 @@ services:
       - ../.env
     environment:
       CATALOG_CATALOG_NAME: "default"
-      CATALOG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg"
+      CATALOG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:?}/iceberg"
       CATALOG_IO__IMPL: "org.apache.iceberg.aws.s3.S3FileIO"
       CATALOG_S3_ENDPOINT: "http://seaweedfs:8333"
-      CATALOG_S3_ACCESS__KEY__ID: "${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}"
-      CATALOG_S3_SECRET__ACCESS__KEY: "${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}"
-      CATALOG_S3_REGION: "${AWS_REGION:-us-east-1}"
+      CATALOG_S3_ACCESS__KEY__ID: "${AWS_ACCESS_KEY_ID:?}"
+      CATALOG_S3_SECRET__ACCESS__KEY: "${AWS_SECRET_ACCESS_KEY:?}"
+      CATALOG_S3_REGION: "${AWS_REGION:?}"
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
     volumes:
       - iceberg-catalog-data:/tmp
@@ -50,7 +50,7 @@ services:
     environment:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
       ICEBERG_CATALOG_URI: "http://iceberg-catalog:8181"
-      ICEBERG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg"
+      ICEBERG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:?}/iceberg"
       SPARK_CONNECT_URL: "sc://spark:15002"
     volumes:
       - ../src:/app/src:ro
@@ -71,6 +71,8 @@ services:
     env_file:
       - ../.env
     command: ["/opt/spark/sbin/start-connect-server.sh", "--wait"]
+    volumes:
+      - ../src:/app/src:ro
     depends_on:
       seaweedfs:
         condition: service_healthy

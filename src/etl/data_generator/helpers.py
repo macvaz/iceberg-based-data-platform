@@ -14,7 +14,7 @@ import pyarrow as pa
 from pyspark.sql import functions as F
 
 from commons.datamodel.definitions import ColumnDefinition
-from etl.type_mapping import arrow_type_to_spark_type
+from commons.datamodel.sql import arrow_type_to_spark_type
 
 
 def domain_values(values: Any) -> list[Any]:
