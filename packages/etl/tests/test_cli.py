@@ -1,0 +1,63 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from etl.cli import main
+
+
+class EtlCliTests(unittest.TestCase):
+    @patch("etl.cli.SparkConnectCatalog")
+    @patch("etl.cli.get_table_definition")
+    def test_create_table_resolves_definition_and_namespace(
+        self, get_definition, catalog_type
+    ):
+        definition = Mock()
+        get_definition.return_value = definition
+        catalog_type.return_value.create_table.return_value = "s3://bucket/events"
+
+        result = main(["create-table", "events", "--namespace", "analytics"])
+
+        self.assertEqual(result, 0)
+        get_definition.assert_called_once_with("events")
+        catalog_type.return_value.create_table.assert_called_once_with(
+            definition, "analytics"
+        )
+
+    @patch("etl.cli.SparkConnectCatalog")
+    def test_drop_table_uses_default_namespace(self, catalog_type):
+        result = main(["drop-table", "events"])
+
+        self.assertEqual(result, 0)
+        catalog_type.return_value.drop_table.assert_called_once_with(
+            "events", "curated"
+        )
+
+    @patch("etl.cli.generate_and_write")
+    def test_generate_data_passes_generation_options(self, generate_and_write):
+        result = main(
+            [
+                "generate-data",
+                "aggregated_risk",
+                "--row-count",
+                "250",
+                "--mode",
+                "overwrite",
+                "--seed",
+                "7",
+                "--month",
+                "202603",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        generate_and_write.assert_called_once_with(
+            "aggregated_risk",
+            row_count=250,
+            namespace="curated",
+            mode="overwrite",
+            seed=7,
+            month=202603,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

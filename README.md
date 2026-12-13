@@ -34,9 +34,9 @@ The main source code, tests, and project configuration are organized as follows:
 ├── uv.lock
 ├── packages/
 │   ├── api/                     # FastAPI library and its tests
-│   ├── commons/                 # Shared models, catalog utilities, and generation
-│   ├── etl/                     # Spark ETL and DataFrame generation
-│   └── tables/                  # Registered table schemas, domains, and registry
+│   ├── commons/                 # Shared classes and utilities for data modelling and processing
+│   ├── etl/                     # Spark-based ETL jobs
+│   └── tables/                  # Declarative datamodel definition
 └── .opencode/                   # Project-level OpenCode configuration
 ```
 
@@ -44,11 +44,11 @@ Each workspace member is an installable library with source under `src/` and
 package-local tests under `tests/`.
 
 | Package | Responsibility |
-|---|---|---|
+|---|---|
 | `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
-| `commons` | Shared data model and SQL helpers, Iceberg catalog/environment utilities, and Arrow-based synthetic data generation |
-| `etl` | Spark-based DataFrame generation and ETL helpers |
-| `tables` | Registered table definitions, domains, and table registry |
+| `commons` | Shared classes and utilities for data modelling and processing |
+| `etl` | Spark-based ETL jobs (including synthetic data generation and catalog management) |
+| `tables` | Declarative datamodel definition |
 
 ### 1.2 Package dependencies
 
@@ -290,9 +290,32 @@ bin/start-docker-compose.sh
 
 The example writes `s3://lakehouse/staging/parquet/aggregated_risk.parquet`.
 
-### 6.5 Opencode
+### 6.5 ETL table operations
+
+With the workspace dependencies installed and Spark Connect available at
+`SPARK_CONNECT_URL` (default `sc://localhost:15002`), use the ETL CLI to manage
+registered tables and generate synthetic data:
+
+```bash
+uv run etl create-table aggregated_risk --namespace curated
+uv run etl generate-data aggregated_risk --row-count 1000 --month 202603 --seed 7
+uv run etl drop-table aggregated_risk --namespace curated
+```
+
+`--month` is required when generating data for a table partitioned by month.
+The generation command supports `append`, `overwrite`, and `create` write modes
+(`append` is the default).
+
+### 6.6 Opencode
 
 This repository includes a project-level OpenCode configuration in
 `.opencode/opencode.json`. See the [OpenCode guide](docs/opencode.md) for its
 context limits, automatic compaction settings, and how the project configuration
 is applied.
+
+| Package | Responsibility |
+|---|---|
+| `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
+| `commons` | Shared data model and SQL helpers, Iceberg catalog/environment utilities, and Arrow-based synthetic data generation |
+| `etl` | Spark-based DataFrame generation and ETL helpers |
+| `tables` | Registered table definitions, domains, and table registry |
