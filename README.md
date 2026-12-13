@@ -95,8 +95,8 @@ flowchart LR
 
     subgraph SparkService["<b>SPARK</b>"]
         direction TB
-        SparkBusiness["Spark business jobs"]
-        SparkOperational["Spark operational jobs<br/>(table creation)"]
+        SparkBusiness["Business<br/>jobs"]
+        SparkOperational["Operational<br/>jobs<br/>(table creation)"]
     end
 
     subgraph Storage["<b>STORAGE</b>"]
