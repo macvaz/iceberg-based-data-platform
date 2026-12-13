@@ -13,9 +13,24 @@ A benchmarking project for evaluating random-access and filtered Iceberg query p
 
 ## 1. Description
 
-This repository focuses on the `aggregated_risk` Iceberg table, with standalone Apache Parquet files as an optional comparison baseline. Iceberg is the only supported table format. The project covers schema-driven data generation, catalog registration, filtered lookups, projection pushdown, and querying with DuckDB and Polars.
+This project explores a lakehouse architecture that uses Apache Iceberg as its
+only table format and a shared data model to support two distinct access
+patterns:
 
-The target architecture uses a **table catalog** as the metadata and table-management layer and **SeaweedFS** as the S3-compatible object-storage provider. SeaweedFS stores table data and related catalog artifacts. Clients resolve registered tables through the catalog and access standalone comparison files through S3.
+* **Batch writes:** Spark ETL jobs add data during overnight processing.
+* **Random reads:** DuckDB serves infrequent, low-concurrency random lookups for
+  user-facing applications.
+
+Tables are described by metadata-driven `TableDefinition`s, which capture their
+columns, domains, business keys, and partitioning. Project tools use these
+definitions to generate data and manage catalog tables, while the API exposes
+table metadata and supports filtered queries with projection pushdown.
+
+Docker Compose provides a local environment for the architecture, bringing up
+SeaweedFS for S3-compatible storage, the Iceberg REST catalog, the Spark
+Connect server, and the query API. Separate Dockerfiles build the query API and
+Spark images.
+
 
 ### 1.1 Project layout
 
@@ -27,7 +42,11 @@ The main source code, tests, and project configuration are organized as follows:
 ├── bin/                         # Local service and S3 helper scripts
 ├── docker/
 │   ├── compose.yaml
-│   └── query-api/Dockerfile
+│   ├── query-api/Dockerfile     # Query API image
+│   ├── spark/
+│   │   ├── Dockerfile           # Spark Connect image
+│   │   └── spark-defaults.conf
+│   └── s3.json                  # SeaweedFS S3 configuration
 ├── docs/                        # Architecture, setup, and usage guides
 ├── notebooks/                   # Interactive examples and benchmarks
 ├── pyproject.toml
@@ -68,25 +87,95 @@ flowchart TD
 
 ## 2. Technologies
 
-| Technology | Purpose |
-|---|---|
-| Python 3.12 | Application and benchmark runtime |
-| Apache Iceberg / PyIceberg | Table storage, snapshots, filtering, and partition pruning |
-| Apache Parquet | Baseline columnar file format and full-scan comparison |
-| PyArrow | Arrow tables and interoperability |
-| Polars | DataFrame query and Iceberg/Parquet comparison |
-| DuckDB | SQL and parallel scan benchmark engine |
-| FastAPI / Uvicorn | HTTP API for registered tables and filtered lookups |
-| Iceberg REST catalog | Metadata, namespace, table, and snapshot discovery layer |
-| SeaweedFS | S3-compatible object-storage provider |
-| Docker Compose | Local API and SeaweedFS environment |
-| `uv` | Python dependency and command management |
+### Development technologies
+
+| Technology | Version used | Purpose |
+|---|---|---|
+| Python | 3.12 | Application and benchmark runtime |
+| Apache Spark / Spark Connect | 4.1.1 | Batch ETL and table operations |
+| Apache Iceberg / PyIceberg | Spark runtime 1.11.0; PyIceberg 0.12.0 | Table storage, snapshots, filtering, and partition pruning |
+| PyArrow | 26.0.1 | Arrow tables and interoperability |
+| DuckDB | 2.0.1 | SQL and parallel scan benchmark engine |
+| FastAPI / Uvicorn | 0.165.0 / 0.54.0 | HTTP API for registered tables and filtered lookups |
+
+### Project management technologies
+
+| Technology | Version used | Purpose |
+|---|---|---|
+| `uv` | Not pinned | Python workspace, dependency, and command management |
+| pytest | 9.2.0 | Automated test execution |
+| Ruff | 0.17.6 | Linting and code formatting |
+| ty | 1.2.0 | Static type checking |
+
+### Deployment technologies
+
+| Technology | Version used | Purpose |
+|---|---|---|
+| Docker | Not pinned | Container images for the query API and Spark Connect |
+| Docker Compose | Not pinned | Local orchestration of the API, Spark, catalog, and storage services |
+| Iceberg REST catalog | 1.10.1 | Metadata, namespace, table, and snapshot discovery layer |
+| SeaweedFS | `latest` (not pinned) | S3-compatible object-storage provider |
 
 ## 3. Data architecture
 
-### 3.1 Data access
+### 3.1 Metadata-driven table definitions
 
-The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAPI filters and projects table data through DuckDB. Standalone Parquet files remain an optional portable comparison baseline. The table catalog exposes registered table locations and schemas without requiring applications to hard-code object-store paths.
+A `TableDefinition` is the application-level metadata contract for a table. It
+describes the columns and their types and domains, the business key, and the
+partitioning. Spark ETL tools use these definitions for schema-driven data
+generation and table creation; the API uses registered definitions for table
+discovery and query validation.
+
+For example, the `aggregated_risk` definition declares its business key and
+month partition, along with column metadata:
+
+```python
+AGGREGATED_RISK_TABLE = TableDefinition(
+    name="aggregated_risk",
+    description=(
+        "CIR aggregated risk report: one row per holder, data date and combination "
+        "of the dimension columns. Amounts in thousand EUR."
+    ),
+    business_key=("holder_id", "month"),
+    columns=(
+        ColumnDefinition(
+            "holder_id",
+            pa.string(),
+            length=11,
+            domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
+        ),
+        ColumnDefinition("date_time", pa.timestamp("us")),
+        ColumnDefinition("month", pa.int32()),
+        ColumnDefinition("risk_type", pa.string(), length=32),
+        # The full definition also declares dimension and amount columns.
+    ),
+    partition_columns=("month",),
+)
+```
+
+See the complete [`aggregated_risk` TableDefinition](packages/tables/src/tables/aggregated_risk/table.py)
+for all columns and their domains.
+
+### 3.2 Metadata-driven workflows and data flow
+
+A new or ad hoc table starts with a `TableDefinition` that follows the shared
+metadata contract: a table name and description, typed columns and domains,
+business keys, and partitioning. Registering a definition makes its schema and
+constraints available to reusable tooling, instead of embedding table-specific
+assumptions in each operation.
+
+The metadata contract can drive generic tools such as:
+
+* **Data generators** that create schema-valid records using column domains and
+  business keys.
+* **DDL and schema generators** that produce table-creation statements and
+  schema operations from column and partition metadata.
+* **DML update commands** that use declared business keys and column metadata
+  to build consistent updates or merges.
+
+Spark performs overnight batch writes, while DuckDB through FastAPI serves
+infrequent, low-concurrency random reads with filtering and projection
+pushdown.
 
 ```mermaid
 flowchart LR
@@ -120,48 +209,10 @@ flowchart LR
     style ColorKey fill:#ffffff,stroke:#ffffff
 ```
 
-FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
-for discovery; it does not manage tables or generate data. Spark remains
-available for separate ETL workflows that write Iceberg data files to
-`seaweedfs` and commit metadata to `iceberg-catalog`. The catalog resolves
-registered table names, storage locations, schemas, and snapshots; `seaweedfs`
-also stores optional standalone Parquet comparison files. A physical dataset
-is not an API table unless it is registered and has a supported
-`TableDefinition`; Parquet comparison files are accessed directly through S3.
-
-### 3.2 TableDefinition example
-
-A `TableDefinition` is the application-level contract for a table: it describes
-its columns and domains, business key, and partitioning. The catalog API returns
-this metadata for discovery. Here is a shortened excerpt of the real
-`aggregated_risk` definition:
-
-```python
-AGGREGATED_RISK_TABLE = TableDefinition(
-    name="aggregated_risk",
-    description=(
-        "CIR aggregated risk report: one row per holder, data date and combination "
-        "of the dimension columns. Amounts in thousand EUR."
-    ),
-    business_key=("holder_id", "month"),
-    columns=(
-        ColumnDefinition(
-            "holder_id",
-            pa.string(),
-            length=11,
-            domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
-        ),
-        ColumnDefinition("date_time", pa.timestamp("us")),
-        ColumnDefinition("month", pa.int32()),
-        ColumnDefinition("risk_type", pa.string(), length=32),
-        # The full definition also declares dimension and amount columns.
-    ),
-    partition_columns=("month",),
-)
-```
-
-See the complete [`aggregated_risk` TableDefinition](packages/tables/src/tables/aggregated_risk/table.py)
-for all columns and their domains.
+Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
+`iceberg-catalog`. The catalog resolves registered names, locations, schemas,
+and snapshots. The API discovers registered definitions and uses DuckDB to
+query table data from S3; it does not create tables or generate data.
 
 ### 3.3 Bucket layout
 
@@ -172,12 +223,9 @@ s3://lakehouse/
 ├── iceberg/                 # PyIceberg warehouse
 │   └── curated/
 │       └── aggregated_risk/
-└── staging/
-    └── parquet/             # Parquet datasets
-        └── aggregated_risk.parquet
 ```
 
-The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`. Staged Parquet files remain under `s3://lakehouse/staging/`.
+The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
@@ -187,7 +235,6 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 | Format | Role in this project | Main access pattern |
 |---|---|---|
 | Apache Iceberg | Only supported table format | Apache Iceberg REST fixture catalog, with table data in the shared S3 warehouse |
-| Apache Parquet | Standalone file baseline, not a registered table format | Parallel column scans with DuckDB or Polars |
 
 
 ## 4. Docker compose
@@ -216,18 +263,15 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 
 ## 5. Notebooks
 
-The notebooks provide hands-on examples for preparing an S3-backed Parquet
-comparison dataset and querying it alongside the catalog-registered Iceberg
-table:
+The notebook provides a hands-on example of querying the catalog-registered
+Iceberg table:
 
 | Notebook | What it covers |
 |---|---|
-| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the current Iceberg table to standalone Parquet comparison files and compares their layouts with DuckDB. |
-| [`time_comparison.ipynb`](notebooks/time_comparison.ipynb) | Compares filtered Iceberg and Parquet reads with Polars and DuckDB. |
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Compares Polars/PyIceberg and DuckDB reads of the current Iceberg table. |
 
 The notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
-storage. The comparison notebook's sample month and holder ID are set in the
+storage. The notebook's sample month and holder ID are set in the
 cells, so adjust them to match the data you have loaded. Its displayed elapsed
 times are useful for exploring the access paths, but are not a controlled
 benchmark: results depend on data size, cache state, and the environment.
@@ -287,20 +331,15 @@ source bin/env.sh
 bin/start-docker-compose.sh
 ```
 
-Inspect buckets and objects, upload a Parquet file, or stop the local deployment:
+Inspect buckets and objects, or stop the local deployment:
 
 ```bash
 aws s3 ls
-
-aws s3 cp datasets/aggregated_risk.parquet s3://datalake/staging/parquet/aggregated_risk.parquet
-
-aws s3 ls s3://datalake/staging/parquet/
 
 # Stoping the service
 bin/start-docker-compose.sh
 ```
 
-The example writes `s3://lakehouse/staging/parquet/aggregated_risk.parquet`.
 
 ### 6.5 ETL table operations
 
