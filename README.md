@@ -101,6 +101,12 @@ flowchart LR
 
     SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
 
+    subgraph ColorKey["<b>COLOR KEY</b>"]
+        direction TB
+        PlatformLegend["Docker containers"]
+        JobsLegend["Spark jobs"]
+    end
+
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
     SparkService -->|"commits Iceberg metadata"| Catalog
@@ -108,12 +114,11 @@ flowchart LR
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
-    class API,Catalog,SeaweedFS outer
-    class SparkBusiness,SparkOperational sparkJob
+    class API,Catalog,SeaweedFS,PlatformLegend outer
+    class SparkBusiness,SparkOperational,JobsLegend sparkJob
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
+    style ColorKey fill:#ffffff,stroke:#ffffff
 ```
-
-**Color key:** Blue — docker container; yellow — Spark jobs.
 
 FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
 for discovery; it does not manage tables or generate data. Spark remains
