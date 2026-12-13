@@ -91,8 +91,8 @@ flowchart TD
 ```
 
 `commons` provides generic metadata-driven classes and utilities. `tables` builds on it
-to define adhoc tabke definitions to work with, while `api` and `etl` both use `tables` and `commons`
-for query/discovery and Spark data operations, respectively.
+to define adhoc table definitions to create the business data model, while `api` and `etl` both use `tables` and `commons`
+for query/discovery and Spark-based DMLs, respectively.
 
 ## 2. Technologies
 
