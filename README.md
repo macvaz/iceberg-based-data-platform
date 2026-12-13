@@ -203,10 +203,10 @@ flowchart TB
 
         subgraph SparkService["<b>SPARK</b>"]
             direction TB
-            SparkGenerate["<b>Data generation jobs</b><br/><br/>synthetic records"]
+            SparkGenerate["<b>Data generation <br /> jobs</b><br/><br/>synthetic records"]
             SparkDDL["<b>Catalog jobs</b><br/><br/>table creation<br/>and maintenance"]
-            SparkDML["<b>SQL-based ETL jobs</b><br/><br/>data preparation and updates"]
-            SparkValidation["<b>Validation jobs</b><br/><br/>intra- and<br/>inter-module formulas"]
+            SparkDML["<b>SQL-based <br />ETL jobs</b><br/><br/>data preparation and updates"]
+            SparkValidation["<b>Validation jobs</b><br/><br/>intra/inter module <br /> formulas"]
         end
 
         SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
