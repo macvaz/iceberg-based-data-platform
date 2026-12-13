@@ -238,14 +238,6 @@ The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
-### 3.4 Table formats
-
-
-| Format | Role in this project | Main access pattern |
-|---|---|---|
-| Apache Iceberg | Only supported table format | Apache Iceberg REST fixture catalog, with table data in the shared S3 warehouse |
-
-
 ## 4. Docker compose
 
 The Compose file provides four services. Their host-accessible endpoints (or
