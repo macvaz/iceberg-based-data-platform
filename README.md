@@ -16,9 +16,10 @@ A benchmarking project for evaluating random-access and filtered Iceberg query p
 This project explores a lakehouse architecture that uses Apache Iceberg as its
 only table format and a shared data model.
 
-All project code is written in Python and organized as a monorepo with four
-distribution packages: `api`, `commons`, `etl`, and `tables`. The platform
-supports two distinct access patterns:
+All project code is written in Python and organized as a **monorepo** with four
+distribution packages: `api`, `commons`, `etl`, and `tables`. 
+
+The data platform supports two distinct access patterns:
 
 * **Batch writes:** Spark ETL jobs add data during overnight processing.
 * **Random reads:** DuckDB serves infrequent, low-concurrency random lookups for
