@@ -177,11 +177,12 @@ The metadata contract can drive generic tools such as:
 
 * **Data generators** that create schema-valid records using column domains and
   business keys.
-* **DDL and schema generators** that produce table-creation statements and
+* **Catalog management** for table-creation statements and
   schema operations from column and partition metadata. Other maintenance operations 
   like file compaction are also included here. 
-* **DML update commands** that use declared business keys and column metadata
+* **SQL-based update commands** that use declared business keys and column metadata
   to build consistent updates or merges.
+* **Formula engine for validating** regulatory financial reporting.
 
 Spark performs overnight batch writes, while DuckDB through FastAPI serves
 infrequent, low-concurrency random reads with filtering and projection
