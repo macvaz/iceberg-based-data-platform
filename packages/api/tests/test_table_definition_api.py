@@ -33,6 +33,12 @@ class CatalogApiTests(unittest.TestCase):
         }
         self.assertIn("filter_columns", query_parameters)
         self.assertIn("values", query_parameters)
+        query_defaults = {
+            parameter["name"]: parameter["schema"].get("default")
+            for parameter in paths["/tables/query"]["get"]["parameters"]
+        }
+        self.assertEqual(query_defaults["filter_columns"], "holder_id")
+        self.assertEqual(query_defaults["values"], "ESO12600332")
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
 

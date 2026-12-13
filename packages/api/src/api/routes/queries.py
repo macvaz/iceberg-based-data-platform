@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import duckdb
 from fastapi import APIRouter, HTTPException, Query
+from tables.aggregated_risk.constants import (
+    DEFAULT_FILTER_COLUMNS,
+    DEFAULT_FILTER_VALUES,
+)
 
 from ..models import QueryResponse
 from ..queries.duckdb_query import DuckDBQuery
@@ -78,10 +82,11 @@ def execute_query(
 def query_table_get(
     table_name: str = "aggregated_risk",
     filter_columns: str = Query(
-        "month", description="Comma-separated columns to filter by"
+        DEFAULT_FILTER_COLUMNS, description="Comma-separated columns to filter by"
     ),
     values: str = Query(
-        "202603", description="Comma-separated values in filter-column order"
+        DEFAULT_FILTER_VALUES,
+        description="Comma-separated values in filter-column order",
     ),
     fields: str = Query("*", description="Comma-separated returned columns, or '*'"),
     limit: int = Query(100, ge=1, le=10_000),

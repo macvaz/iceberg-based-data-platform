@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
+from tables.aggregated_risk.constants import DEFAULT_MONTH
 from tables.registry import get_table_definition
 
-from etl.jobs.operations.catalog_management import SparkConnectCatalog
-from etl.jobs.operations.data_generator import generate_and_write
+from etl.jobs.data_generator import generate_and_merge, generate_and_write
+from etl.jobs.ddl.catalog_management import SparkConnectCatalog
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -41,6 +42,19 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         help="Partition month in YYYYMM format (required for month-partitioned tables).",
     )
+
+    merge = commands.add_parser(
+        "merge", help="Generate 1,000 synthetic rows and merge them into a table."
+    )
+    merge.add_argument("table_name", help="Name of a registered table definition.")
+    merge.add_argument("--namespace", default="curated")
+    merge.add_argument("--seed", type=int)
+    merge.add_argument(
+        "--month",
+        type=int,
+        default=None,
+        help=f"Partition month in YYYYMM format (defaults to {DEFAULT_MONTH}).",
+    )
     return parser
 
 
@@ -54,6 +68,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "drop-table":
         SparkConnectCatalog().drop_table(args.table_name, args.namespace)
         print(f"Dropped {args.namespace}.{args.table_name}")
+    elif args.command == "merge":
+        generate_and_merge(
+            args.table_name,
+            namespace=args.namespace,
+            seed=args.seed,
+            month=args.month,
+        )
+        print(
+            f"Merged 1,000 generated rows into {args.namespace}.{args.table_name}"
+        )
     else:
         generate_and_write(
             args.table_name,

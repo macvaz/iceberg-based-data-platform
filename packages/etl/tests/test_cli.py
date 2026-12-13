@@ -58,6 +58,39 @@ class EtlCliTests(unittest.TestCase):
             month=202603,
         )
 
+    @patch("etl.cli.generate_and_merge")
+    def test_merge_generates_rows_with_default_month(self, generate_and_merge):
+        result = main(["merge", "aggregated_risk", "--seed", "7"])
+
+        self.assertEqual(result, 0)
+        generate_and_merge.assert_called_once_with(
+            "aggregated_risk",
+            namespace="curated",
+            seed=7,
+            month=None,
+        )
+
+    @patch("etl.cli.generate_and_merge")
+    def test_merge_accepts_namespace_and_month(self, generate_and_merge):
+        result = main(
+            [
+                "merge",
+                "aggregated_risk",
+                "--namespace",
+                "analytics",
+                "--month",
+                "202604",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        generate_and_merge.assert_called_once_with(
+            "aggregated_risk",
+            namespace="analytics",
+            seed=None,
+            month=202604,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

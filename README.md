@@ -338,7 +338,7 @@ this estimate.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `month`; `values` defaults to `202603`. |
+| `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `holder_id`; `values` defaults to `ESO12600332`. |
 
 ### 6.4 Local S3 deployment
 
@@ -367,14 +367,17 @@ With the workspace dependencies installed and Spark Connect available at
 registered tables and generate synthetic data:
 
 ```bash
-uv run etl create-table aggregated_risk --namespace curated
-uv run etl generate-data aggregated_risk --row-count 1000 --month 202603 --seed 7
-uv run etl drop-table aggregated_risk --namespace curated
+uv run --package etl etl create-table aggregated_risk --namespace curated
+uv run --package etl etl generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
+uv run --package etl etl merge aggregated_risk --month 202603 --seed 7
+uv run --package etl etl drop-table aggregated_risk --namespace curated
 ```
 
 `--month` is required when generating data for a table partitioned by month.
 The generation command supports `append`, `overwrite`, and `create` write modes
 (`append` is the default).
+The `merge` command generates 1,000 rows (including the default holder) and
+merges them into the registered table using its business key.
 
 ### 6.6 Opencode
 

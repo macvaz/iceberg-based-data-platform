@@ -33,6 +33,8 @@ IDENTIFICATION_ERROR = "identification_error"
 TABLE_NAME = "aggregated_risk"
 DEFAULT_MONTH = 202603
 DEFAULT_HOLDER_ID = "ESO12600332"
+DEFAULT_FILTER_COLUMNS = f"{MONTH},{HOLDER_ID}"
+DEFAULT_FILTER_VALUES = f"{DEFAULT_MONTH},{DEFAULT_HOLDER_ID}"
 TABLE_DESC = (
     "CIR aggregated risk report: one row per holder, data date and combination "
     "of the dimension columns. Amounts in thousand EUR."
