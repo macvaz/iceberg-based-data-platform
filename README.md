@@ -218,8 +218,8 @@ flowchart TB
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
-    classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:8px,padding:0px
-    classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:8px,padding:0px
+    classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:12px,padding:0px
+    classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:12px,padding:0px
     class API,Catalog,SeaweedFS outer
     class SparkDML,SparkDDL sparkJob
     class PlatformLegend platformLegend
