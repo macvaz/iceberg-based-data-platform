@@ -140,26 +140,8 @@ class TableDefinition:
         return sum(column.size_bytes for column in self.columns)
 
 
-def get_table_definition(name: str) -> TableDefinition:
-    """Resolve a registered table definition by its name."""
-    definitions = {definition.name: definition for definition in list_table_definitions()}
-    try:
-        return definitions[name]
-    except KeyError as error:
-        raise KeyError(f"Unknown table definition: {name}") from error
-
-
-def list_table_definitions() -> tuple[TableDefinition, ...]:
-    """Return the table definitions registered in the commons datamodel package."""
-    from commons.datamodel import TABLE_DEFINITIONS
-
-    return TABLE_DEFINITIONS
-
-
 __all__ = (
     "ColumnDefinition",
     "DomainValue",
     "TableDefinition",
-    "get_table_definition",
-    "list_table_definitions",
 )

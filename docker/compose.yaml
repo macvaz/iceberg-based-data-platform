@@ -51,15 +51,12 @@ services:
       AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
       ICEBERG_CATALOG_URI: "http://iceberg-catalog:8181"
       ICEBERG_WAREHOUSE: "s3://${ICEBERG_CATALOG_BUCKET:?}/iceberg"
-      SPARK_CONNECT_URL: "sc://spark:15002"
     volumes:
-      - ../src:/app/src:ro
+      - ../packages:/app/packages:ro
     depends_on:
       seaweedfs:
         condition: service_healthy
       iceberg-catalog:
-        condition: service_started
-      spark:
         condition: service_started
 
   spark:
@@ -72,7 +69,7 @@ services:
       - ../.env
     command: ["/opt/spark/sbin/start-connect-server.sh", "--wait"]
     volumes:
-      - ../src:/app/src:ro
+      - ../packages:/app/packages:ro
     depends_on:
       seaweedfs:
         condition: service_healthy

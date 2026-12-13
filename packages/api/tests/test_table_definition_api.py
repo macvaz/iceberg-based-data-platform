@@ -1,0 +1,87 @@
+import importlib
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+api_module = importlib.import_module("api.api")
+catalog_module = importlib.import_module("api.routes.catalog")
+
+
+class CatalogApiTests(unittest.TestCase):
+    def test_openapi_exposes_only_catalog_query_and_health_routes(self):
+        openapi = api_module.api.openapi()
+        paths = openapi["paths"]
+
+        self.assertEqual(
+            [tag["name"] for tag in openapi["tags"]],
+            ["Catalog", "Queries", "Health"],
+        )
+        self.assertEqual(paths["/health"]["get"]["tags"], ["Health"])
+        self.assertEqual(paths["/catalog"]["get"]["tags"], ["Catalog"])
+        self.assertEqual(
+            paths["/catalog/definition"]["get"]["tags"], ["Catalog"]
+        )
+        self.assertEqual(paths["/tables/query"]["get"]["tags"], ["Queries"])
+        self.assertEqual(
+            paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
+            "aggregated_risk",
+        )
+        query_parameters = {
+            parameter["name"]
+            for parameter in paths["/tables/query"]["get"]["parameters"]
+        }
+        self.assertIn("filter_columns", query_parameters)
+        self.assertIn("values", query_parameters)
+        self.assertNotIn("/tables", paths)
+        self.assertNotIn("/tables/data", paths)
+
+    def test_catalog_lists_supported_table_definitions(self):
+        self.assertEqual(
+            catalog_module.table_definitions(),
+            {"table_definitions": ["aggregated_risk"]},
+        )
+
+    def test_definition_response_exposes_domains_and_partitions(self):
+        response = catalog_module.table_definition("aggregated_risk")
+
+        self.assertEqual(response["format"], "iceberg")
+        self.assertEqual(response["business_key"], ["holder_id", "month"])
+        self.assertEqual(response["partition_columns"], ["month"])
+        self.assertEqual(response["record_size_bytes"], 121)
+        holder_id = next(
+            column for column in response["columns"] if column["name"] == "holder_id"
+        )
+        self.assertEqual(
+            holder_id["domain_expr"], "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
+        )
+        product_type = next(
+            column for column in response["columns"] if column["name"] == "product_type"
+        )
+        self.assertIsInstance(product_type["domain"], str)
+        self.assertTrue(product_type["domain"])
+        self.assertNotIn("description", product_type["domain"])
+        month = next(
+            column for column in response["columns"] if column["name"] == "month"
+        )
+        self.assertNotIn("domain", month)
+        self.assertNotIn("length", month)
+
+    def test_unknown_definition_is_not_available(self):
+        with self.assertRaises(HTTPException) as raised:
+            catalog_module.table_definition("unsupported_table")
+
+        self.assertEqual(raised.exception.status_code, 404)
+
+    def test_catalog_definition_preserves_iceberg_format(self):
+        definition = catalog_module.require_catalog_definition("aggregated_risk")
+        with patch.object(
+            catalog_module, "require_catalog_definition", return_value=definition
+        ):
+            response = catalog_module.table_definition("aggregated_risk")
+
+        self.assertEqual(response["format"], "iceberg")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,6 +10,15 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "api",
+    "commons",
+    "etl",
+    "iceberg-data-platform-workspace",
+    "tables",
+]
+
 [[package]]
 name = "aiobotocore"
 version = "3.10.0"
@@ -230,6 +239,29 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026", size = 134521, upload-time = "2026-11-01T11:20:05.59Z" },
+]
+
+[[package]]
+name = "api"
+version = "0.1.0"
+source = { editable = "packages/api" }
+dependencies = [
+    { name = "commons" },
+    { name = "duckdb" },
+    { name = "fastapi" },
+    { name = "pyarrow" },
+    { name = "tables" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "commons", editable = "packages/commons" },
+    { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "tables", editable = "packages/tables" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
 ]
 
 [[package]]
@@ -535,6 +567,21 @@ wheels = [
 ]
 
 [[package]]
+name = "commons"
+version = "0.1.0"
+source = { editable = "packages/commons" }
+dependencies = [
+    { name = "pyarrow" },
+    { name = "pyiceberg", extra = ["s3fs"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pyiceberg", extras = ["s3fs"], specifier = ">=0.12.0" },
+]
+
+[[package]]
 name = "debugpy"
 version = "1.8.22"
 source = { registry = "https://pypi.org/simple" }
@@ -572,6 +619,25 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0d/3e/da0560077b09e964a42c9e4ec735610aaf24e8f010aa46d33c3ef62760e1/duckdb-2.0.1-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:39ffeb136abed770a496e5592a464f18a07b1543e7ddb1ff6453215e179f1647", size = 24944619, upload-time = "2026-11-20T13:35:45.136Z" },
     { url = "https://files.pythonhosted.org/packages/64/24/ef16dd65e70af5d8f8ea23a948f69354a86a13f47b8727a9c1d084e1fd67/duckdb-2.0.1-cp312-abi3-win_amd64.whl", hash = "sha256:67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85", size = 16139439, upload-time = "2026-11-20T13:35:47.651Z" },
     { url = "https://files.pythonhosted.org/packages/e4/3c/91080f5428794a647be62f18eb74e8592c08a23c566ec5eb3f7f7daafcc7/duckdb-2.0.1-cp312-abi3-win_arm64.whl", hash = "sha256:c73e8f28853c66d0590ec1bd35ee6ef837ccd50fa4b429149f79ec57e0f0556a", size = 15783028, upload-time = "2026-11-20T13:35:49.872Z" },
+]
+
+[[package]]
+name = "etl"
+version = "0.1.0"
+source = { editable = "packages/etl" }
+dependencies = [
+    { name = "commons" },
+    { name = "pyarrow" },
+    { name = "pyspark", extra = ["connect"] },
+    { name = "tables" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "commons", editable = "packages/commons" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pyspark", extras = ["connect"], specifier = "==4.1.1" },
+    { name = "tables", editable = "packages/tables" },
 ]
 
 [[package]]
@@ -872,6 +938,33 @@ wheels = [
 ]
 
 [[package]]
+name = "iceberg-data-platform-workspace"
+version = "0.1.0"
+source = { virtual = "." }
+
+[package.dev-dependencies]
+dev = [
+    { name = "ipykernel" },
+    { name = "ipython" },
+    { name = "polars" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "ipykernel", specifier = ">=7.0.0" },
+    { name = "ipython", specifier = ">=9.0.0" },
+    { name = "polars", specifier = ">=2.1.0" },
+    { name = "pytest", specifier = ">=8.0.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+    { name = "ty", specifier = ">=1.2.0" },
+]
+
+[[package]]
 name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -994,49 +1087,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/02/49/9d1284d0dc65e2c757b74c6687b6d319b02f822ad039e5c512df9194d9dd/jupyter_core-5.9.1.tar.gz", hash = "sha256:4d09aaff303b9566c3ce657f580bd089ff5c91f5f89cf7d8846c3cdf465b5508", size = 89814, upload-time = "2025-10-16T19:19:18.444Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e7/e7/80988e32bf6f73919a113473a604f5a8f09094de312b9d52b79c2df7612b/jupyter_core-5.9.1-py3-none-any.whl", hash = "sha256:ebf87fdc6073d142e114c72c9e29a9d7ca03fad818c5d300ce2adc1fb0743407", size = 29032, upload-time = "2025-10-16T19:19:16.783Z" },
-]
-
-[[package]]
-name = "lance-benchmarks"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "duckdb" },
-    { name = "fastapi" },
-    { name = "pyarrow" },
-    { name = "pyiceberg", extra = ["s3fs"] },
-    { name = "pyspark", extra = ["connect"] },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "ipykernel" },
-    { name = "ipython" },
-    { name = "polars" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "duckdb", specifier = ">=2.0.1" },
-    { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
-    { name = "pyiceberg", extras = ["s3fs"], specifier = ">=0.12.0" },
-    { name = "pyspark", extras = ["connect"], specifier = "==4.1.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "ipykernel", specifier = ">=7.0.0" },
-    { name = "ipython", specifier = ">=9.0.0" },
-    { name = "polars", specifier = ">=2.1.0" },
-    { name = "pytest", specifier = ">=8.0.0" },
-    { name = "ruff", specifier = ">=0.17.6" },
-    { name = "ty", specifier = ">=1.2.0" },
 ]
 
 [[package]]
@@ -2383,6 +2433,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b3/08/efd28d49162ce89c2ad61a88bd80e11fb77bc9f6c145402589112d38f8af/strictyaml-1.7.3.tar.gz", hash = "sha256:22f854a5fcab42b5ddba8030a0e4be51ca89af0267961c8d6cfa86395586c407", size = 115206, upload-time = "2023-03-10T12:50:27.062Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/7c/a81ef5ef10978dd073a854e0fa93b5d8021d0594b639cc8f6453c3c78a1d/strictyaml-1.7.3-py3-none-any.whl", hash = "sha256:fb5c8a4edb43bebb765959e420f9b3978d7f1af88c80606c03fb420888f5d1c7", size = 123917, upload-time = "2023-03-10T12:50:17.242Z" },
+]
+
+[[package]]
+name = "tables"
+version = "0.1.0"
+source = { editable = "packages/tables" }
+dependencies = [
+    { name = "commons" },
+    { name = "pyarrow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "commons", editable = "packages/commons" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
 ]
 
 [[package]]

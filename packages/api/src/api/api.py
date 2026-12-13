@@ -9,10 +9,8 @@ import uvicorn
 from fastapi import FastAPI
 
 from .routes.catalog import router as catalog_router
-from .routes.generator import router as generator_router
 from .routes.queries import iceberg_query
 from .routes.queries import router as queries_router
-from .routes.tables import router as tables_router
 
 
 @asynccontextmanager
@@ -25,24 +23,16 @@ async def lifespan(_: FastAPI):
 
 
 api = FastAPI(
-    title="TableDefinition-driven Iceberg API",
-    description="TableDefinition discovery, table operations, and Iceberg queries.",
+    title="Iceberg Catalog and Query API",
+    description="Discover supported table definitions and query Iceberg tables.",
     version="0.1.0",
     lifespan=lifespan,
     openapi_tags=[
         {
             "name": "Catalog",
-            "description": "List available table definitions and registered tables.",
-        },
-        {
-            "name": "Table management",
-            "description": "Register and delete Iceberg tables.",
+            "description": "List available table definitions.",
         },
         {"name": "Queries", "description": "Query registered Iceberg tables."},
-        {
-            "name": "Data generator",
-            "description": "Generate synthetic data for registered tables.",
-        },
         {"name": "Health", "description": "Service health."},
     ],
 )
@@ -54,9 +44,7 @@ def health() -> dict[str, Any]:
 
 
 api.include_router(catalog_router)
-api.include_router(tables_router)
 api.include_router(queries_router)
-api.include_router(generator_router)
 
 
 def main() -> None:

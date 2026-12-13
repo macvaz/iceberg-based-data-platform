@@ -5,28 +5,32 @@ from dataclasses import replace
 import pyarrow as pa
 
 definitions_module = importlib.import_module("commons.datamodel.definitions")
-datamodel_module = importlib.import_module("commons.datamodel")
+datamodel_module = importlib.import_module("tables.registry")
 
 
 class DatamodelDefinitionsTests(unittest.TestCase):
     def test_list_table_definitions_returns_package_registry(self):
         self.assertIs(
-            definitions_module.list_table_definitions(),
+            datamodel_module.list_table_definitions(),
             datamodel_module.TABLE_DEFINITIONS,
         )
 
     def test_only_iceberg_definitions_are_registered(self):
-        definitions = definitions_module.list_table_definitions()
+        definitions = datamodel_module.list_table_definitions()
 
-        self.assertEqual([definition.name for definition in definitions], ["aggregated_risk"])
-        self.assertTrue(all(definition.format == "iceberg" for definition in definitions))
+        self.assertEqual(
+            [definition.name for definition in definitions], ["aggregated_risk"]
+        )
+        self.assertTrue(
+            all(definition.format == "iceberg" for definition in definitions)
+        )
 
     def test_table_format_defaults_to_iceberg(self):
         definition = definitions_module.TableDefinition(name="example", columns=())
         self.assertEqual(definition.format, "iceberg")
 
     def test_other_table_formats_are_rejected(self):
-        definition = definitions_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("aggregated_risk")
         for table_format in ("lance", "parquet", "", "unsupported"):
             with (
                 self.subTest(format=table_format),
@@ -35,12 +39,10 @@ class DatamodelDefinitionsTests(unittest.TestCase):
                 replace(definition, format=table_format)
 
     def test_aggregated_risk_schema_exposes_business_key(self):
-        definition = definitions_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("aggregated_risk")
         schema = definition.to_schema()
 
-        self.assertEqual(
-            schema.metadata[b"business_key"], b"holder_id,month"
-        )
+        self.assertEqual(schema.metadata[b"business_key"], b"holder_id,month")
         self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
             schema.field("holder_id").metadata[b"domain_expr"],
@@ -48,7 +50,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         )
 
     def test_record_size_sums_column_widths(self):
-        definition = definitions_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("aggregated_risk")
 
         self.assertEqual(definition.record_size_bytes, 121)
 

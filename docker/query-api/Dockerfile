@@ -4,10 +4,10 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir uv
 
-COPY pyproject.toml README.md ./
-COPY src ./src
+COPY pyproject.toml uv.lock README.md ./
+COPY packages ./packages
 
-RUN uv sync --no-dev
+RUN uv sync --all-packages --no-dev
 
 EXPOSE 8000
 

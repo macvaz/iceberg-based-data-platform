@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
-
 from commons.datamodel.definitions import TableDefinition
+from fastapi import APIRouter, HTTPException
 
 from ..services.table_descriptions import (
     get_table_definition,

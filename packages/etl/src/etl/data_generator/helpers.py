@@ -11,10 +11,9 @@ from enum import Enum
 from typing import Any
 
 import pyarrow as pa
-from pyspark.sql import functions as F
-
 from commons.datamodel.definitions import ColumnDefinition
 from commons.datamodel.sql import arrow_type_to_spark_type
+from pyspark.sql import functions as F
 
 
 def domain_values(values: Any) -> list[Any]:

@@ -1,31 +1,10 @@
 [project]
-name = "lance-benchmarks"
+name = "iceberg-data-platform-workspace"
 version = "0.1.0"
-description = "Testing random access performance of Iceberg tables"
+description = "Workspace for the Iceberg-based data platform"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
-    "duckdb>=2.0.1",
-    "fastapi>=0.115.0",
-    "pyarrow>=26.0.1",
-    "pyiceberg[s3fs]>=0.12.0",
-    "pyspark[connect]==4.1.1",
-    "uvicorn[standard]>=0.34.0",
-]
-
-[project.scripts]
-api = "api:main"
-
-[build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-package-dir = {"" = "src"}
-
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["api*", "commons*", "etl*", "tables*"]
+dependencies = []
 
 [dependency-groups]
 dev = [
@@ -35,4 +14,25 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/api", "packages/commons", "packages/etl", "packages/tables"]
+
+[tool.uv.sources]
+api = { workspace = true }
+commons = { workspace = true }
+etl = { workspace = true }
+tables = { workspace = true }
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+testpaths = [
+    "packages/api/tests",
+    "packages/commons/tests",
+    "packages/etl/tests",
+    "packages/tables/tests",
 ]

@@ -7,7 +7,7 @@ docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the API, and a Spark container with Iceberg and Spark Connect support. The Spark Connect server listens on port `15002` and stays available for `docker compose exec` commands. Connect clients can use `sc://localhost:15002`. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
+The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the catalog/query API, and a Spark container for ETL workflows. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
 
 Open a Spark SQL session and check that the REST catalog is reachable:
 
@@ -87,7 +87,7 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 
 Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Iceberg tables are resolved through the REST catalog and backed by data in SeaweedFS. An Iceberg table is not exposed by the API unless it is registered and has a `TableDefinition` supported by this application.
 
-DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly. Queries do not load tables or schemas with PyIceberg; PyIceberg remains available for writes and other catalog operations.
+DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly. API queries do not load tables or schemas with PyIceberg.
 
 The Spark `lake` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
 

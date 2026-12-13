@@ -7,7 +7,6 @@ from pathlib import Path
 
 import duckdb
 import pyarrow as pa
-
 from commons.env import load_env_file, required_env
 from tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 

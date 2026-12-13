@@ -7,8 +7,7 @@ from unittest.mock import Mock, patch
 import duckdb
 import pyarrow as pa
 from fastapi import HTTPException
-
-from commons.datamodel.definitions import get_table_definition
+from tables.registry import get_table_definition
 
 queries_module = importlib.import_module("api.routes.queries")
 iceberg_query_module = importlib.import_module("api.queries.iceberg")
@@ -257,6 +256,7 @@ class IcebergApiTests(unittest.TestCase):
 
             self.assertEqual(raised.exception.status_code, 422)
             self.assertEqual(raised.exception.detail, str(error))
+
 
 if __name__ == "__main__":
     unittest.main()

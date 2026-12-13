@@ -4,7 +4,6 @@ https://sedeelectronica.bde.es/f/websede/INF/Comun/Relcionados/Informes_a_partir
 """
 
 import pyarrow as pa
-
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 
 from .constants import *

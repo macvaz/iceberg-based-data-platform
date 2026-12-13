@@ -1,0 +1,19 @@
+[project]
+name = "etl"
+version = "0.1.0"
+description = "Spark ETL and synthetic data generation utilities"
+requires-python = ">=3.12"
+dependencies = [
+    "commons",
+    "tables",
+    "pyarrow>=26.0.1",
+    "pyspark[connect]==4.1.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.0,<0.11.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "src"
+module-name = "etl"

@@ -4,14 +4,13 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pyarrow as pa
-
 from commons.iceberg import IcebergCatalog
 from commons.iceberg import catalog as iceberg_catalog_module
 
 
 class IcebergCatalogTests(unittest.TestCase):
     def test_compose_uses_the_rest_fixture_catalog(self):
-        compose_file = Path(__file__).resolve().parents[1] / "docker" / "compose.yaml"
+        compose_file = Path(__file__).resolve().parents[3] / "docker" / "compose.yaml"
         compose = compose_file.read_text()
         catalog_uri = "http://iceberg-catalog:8181"
 

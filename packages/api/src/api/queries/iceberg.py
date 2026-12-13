@@ -8,7 +8,6 @@ import time
 from typing import Any
 
 import duckdb
-
 from commons.env import get_s3_storage_options, load_env_file
 
 

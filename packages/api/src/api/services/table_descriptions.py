@@ -10,13 +10,12 @@ from typing import Any
 
 import duckdb
 import pyarrow as pa
-
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
     TableDefinition,
 )
-from commons.datamodel.definitions import list_table_definitions as seed_definitions
+from tables.registry import list_table_definitions as seed_definitions
 
 
 def _serialize_definition(definition: TableDefinition) -> str:

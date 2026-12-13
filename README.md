@@ -32,21 +32,37 @@ The main source code, tests, and project configuration are organized as follows:
 ├── notebooks/                   # Interactive examples and benchmarks
 ├── pyproject.toml
 ├── uv.lock
-├── tests/                       # API, data model, and generator tests
-├── src/
-│   ├── api/
-│   │   ├── models/              # API request/response models
-│   │   ├── queries/             # DuckDB and Polars queries
-│   │   ├── routes/              # Catalog, table, generator, and query routes
-│   │   └── services/
-│   ├── commons/
-│   │   ├── data_generator/      # Schema-driven synthetic data generation
-│   │   ├── datamodel/
-│   │   └── iceberg/             # REST catalog, registration, and table operations
-│   ├── etl/                     # Partition-reading examples
-│   └── tables/
-│       └── aggregated_risk/     # Table definitions and domain values
+├── packages/
+│   ├── api/                     # FastAPI library and its tests
+│   ├── commons/                 # Shared models, catalog utilities, and generation
+│   ├── etl/                     # Spark ETL and DataFrame generation
+│   └── tables/                  # Registered table schemas, domains, and registry
 └── .opencode/                   # Project-level OpenCode configuration
+```
+
+Each workspace member is an installable library with source under `src/` and
+package-local tests under `tests/`.
+
+| Package | Responsibility |
+|---|---|---|
+| `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
+| `commons` | Shared data model and SQL helpers, Iceberg catalog/environment utilities, and Arrow-based synthetic data generation |
+| `etl` | Spark-based DataFrame generation and ETL helpers |
+| `tables` | Registered table definitions, domains, and table registry |
+
+### 1.2 Package dependencies
+
+```mermaid
+flowchart TD
+    api["api"]
+    etl["etl"]
+    tables["tables"]
+    commons["commons"]
+
+    api --> tables
+    api --> commons
+    etl --> commons
+    tables --> commons
 ```
 
 ## 2. Technologies
@@ -77,9 +93,7 @@ flowchart LR
     Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg REST catalog<br/>table metadata and snapshots"]
 
     subgraph SparkService["<b>SPARK</b>"]
-        TableManager["Table manager<br/>Spark Connect"]
         SparkETL["Spark ETL"]
-        DataGenerator["Data generator"]
     end
 
     subgraph Storage["<b>STORAGE</b>"]
@@ -89,20 +103,15 @@ flowchart LR
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
-    API -->|"create / drop tables"| TableManager
-    TableManager -->|"Spark SQL DDL / catalog mutations"| Catalog
     SparkETL -->|"commits Iceberg metadata"| Catalog
     SparkETL -->|"writes table files (S3)"| SeaweedFS
-    DataGenerator -->|"commits Iceberg metadata"| Catalog
-    DataGenerator -->|"writes generated table files (S3)"| SeaweedFS
     SeaweedFS --- Data
 ```
 
-FastAPI uses DuckDB for catalog metadata and table-data access; it does not use
-PyIceberg or Polars. The `spark` service contains a table manager that uses
-Spark Connect for table creation and deletion, the Spark ETL, and a data
-generator. The ETL and generator write Iceberg data files to `seaweedfs` and
-commit the corresponding metadata to `iceberg-catalog`. The catalog resolves
+FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
+for discovery; it does not manage tables or generate data. Spark remains
+available for separate ETL workflows that write Iceberg data files to
+`seaweedfs` and commit metadata to `iceberg-catalog`. The catalog resolves
 registered table names, storage locations, schemas, and snapshots; `seaweedfs`
 also stores optional standalone Parquet comparison files. A physical dataset
 is not an API table unless it is registered and has a supported
@@ -111,10 +120,9 @@ is not an API table unless it is registered and has a supported
 ### 3.2 TableDefinition example
 
 A `TableDefinition` is the application-level contract for a table: it describes
-its columns and domains, business key, and partitioning. The catalog
-API returns this metadata, and the generator and table operations use it to
-validate and work with registered tables. Here is a shortened excerpt of the
-real `aggregated_risk` definition:
+its columns and domains, business key, and partitioning. The catalog API returns
+this metadata for discovery. Here is a shortened excerpt of the real
+`aggregated_risk` definition:
 
 ```python
 AGGREGATED_RISK_TABLE = TableDefinition(
@@ -140,7 +148,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
 )
 ```
 
-See the complete [`aggregated_risk` TableDefinition](src/tables/aggregated_risk/table.py)
+See the complete [`aggregated_risk` TableDefinition](packages/tables/src/tables/aggregated_risk/table.py)
 for all columns and their domains.
 
 ### 3.3 Bucket layout
@@ -177,7 +185,7 @@ the way to access them, for services without an HTTP API) are:
 
 | Docker service | Purpose | Local endpoints / access |
 |---|---|---|
-| `query-api` | Table catalog, table management, data generation, and query API | [API docs](http://localhost:8000/docs); API base `http://localhost:8000` |
+| `query-api` | Catalog discovery and Iceberg query API | [API docs](http://localhost:8000/docs); API base `http://localhost:8000` |
 | `iceberg-catalog` | Apache Iceberg REST catalog | REST API `http://localhost:8181` |
 | `seaweedfs` | S3-compatible object storage and management interfaces | S3 API `http://localhost:8333`; filer UI [http://localhost:8888](http://localhost:8888); master UI/API [http://localhost:9333](http://localhost:9333); volume server `http://localhost:18080` |
 | `spark` | Spark SQL client configured for the Iceberg REST catalog and SeaweedFS | No host port/API; run commands with `docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql` |
@@ -214,7 +222,7 @@ benchmark: results depend on data size, cache state, and the environment.
 
 Configure the S3 credentials and endpoint before running the notebooks; see
 [Docker and S3 setup](docs/docker-setup.md). The project dependencies can be
-installed with `uv sync`.
+installed with `uv sync --all-packages`.
 
 ## 6. Cheat sheet
 
@@ -222,7 +230,7 @@ installed with `uv sync`.
 
 | Command | Purpose |
 |---|---|
-| `uv sync` | Install the project and its dependencies. |
+| `uv sync --all-packages` | Install all workspace packages and development tools. |
 
 
 ### 6.2 Starting the service 
@@ -250,25 +258,6 @@ The reported record size sums the fixed-width type sizes and declared string
 lengths, assuming ASCII text; it does not include Arrow or storage-format
 overhead. Variable-width string and binary columns need a declared length for
 this estimate.
-
-#### Table management
-
-| Endpoint | Purpose |
-|---|---|
-| `PUT /tables?table_name=...&namespace=...` | Create a table from its `TableDefinition` through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
-| `DELETE /tables?table_name=...&namespace=...` | Delete a registered table through Spark Connect. `table_name` defaults to `aggregated_risk`; `namespace` defaults to `curated`. |
-
-The local Spark Connect server is available to host clients at
-`sc://localhost:15002`. The API container connects to it at
-`sc://spark:15002` (configured with `SPARK_CONNECT_URL`). These are Spark
-Connect client URLs, not HTTP API routes. PyIceberg remains in use for catalog
-reads, while table management and data-generator writes use Spark Connect.
-
-#### Data generator
-
-| Endpoint | Purpose |
-|---|---|
-| `POST /tables/data?table_name=...` | Generate and write data for a TableDefinition partition. |
 
 #### Queries
 

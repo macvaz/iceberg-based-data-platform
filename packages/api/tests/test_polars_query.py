@@ -1,6 +1,6 @@
 import polars as pl
 
-from tests.helpers.polars_query import PolarsQuery
+from .helpers.polars_query import PolarsQuery
 
 
 def test_query_filters_sorts_and_projects_columns() -> None:

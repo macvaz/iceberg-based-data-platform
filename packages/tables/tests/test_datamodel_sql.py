@@ -1,7 +1,6 @@
 import unittest
 
 import pyarrow as pa
-
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.sql import create_table_ddl
 

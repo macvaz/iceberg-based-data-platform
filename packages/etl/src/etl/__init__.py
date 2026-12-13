@@ -1,1 +1,1 @@
-"""ETL examples for partitioned datasets and Iceberg tables."""
+"""ETL jobs and Spark-native data generation utilities."""

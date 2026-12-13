@@ -1,14 +1,13 @@
-"""Mutate Iceberg catalog tables through the Spark Connect server."""
+"""Manage Iceberg tables through the configured Spark Connect catalog."""
 
 from __future__ import annotations
 
 import os
 
-from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.connect.functions import lit
-
 from commons.datamodel.definitions import TableDefinition
 from commons.datamodel.sql import create_table_ddl
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.connect.functions import lit
 
 SPARK_CATALOG = "lake"
 
@@ -34,7 +33,7 @@ class SparkConnectTableNotFoundError(LookupError):
 
 
 class SparkConnectCatalog:
-    """Mutate Iceberg tables in Spark's configured REST catalog."""
+    """Create, drop, and write Iceberg tables via Spark Connect."""
 
     def __init__(self, connect_url: str | None = None) -> None:
         self.connect_url = connect_url or os.getenv(
@@ -45,16 +44,14 @@ class SparkConnectCatalog:
         """Create a table from a definition and return its catalog location."""
         spark = SparkSession.builder.remote(self.connect_url).getOrCreate()
         catalog = _quote_identifier(SPARK_CATALOG)
-        namespace_parts = namespace.split(".")
         qualified_namespace = ".".join(
-            _quote_identifier(part) for part in namespace_parts
+            _quote_identifier(part) for part in namespace.split(".")
         )
         qualified_table = (
             f"{catalog}.{qualified_namespace}.{_quote_identifier(definition.name)}"
         )
 
         spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {catalog}.{qualified_namespace}")
-
         spark.sql(create_table_ddl(definition, namespace, catalog=SPARK_CATALOG))
 
         description = spark.sql(f"DESCRIBE TABLE EXTENDED {qualified_table}")
@@ -109,8 +106,7 @@ class SparkConnectCatalog:
         if mode == "overwrite":
             dataframe.writeTo(qualified_table).overwrite(lit(True))
         else:
-            # "create" preserves its existing semantics: reject tables with
-            # snapshots, then write the initial rows as an append.
+            # "create" rejects existing snapshots, then writes initial rows.
             dataframe.writeTo(qualified_table).append()
 
 

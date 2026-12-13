@@ -6,10 +6,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import duckdb
-
 from api.queries.iceberg import IcebergQuery
 
-NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
+NOTEBOOKS = Path(__file__).resolve().parents[3] / "notebooks"
 
 
 class IcebergNotebookTests(unittest.TestCase):
@@ -44,6 +43,7 @@ class IcebergNotebookTests(unittest.TestCase):
         self.enterContext(
             patch.object(IcebergQuery, "_get_connection", return_value=self.connection)
         )
+
     @staticmethod
     def code_cells(name):
         notebook = json.loads((NOTEBOOKS / name).read_text())
