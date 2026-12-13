@@ -200,9 +200,11 @@ flowchart LR
 
     SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
 
-    PlatformLegend["Docker containers"]
-    JobsLegend["Spark jobs"]
-    PlatformLegend ~~~ JobsLegend
+    subgraph ColorKey[" "]
+        direction LR
+        PlatformLegend["Docker containers"]
+        JobsLegend["Spark jobs"]
+    end
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
@@ -211,13 +213,14 @@ flowchart LR
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
-    classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:12px,padding:2px
-    classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:12px,padding:2px
+    classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:8px,padding:0px
+    classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:8px,padding:0px
     class API,Catalog,SeaweedFS outer
     class SparkDML,SparkDDL sparkJob
     class PlatformLegend platformLegend
     class JobsLegend jobsLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
+    style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px
 ```
 
 Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
