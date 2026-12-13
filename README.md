@@ -1,7 +1,5 @@
 # Lakehouse architecture with random access
 
-A benchmarking project for evaluating random-access and filtered Iceberg query performance across query engines and object storage.
-
 ## Index
 
 1. [Description](#1-description)
@@ -13,10 +11,10 @@ A benchmarking project for evaluating random-access and filtered Iceberg query p
 
 ## 1. Description
 
-This project explores a lakehouse architecture that uses Apache Iceberg as its
-only table format and a shared data model.
+This project explores a **lakehouse architecture** that uses Apache Iceberg as its 
+table format and catalog. 
 
-The data platform supports two distinct access patterns:
+This Iceberg-based data platform supports two distinct access patterns:
 
 * **Batch writes:** Spark ETL jobs add data during overnight processing.
 * **Random reads:** DuckDB serves infrequent, low-concurrency random lookups for
@@ -91,6 +89,10 @@ flowchart TD
     etl --> tables
     tables --> commons
 ```
+
+`commons` provides generic metadata-driven classes and utilities. `tables` builds on it
+to define adhoc tabke definitions to work with, while `api` and `etl` both use `tables` and `commons`
+for query/discovery and Spark data operations, respectively.
 
 ## 2. Technologies
 
