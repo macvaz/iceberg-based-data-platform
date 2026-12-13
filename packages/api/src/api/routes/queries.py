@@ -1,4 +1,4 @@
-"""Iceberg table query routes."""
+"""DuckDB table query routes."""
 
 from __future__ import annotations
 
@@ -6,16 +6,15 @@ import duckdb
 from fastapi import APIRouter, HTTPException, Query
 
 from ..models import QueryResponse
-from ..queries.base import QueryBase
-from ..queries.iceberg import IcebergQuery
+from ..queries.duckdb_query import DuckDBQuery
+from ..queries.helpers import parse_column_value
 from ..services.common import (
     CATALOG_NAMESPACE,
     require_table_definition,
 )
 
 router = APIRouter()
-query_values = QueryBase()
-iceberg_query = IcebergQuery()
+duckdb_query = DuckDBQuery()
 
 
 def execute_query(
@@ -32,20 +31,20 @@ def execute_query(
         if not raw_value:
             raise HTTPException(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
-            )
+        )
         try:
-            column_values[column] = query_values.parse_column_value(column, raw_value)
+            column_values[column] = parse_column_value(column, raw_value)
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     columns = (
         None if requested_columns is None else list(dict.fromkeys(requested_columns))
     )
-    iceberg_filter = " AND ".join(
+    query_filter = " AND ".join(
         f"{column} == {value!r}" for column, value in column_values.items()
     )
     try:
-        table, elapsed = iceberg_query.query(
+        table, elapsed = duckdb_query.query(
             table_name=table_name,
             namespace=namespace,
             column_values=column_values,
@@ -54,14 +53,14 @@ def execute_query(
         )
     except duckdb.CatalogException as error:
         raise HTTPException(
-            status_code=404, detail=f"Iceberg table not registered: {table_name}"
+            status_code=404, detail=f"Table not registered: {table_name}"
         ) from error
     except (duckdb.BinderException, duckdb.ConversionException) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     return QueryResponse(
         table=table_name,
-        iceberg_filter=iceberg_filter,
+        iceberg_filter=query_filter,
         execution_time_ms=elapsed * 1000,
         row_count=table.num_rows,
         column_count=table.num_columns,

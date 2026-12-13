@@ -1,4 +1,4 @@
-"""Query Iceberg tables through DuckDB."""
+"""Query tables through DuckDB."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ import duckdb
 from commons.env import get_s3_storage_options, load_env_file
 
 
-class IcebergQuery:
-    """Execute scalar lookups against Iceberg tables with DuckDB."""
+class DuckDBQuery:
+    """Execute table queries with DuckDB."""
 
     def __init__(self) -> None:
         self._connection: Any | None = None
@@ -93,7 +93,7 @@ class IcebergQuery:
         limit: int | None,
         namespace: str = "curated",
     ):
-        """Filter and project an Iceberg table, returning its Arrow result."""
+        """Filter and project a catalog table, returning its Arrow result."""
         with self._connection_lock:
             connection = self._get_connection()
             projection = (

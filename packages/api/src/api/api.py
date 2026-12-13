@@ -9,17 +9,17 @@ import uvicorn
 from fastapi import FastAPI
 
 from .routes.catalog import router as catalog_router
-from .routes.queries import iceberg_query
+from .routes.queries import duckdb_query
 from .routes.queries import router as queries_router
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Close the retained Iceberg query connection on shutdown."""
+    """Close the retained DuckDB query connection on shutdown."""
     try:
         yield
     finally:
-        iceberg_query.close()
+        duckdb_query.close()
 
 
 api = FastAPI(

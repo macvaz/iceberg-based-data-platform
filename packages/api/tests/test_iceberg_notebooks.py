@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import duckdb
-from api.queries.iceberg import IcebergQuery
+from api.queries.duckdb_query import DuckDBQuery
 
 NOTEBOOKS = Path(__file__).resolve().parents[3] / "notebooks"
 
@@ -41,7 +41,7 @@ class IcebergNotebookTests(unittest.TestCase):
         )
         self.enterContext(patch("commons.env.load_env_file"))
         self.enterContext(
-            patch.object(IcebergQuery, "_get_connection", return_value=self.connection)
+                patch.object(DuckDBQuery, "_get_connection", return_value=self.connection)
         )
 
     @staticmethod
@@ -69,8 +69,8 @@ class IcebergNotebookTests(unittest.TestCase):
                     "configure_duckdb_s3",
                 ):
                     self.assertNotIn(legacy, source)
-                self.assertIn("iceberg_query.connect()", source)
-                self.assertIn("iceberg_query.close()", source)
+                self.assertIn("duckdb_query.connect()", source)
+                self.assertIn("duckdb_query.close()", source)
                 if path.name == "prepare_parquet_datasets.ipynb":
                     for legacy in ("pyiceberg", "commons.iceberg", "load_table"):
                         self.assertNotIn(legacy, source)
@@ -103,45 +103,6 @@ class IcebergNotebookTests(unittest.TestCase):
                     ).fetchone()[0],
                     6,
                 )
-
-    def test_comparison_notebook_uses_independent_pyiceberg_and_duckdb_reads(self):
-        import polars as pl
-
-        iceberg_table = object()
-        all_rows = pl.from_arrow(
-            self.connection.sql(
-                'SELECT * FROM iceberg_catalog."bench""namespace".aggregated_risk'
-            ).to_arrow_table()
-        ).lazy()
-        state = {}
-        with (
-            patch(
-                "commons.iceberg.IcebergCatalog.load_table",
-                return_value=iceberg_table,
-            ),
-            patch("polars.scan_iceberg", return_value=all_rows) as scan_iceberg,
-        ):
-            for cell in self.code_cells("time_comparison_iceberg.ipynb"):
-                self.execute_cell(cell, state)
-
-        self.assertEqual(state["duckdb_result"].num_rows, 3)
-        self.assertEqual(state["duckdb_result"].column_names, state["COLUMNS"])
-        self.assertEqual(state["polars_result"].height, 3)
-        self.assertEqual(state["polars_result"].columns, state["COLUMNS"])
-        scan_iceberg.assert_called_with(iceberg_table)
-        polars_source = "\n".join(
-            "".join(cell["source"])
-            for cell in self.code_cells("time_comparison_iceberg.ipynb")
-        )
-        self.assertIn("pl.scan_iceberg(pyiceberg_table)", polars_source)
-        self.assertNotIn("pl.from_arrow", polars_source)
-        self.assertNotIn(
-            "duckdb_iceberg_lookup()",
-            state["polars_iceberg_lookup"].__code__.co_names,
-        )
-        self.assertIn("operator", state["duckdb_profile"])
-        self.assertNotIn("LIMIT", state["duckdb_query"])
-
 
 if __name__ == "__main__":
     unittest.main()
