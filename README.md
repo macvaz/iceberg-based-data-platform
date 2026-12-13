@@ -204,7 +204,7 @@ flowchart TB
         subgraph SparkService["<b>SPARK</b>"]
             direction TB
             SparkDML["DML<br/><br/>business ETL"]
-            SparkDDL["DDL<br/><br/>table maintenance: <br/> - creation<br/> - compaction"]
+            SparkDDL["<span style='font-size:14px'>DDL</span><br/><br/>table maintenance: <br/> - creation<br/> - compaction"]
         end
 
         SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
