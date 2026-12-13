@@ -178,7 +178,8 @@ The metadata contract can drive generic tools such as:
 * **Data generators** that create schema-valid records using column domains and
   business keys.
 * **DDL and schema generators** that produce table-creation statements and
-  schema operations from column and partition metadata.
+  schema operations from column and partition metadata. Other maintenance operations 
+  like file compaction are also included here. 
 * **DML update commands** that use declared business keys and column metadata
   to build consistent updates or merges.
 
@@ -193,29 +194,30 @@ flowchart LR
 
     subgraph SparkService["<b>SPARK</b>"]
         direction TB
-        SparkBusiness["Business<br/>jobs"]
-        SparkOperational["Operational<br/>jobs<br/>(table creation)"]
+        SparkDML["DML<br/><br/>business ETL"]
+        SparkDDL["DDL<br/><br/>table maintenance: <br/> - creation<br/> - compaction"]
     end
 
     SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
 
-    subgraph ColorKey["<b>COLOR KEY</b>"]
-        direction TB
-        PlatformLegend["Docker containers"]
-        JobsLegend["Spark jobs"]
-    end
+    PlatformLegend["Docker containers"]
+    JobsLegend["Spark jobs"]
+    PlatformLegend ~~~ JobsLegend
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
     SparkService -->|"commits Iceberg metadata"| Catalog
-    SparkService -->|"writes table files (S3)"| SeaweedFS
+    SparkService -->|"writes table files / <br/> compact table files"| SeaweedFS
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
-    class API,Catalog,SeaweedFS,PlatformLegend outer
-    class SparkBusiness,SparkOperational,JobsLegend sparkJob
+    classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:12px,padding:2px
+    classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:12px,padding:2px
+    class API,Catalog,SeaweedFS outer
+    class SparkDML,SparkDDL sparkJob
+    class PlatformLegend platformLegend
+    class JobsLegend jobsLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
-    style ColorKey fill:#ffffff,stroke:#ffffff
 ```
 
 Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
