@@ -365,7 +365,7 @@ bin/start-docker-compose.sh
 ```
 
 
-### 6.5 ETL table operations
+### 6.5 Spark jobs
 
 With the workspace dependencies installed and Spark Connect available at
 `SPARK_CONNECT_URL` (default `sc://localhost:15002`), use the ETL CLI to manage
