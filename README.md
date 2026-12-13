@@ -323,7 +323,26 @@ Complete serive is define in a docker compose
 | `bin/create-s3-catalog.sh` | Create configured S3 bucket (only first time) |
 | `bin/stop-docker-compose.sh` | Stop the local S3 service |
 
-### 6.3 FastAPI REST endpoints
+### 6.3 Running Spark jobs
+
+With the workspace dependencies installed and Spark Connect available at
+`SPARK_CONNECT_URL` (default `sc://localhost:15002`), use the ETL CLI to manage
+registered tables and generate synthetic data:
+
+```bash
+uv run --package jobs jobs create-table aggregated_risk --namespace curated
+uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
+uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
+uv run --package jobs jobs drop-table aggregated_risk --namespace curated
+```
+
+`--month` is required when generating data for a table partitioned by month.
+The generation command supports `append`, `overwrite`, and `create` write modes
+(`append` is the default).
+The `merge` command generates 1,000 rows (including the default holder) and
+merges them into the registered table using its business key.
+
+### 6.4 Using REST endpoints
 
 All FastAPI REST endpoints are available here: [API documentation](http://localhost:8000/docs) 
 
@@ -345,7 +364,7 @@ this estimate.
 |---|---|
 | `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `holder_id`; `values` defaults to `ESO12600332`. |
 
-### 6.4 Local S3 deployment
+### 6.5 Working with local S3 server
 
 Start the local SeaweedFS and API containers, load host credentials and endpoint settings, and provision the catalog bucket:
 
@@ -364,26 +383,6 @@ aws s3 ls
 bin/start-docker-compose.sh
 ```
 
-
-### 6.5 Spark jobs
-
-With the workspace dependencies installed and Spark Connect available at
-`SPARK_CONNECT_URL` (default `sc://localhost:15002`), use the ETL CLI to manage
-registered tables and generate synthetic data:
-
-```bash
-uv run --package jobs jobs create-table aggregated_risk --namespace curated
-uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
-uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
-uv run --package jobs jobs drop-table aggregated_risk --namespace curated
-```
-
-`--month` is required when generating data for a table partitioned by month.
-The generation command supports `append`, `overwrite`, and `create` write modes
-(`append` is the default).
-The `merge` command generates 1,000 rows (including the default holder) and
-merges them into the registered table using its business key.
-
 ### 6.6 Opencode
 
 This repository includes a project-level OpenCode configuration in
@@ -391,9 +390,4 @@ This repository includes a project-level OpenCode configuration in
 context limits, automatic compaction settings, and how the project configuration
 is applied.
 
-| Package | Responsibility |
-|---|---|
-| `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
-| `commons` | Shared data model and SQL helpers, Iceberg catalog/environment utilities, and Arrow-based synthetic data generation |
-| `jobs` | Spark-based DataFrame generation and ETL helpers |
-| `datamodel` | Registered table definitions, domains, and table registry |
+
