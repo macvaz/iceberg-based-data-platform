@@ -211,6 +211,7 @@ flowchart LR
     API -->|"reads table data (S3)"| SeaweedFS
     SparkService -->|"commits Iceberg metadata"| Catalog
     SparkService -->|"writes table files / <br/> compact table files"| SeaweedFS
+    Catalog ~~~ ColorKey
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
@@ -220,7 +221,7 @@ flowchart LR
     class SparkDML,SparkDDL sparkJob
     class PlatformLegend platformLegend
     class JobsLegend jobsLegend
-    style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
+    style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,padding:16px
     style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px,padding:2px
 ```
 
