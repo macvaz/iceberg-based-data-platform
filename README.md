@@ -90,8 +90,8 @@ The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAP
 
 ```mermaid
 flowchart LR
-    API["<b>QUERY-API</b><br/><br/>FastAPI / DuckDB"]
-    Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg REST catalog<br/>table metadata and snapshots"]
+    API["<b>QUERY-API</b><br/><br/>FastAPI <br /> DuckDB"]
+    Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg <br/>REST catalog"]
 
     subgraph SparkService["<b>SPARK</b>"]
         direction TB
@@ -100,7 +100,7 @@ flowchart LR
     end
 
     subgraph Storage["<b>STORAGE</b>"]
-        SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3-compatible object store"]
+        SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
     end
 
     API -->|"reads table metadata"| Catalog
