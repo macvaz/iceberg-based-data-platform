@@ -91,7 +91,7 @@ The registered `aggregated_risk` Iceberg table is partitioned by `month`. FastAP
 ```mermaid
 flowchart LR
     API["<b>QUERY-API</b><br/><br/>FastAPI <br /> DuckDB"]
-    Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg <br/>REST catalog"]
+    Catalog["<b>ICEBERG <br/>CATALOG</b><br/><br/>REST catalog"]
 
     subgraph SparkService["<b>SPARK</b>"]
         direction TB
