@@ -31,6 +31,8 @@ IDENTIFICATION_ERROR = "identification_error"
 # Table-wise literals
 # ---------------------------------------------------------------------------
 TABLE_NAME = "aggregated_risk"
+DEFAULT_MONTH = 202603
+DEFAULT_HOLDER_ID = "ESO12600332"
 TABLE_DESC = (
     "CIR aggregated risk report: one row per holder, data date and combination "
     "of the dimension columns. Amounts in thousand EUR."

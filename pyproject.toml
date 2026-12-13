@@ -11,6 +11,7 @@ dev = [
     "ipykernel>=7.0.0",
     "ipython>=9.0.0",
     "polars>=2.1.0",
+    "polars-iceberg>=0.1.0",
     "pytest>=8.0.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",

@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from etl.jobs.operations.data_generator import generate_and_write
+from tables.aggregated_risk.constants import DEFAULT_HOLDER_ID, HOLDER_ID
 
 
 class DataGeneratorJobTests(unittest.TestCase):
@@ -38,7 +39,10 @@ class DataGeneratorJobTests(unittest.TestCase):
         self.assertEqual(result, "written")
         generate_dataframe.assert_called_once()
         self.assertEqual(generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY))
-        self.assertEqual(generate_dataframe.call_args.kwargs["field_values"], {"month": (202603,)})
+        self.assertEqual(
+            generate_dataframe.call_args.kwargs["field_values"],
+            {"month": (202603,), HOLDER_ID: (DEFAULT_HOLDER_ID,)},
+        )
         self.assertEqual(generate_dataframe.call_args.kwargs["seed"], 7)
         catalog.write.assert_called_once_with(
             "aggregated_risk", "curated", dataframe, mode="overwrite"

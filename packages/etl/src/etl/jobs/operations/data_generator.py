@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pyspark.sql import SparkSession
+from tables.aggregated_risk.constants import DEFAULT_HOLDER_ID, HOLDER_ID
 from tables.registry import get_table_definition
 
 from etl.data_generator.generate import generate_dataframe
@@ -31,7 +32,7 @@ def generate_and_write(
         year, month_number = divmod(month, 100)
         if year < 1 or not 1 <= month_number <= 12:
             raise ValueError("month must be in YYYYMM format")
-        field_values = {"month": (month,)}
+        field_values = {"month": (month,), HOLDER_ID: (DEFAULT_HOLDER_ID,)}
     else:
         if month is not None:
             raise ValueError("month can only be used with a month-partitioned table")

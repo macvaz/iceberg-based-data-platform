@@ -21,8 +21,8 @@ class IcebergNotebookTests(unittest.TestCase):
             """
             CREATE TABLE iceberg_catalog."bench""namespace".aggregated_risk AS
             SELECT * FROM (VALUES
-                (202603, 'ES00000029B', TIMESTAMP '2026-03-01', 'P1', 42),
-                (202603, 'ES00000029B', TIMESTAMP '2026-03-01', 'P1', 42),
+                (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
+                (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
                 (202603, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
                 (202603, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
                 (202603, 'US768685479', TIMESTAMP '2026-03-03', 'P3', 200),
@@ -41,7 +41,7 @@ class IcebergNotebookTests(unittest.TestCase):
         )
         self.enterContext(patch("commons.env.load_env_file"))
         self.enterContext(
-                patch.object(DuckDBQuery, "_get_connection", return_value=self.connection)
+            patch.object(DuckDBQuery, "_get_connection", return_value=self.connection)
         )
 
     @staticmethod
@@ -69,8 +69,12 @@ class IcebergNotebookTests(unittest.TestCase):
                     "configure_duckdb_s3",
                 ):
                     self.assertNotIn(legacy, source)
-                self.assertIn("duckdb_query.connect()", source)
-                self.assertIn("duckdb_query.close()", source)
+                self.assertIn("duckdb_runner.connect()", source)
+                self.assertIn("duckdb_runner.close()", source)
+                if path.name == "time_comparison_iceberg.ipynb":
+                    self.assertIn("duckdb_runner = DuckDBQuery()", source)
+                    self.assertIn("duckdb_sql = (", source)
+                    self.assertIn("connection.sql(duckdb_sql,", source)
                 if path.name == "prepare_parquet_datasets.ipynb":
                     for legacy in ("pyiceberg", "commons.iceberg", "load_table"):
                         self.assertNotIn(legacy, source)
@@ -82,6 +86,8 @@ class IcebergNotebookTests(unittest.TestCase):
         cells = self.code_cells("prepare_parquet_datasets.ipynb")
         state = {}
         self.execute_cell(cells[0], state)
+        self.assertEqual(state["MONTH_VALUE"], 202603)
+        self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],
             "s3://notebook-bucket/staging/parquet/aggregated_risk.parquet",

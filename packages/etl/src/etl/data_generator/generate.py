@@ -29,7 +29,8 @@ def generate_dataframe(
         for column in definition.columns
         if column.domain or column.domain_expr
     }
-    overridden = declared & field_values.keys()
+    business_keys = set(definition.business_key or ())
+    overridden = (declared & field_values.keys()) - business_keys
     if overridden:
         raise ValueError(
             "Cannot override declared column domains or expressions: "
@@ -63,9 +64,14 @@ def generate_dataframe(
         group_count = (row_count + max_records - 1) // max_records
         for name in definition.business_key:
             column = columns_by_name[name]
-            domain = fixed_values.get(name) or helpers.column_domain(
+            declared_domain = helpers.column_domain(
                 column, group_count, seed, is_business_key=True
             )
+            fixed_domain = fixed_values.get(name)
+            if fixed_domain is not None and name in declared:
+                domain = fixed_domain + (declared_domain or [])
+            else:
+                domain = fixed_domain or declared_domain
             if domain is None:
                 domain = helpers.synthetic_key_domain(column, max(group_count, 1))
                 if column.nullable:

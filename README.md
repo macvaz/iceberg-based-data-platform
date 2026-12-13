@@ -272,18 +272,28 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 
 ## 5. Notebooks
 
-The notebook provides a hands-on example of querying the catalog-registered
-Iceberg table:
+These notebooks provide hands-on examples of querying and preparing data from
+the catalog-registered Iceberg table:
 
 | Notebook | What it covers |
 |---|---|
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Compares Polars/PyIceberg and DuckDB reads of the current Iceberg table. |
+| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 
-The notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
-storage. The notebook's sample month and holder ID are set in the
-cells, so adjust them to match the data you have loaded. Its displayed elapsed
-times are useful for exploring the access paths, but are not a controlled
+Both notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
+storage. Their sample month and holder ID are set in the cells, so adjust them
+to match the data you have loaded. Displayed elapsed times are useful for
+exploring the access paths, but are not a controlled
 benchmark: results depend on data size, cache state, and the environment.
+
+In the lookup recorded in `time_comparison_iceberg.ipynb`, Polars and DuckDB
+returned the same eight rows and had close median runtimes (30.39 ms and
+28.75 ms, respectively), with overlapping run ranges. These measurements do
+not establish a consistent performance winner. **DuckDB's smaller engine
+footprint and SQL-oriented interface are separate selection benefits**, not
+explanations for its runtime. PyArrow is still used by project catalog, schema,
+and data-generation paths; reducing or removing it is future work and is not
+part of the current engine choice.
 
 Configure the S3 credentials and endpoint before running the notebooks; see
 [Docker and S3 setup](docs/docker-setup.md). The project dependencies can be

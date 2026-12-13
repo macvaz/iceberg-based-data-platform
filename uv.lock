@@ -947,6 +947,7 @@ dev = [
     { name = "ipykernel" },
     { name = "ipython" },
     { name = "polars" },
+    { name = "polars-iceberg" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "ty" },
@@ -959,6 +960,7 @@ dev = [
     { name = "ipykernel", specifier = ">=7.0.0" },
     { name = "ipython", specifier = ">=9.0.0" },
     { name = "polars", specifier = ">=2.1.0" },
+    { name = "polars-iceberg", specifier = ">=0.1.0" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ty", specifier = ">=1.2.0" },
@@ -1605,6 +1607,22 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b9/da/c27daf205a824f89f71172a75ad0098c5837a5a31ddeaac7f8737ea8574b/polars-2.1.0.tar.gz", hash = "sha256:9eee488d6e10773c028753dfc8dac647fd60a708108dcb818a733e85d33df253", size = 811508, upload-time = "2026-10-25T18:00:33.43Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d5/d4/e696a46c74ec8cac6434764deaf72f7edcc2e91c2145a9b3f61900a7aa7a/polars-2.1.0-py3-none-any.whl", hash = "sha256:63c50ce3533f5a03d17c3a2a24f1d0e0c7eda98fbde4268a3cba900d34060e67", size = 911474, upload-time = "2026-10-25T17:58:26.863Z" },
+]
+
+[[package]]
+name = "polars-iceberg"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f5/fa/7c9f84adba86251b4d47ea429ed413b649fbb03e1ded09a16f4a1a492ed4/polars_iceberg-0.1.1.tar.gz", hash = "sha256:255afe7a3b3ea7937369ba0eab4008ff601f011b65c9288f61932de80db71b03", size = 539161, upload-time = "2026-11-24T07:40:18.309Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f4/6f/fd73b82726067256307f417ca73175f0db885ca79050d0981b785fc0f03e/polars_iceberg-0.1.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:c592a4275c9a5b439b43bc6b5a5f4a85d30565c9332ad58abc59d9a174fe5537", size = 1087324, upload-time = "2026-11-24T07:40:06.772Z" },
+    { url = "https://files.pythonhosted.org/packages/04/bb/900d4b7fa8499cc4692bfaa9094a08ced60c5f1ec78e0ba182e31dc17c31/polars_iceberg-0.1.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:0d4fd91cccfb775d6c9e237668d97ebacb833c84c26f16e7a5670d5f1854495d", size = 992949, upload-time = "2026-11-24T07:40:08.211Z" },
+    { url = "https://files.pythonhosted.org/packages/24/5b/6ce3facdd0c8d38571ddc11904f396ac66d25a9f001bb698d99162082f1b/polars_iceberg-0.1.1-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:ca3124a55ccbecfcb279d95982f0505a51d38ebcbece44df1a6a15bc4088fa0b", size = 1114566, upload-time = "2026-11-24T07:40:09.438Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/85/bb27b85efd2f26b0236391b9f76b9a460f9e50e08e3aec989500fbb83f1f/polars_iceberg-0.1.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2f308ef4ad97417ac90276d1d17376fcadee0591a0b3cd6fd192234c6dab0fe8", size = 1169401, upload-time = "2026-11-24T07:40:10.773Z" },
+    { url = "https://files.pythonhosted.org/packages/62/dd/71de4daedbda91739ce67f15e2dbbeab15792b7e7b3dc454d83c1f39a8e1/polars_iceberg-0.1.1-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:6d8141bd9aaf6d0114c0a9e3ce57d63c5411511791dbcfcf6c01c1182ea9cb0a", size = 1278694, upload-time = "2026-11-24T07:40:12.193Z" },
+    { url = "https://files.pythonhosted.org/packages/26/60/10c65140aca92040a86a04e34caad0b3b6617b37a5b72a794d7ac9df57d9/polars_iceberg-0.1.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:f273c4c9846cf54f950c4a108a43256578567bc30daba2076e603ecd384057c4", size = 1374132, upload-time = "2026-11-24T07:40:13.588Z" },
+    { url = "https://files.pythonhosted.org/packages/21/e0/3b2a5e0faa34dcc04c096ddc20d7e455af2b8c65b86368f989775a8906af/polars_iceberg-0.1.1-cp310-abi3-win_amd64.whl", hash = "sha256:2ca215eea2cef3886d4db186610ad33a373869861ad93593844f4bf76fb4cd68", size = 954963, upload-time = "2026-11-24T07:40:14.882Z" },
+    { url = "https://files.pythonhosted.org/packages/72/3f/eb7404924af1ea4d48fe088d6090f444d1577c9e7404457abebab31ade48/polars_iceberg-0.1.1-cp310-abi3-win_arm64.whl", hash = "sha256:e3d43a29f0250619b51cc5f6dd4d64c39c7fa64f4623277b4db6d7cac272de76", size = 905275, upload-time = "2026-11-24T07:40:16.355Z" },
 ]
 
 [[package]]

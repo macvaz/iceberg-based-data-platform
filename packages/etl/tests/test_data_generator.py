@@ -1,5 +1,6 @@
 import unittest
 
+from tables.aggregated_risk.constants import DEFAULT_HOLDER_ID, DEFAULT_MONTH, HOLDER_ID
 from tables.registry import get_table_definition
 
 
@@ -23,7 +24,10 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 spark,
                 get_table_definition("aggregated_risk"),
                 row_count=10,
-                field_values={"month": (202603,)},
+                field_values={
+                    "month": (DEFAULT_MONTH,),
+                    HOLDER_ID: (DEFAULT_HOLDER_ID,),
+                },
                 seed=11,
             )
 
@@ -34,6 +38,15 @@ class SparkDataGeneratorTests(unittest.TestCase):
             # simply "timestamp". Iceberg maps it to required timestamptz.
 
             self.assertIs(type(timestamp_type), TimestampType)
+
+            self.assertIn(
+                DEFAULT_HOLDER_ID,
+                {row[HOLDER_ID] for row in dataframe.select(HOLDER_ID).collect()},
+            )
+            self.assertEqual(
+                {row["month"] for row in dataframe.select("month").collect()},
+                {DEFAULT_MONTH},
+            )
 
             self.assertNotIsInstance(timestamp_type, TimestampNTZType)
 
