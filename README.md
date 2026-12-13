@@ -188,18 +188,7 @@ infrequent, low-concurrency random reads with filtering and projection
 pushdown.
 
 ```mermaid
-flowchart LR
-    API["<b>QUERY-API</b><br/><br/>FastAPI <br /> DuckDB"]
-    Catalog["<b>ICEBERG-<br/>CATALOG</b><br/><br/>REST catalog"]
-
-    subgraph SparkService["<b>SPARK</b>"]
-        direction TB
-        SparkDML["DML<br/><br/>business ETL"]
-        SparkDDL["DDL<br/><br/>table maintenance: <br/> - creation<br/> - compaction"]
-    end
-
-    SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
-
+flowchart TB
     subgraph ColorKey[" "]
         direction LR
         PlatformLegend["Docker containers"]
@@ -207,11 +196,25 @@ flowchart LR
         PlatformLegend ~~~ JobsLegend
     end
 
-    API -->|"reads table metadata"| Catalog
-    API -->|"reads table data (S3)"| SeaweedFS
-    SparkService -->|"commits Iceberg metadata"| Catalog
-    SparkService -->|"writes table files / <br/> compact table files"| SeaweedFS
-    Catalog ~~~ ColorKey
+    subgraph DataFlow[" "]
+        direction LR
+        API["<b>QUERY-API</b><br/><br/>FastAPI <br /> DuckDB"]
+        Catalog["<b>ICEBERG-<br/>CATALOG</b><br/><br/>REST catalog"]
+
+        subgraph SparkService["<b>SPARK</b>"]
+            direction TB
+            SparkDML["DML<br/><br/>business ETL"]
+            SparkDDL["DDL<br/><br/>table maintenance: <br/> - creation<br/> - compaction"]
+        end
+
+        SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
+
+        API -->|"reads table metadata"| Catalog
+        API -->|"reads table data (S3)"| SeaweedFS
+        SparkService -->|"commits Iceberg metadata"| Catalog
+        SparkService -->|"writes table files / <br/> compact table files"| SeaweedFS
+    end
+    ColorKey ~~~ DataFlow
 
     classDef outer fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
@@ -223,6 +226,7 @@ flowchart LR
     class JobsLegend jobsLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,padding:16px
     style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px,padding:2px
+    style DataFlow fill:transparent,stroke:transparent
 ```
 
 Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
