@@ -1,14 +1,14 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from etl.jobs.data_generator import generate_and_merge, generate_and_write
-from tables.aggregated_risk.constants import (
+from datamodel.aggregated_risk.constants import (
     DEFAULT_HOLDER_ID,
     DEFAULT_MONTH,
     HOLDER_ID,
     MONTH,
 )
-from tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from jobs.data_generator import generate_and_merge, generate_and_write
 
 
 class DataGeneratorJobTests(unittest.TestCase):
@@ -20,9 +20,9 @@ class DataGeneratorJobTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "YYYYMM"):
             generate_and_write("aggregated_risk", row_count=10, month=202613)
 
-    @patch("etl.jobs.data_generator.generate_dataframe")
-    @patch("etl.jobs.data_generator.SparkConnectCatalog")
-    @patch("etl.jobs.data_generator.SparkSession")
+    @patch("jobs.data_generator.job.generate_dataframe")
+    @patch("jobs.data_generator.job.SparkConnectCatalog")
+    @patch("jobs.data_generator.job.SparkSession")
     def test_generates_and_writes_partitioned_data(
         self, spark_session, catalog_type, generate_dataframe
     ):
@@ -54,10 +54,10 @@ class DataGeneratorJobTests(unittest.TestCase):
             "aggregated_risk", "curated", dataframe, mode="overwrite"
         )
 
-    @patch("etl.jobs.data_generator.merge_dataframe")
-    @patch("etl.jobs.data_generator.generate_dataframe")
-    @patch("etl.jobs.data_generator.SparkConnectCatalog")
-    @patch("etl.jobs.data_generator.SparkSession")
+    @patch("jobs.data_generator.job.merge_dataframe")
+    @patch("jobs.data_generator.job.generate_dataframe")
+    @patch("jobs.data_generator.job.SparkConnectCatalog")
+    @patch("jobs.data_generator.job.SparkSession")
     def test_generates_1000_rows_with_default_holder_and_merges(
         self, spark_session, catalog_type, generate_dataframe, merge_dataframe
     ):
@@ -67,7 +67,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         dataframe = Mock()
         generate_dataframe.return_value = dataframe
         with patch(
-            "etl.jobs.data_generator.get_table_definition",
+            "jobs.data_generator.job.get_table_definition",
             return_value=AGGREGATED_RISK_TABLE,
         ):
             result = generate_and_merge("aggregated_risk", seed=11)

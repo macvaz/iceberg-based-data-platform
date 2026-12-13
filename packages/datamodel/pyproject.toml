@@ -1,5 +1,5 @@
 [project]
-name = "tables"
+name = "datamodel"
 version = "0.1.0"
 description = "Shared Iceberg table schemas, domains, and DDL"
 requires-python = ">=3.12"
@@ -11,4 +11,4 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = "src"
-module-name = "tables"
+module-name = "datamodel"

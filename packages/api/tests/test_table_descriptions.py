@@ -1,7 +1,7 @@
 import unittest
 
 from api.services.table_descriptions import TableDescriptionStore
-from tables.registry import list_table_definitions
+from datamodel.registry import list_table_definitions
 
 
 class TableDescriptionStoreTests(unittest.TestCase):

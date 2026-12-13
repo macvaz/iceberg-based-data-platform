@@ -1,18 +1,18 @@
-"""Generate synthetic rows and write them to a catalog table."""
+"""Generate synthetic rows and write or merge them into catalog tables."""
 
 from __future__ import annotations
 
-from pyspark.sql import SparkSession
-from tables.aggregated_risk.constants import (
+from datamodel.aggregated_risk.constants import (
     DEFAULT_HOLDER_ID,
     DEFAULT_MONTH,
     HOLDER_ID,
 )
-from tables.registry import get_table_definition
+from datamodel.registry import get_table_definition
+from pyspark.sql import SparkSession
 
-from etl.data_generator.generate import generate_dataframe
-from etl.jobs.ddl.catalog_management import SparkConnectCatalog
-from etl.jobs.dml.merge import merge_dataframe
+from jobs.catalog.catalog_management import SparkConnectCatalog
+from jobs.data_generator.generate import generate_dataframe
+from jobs.etls.merge import merge_dataframe
 
 MERGE_ROW_COUNT = 1000
 

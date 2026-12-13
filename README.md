@@ -59,8 +59,8 @@ The main source code, tests, and project configuration are organized as follows:
 ├── packages/
 │   ├── api/                     # FastAPI library and its tests
 │   ├── commons/                 # Shared classes and utilities for data modelling and processing
-│   ├── etl/                     # Spark-based ETL jobs
-│   └── tables/                  # Declarative datamodel definition
+│   ├── jobs/                    # Spark-based ETL jobs
+│   └── datamodel/               # Declarative data model definitions
 └── .opencode/                   # Project-level OpenCode configuration
 ```
 
@@ -71,27 +71,27 @@ package-local tests under `tests/`.
 |---|---|
 | `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
 | `commons` | Shared classes and utilities for data modelling and processing |
-| `etl` | Spark-based ETL jobs (including synthetic data generation and catalog management) |
-| `tables` | Declarative datamodel definition |
+| `jobs` | Spark-based ETL jobs (including synthetic data generation and catalog management) |
+| `datamodel` | Declarative data model definitions |
 
 ### 1.2 Package dependencies
 
 ```mermaid
 flowchart TD
     api["api"]
-    etl["etl"]
-    tables["tables"]
+    jobs["jobs"]
+    datamodel["datamodel"]
     commons["commons"]
 
-    api --> tables
+    api --> datamodel
     api --> commons
-    etl --> commons
-    etl --> tables
-    tables --> commons
+    jobs --> commons
+    jobs --> datamodel
+    datamodel --> commons
 ```
 
-`commons` provides generic metadata-driven classes and utilities. `tables` builds on it
-to define adhoc table definitions to create the business data model, while `api` and `etl` both use `tables` and `commons`
+`commons` provides generic metadata-driven classes and utilities. `datamodel` builds on it
+to define adhoc table definitions to create the business data model, while `api` and `jobs` both use `datamodel` and `commons`
 for query/discovery and Spark-based DMLs, respectively.
 
 ## 2. Technologies
@@ -162,7 +162,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
 )
 ```
 
-See the complete [`aggregated_risk` TableDefinition](packages/tables/src/tables/aggregated_risk/table.py)
+See the complete [`aggregated_risk` TableDefinition](packages/datamodel/src/datamodel/aggregated_risk/table.py)
 for all columns and their domains.
 
 ### 3.2 Metadata-driven workflows and data flow
@@ -203,8 +203,10 @@ flowchart TB
 
         subgraph SparkService["<b>SPARK</b>"]
             direction TB
-            SparkDML["<b>DML</b><br/><br/>business ETL"]
-            SparkDDL["<b>DDL</b><br/><br/>maintenance:<br/> - creation<br/> - compaction"]
+            SparkGenerate["<b>Data generation jobs</b><br/><br/>synthetic records"]
+            SparkDDL["<b>Catalog jobs</b><br/><br/>table creation<br/>and maintenance"]
+            SparkDML["<b>SQL-based ETL jobs</b><br/><br/>data preparation and updates"]
+            SparkValidation["<b>Validation jobs</b><br/><br/>intra- and<br/>inter-module formulas"]
         end
 
         SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
@@ -221,7 +223,7 @@ flowchart TB
     classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:12px,padding:0px
     classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:12px,padding:0px
     class API,Catalog,SeaweedFS outer
-    class SparkDML,SparkDDL sparkJob
+    class SparkGenerate,SparkDDL,SparkDML,SparkValidation sparkJob
     class PlatformLegend platformLegend
     class JobsLegend jobsLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,padding:16px
@@ -370,10 +372,10 @@ With the workspace dependencies installed and Spark Connect available at
 registered tables and generate synthetic data:
 
 ```bash
-uv run --package etl etl create-table aggregated_risk --namespace curated
-uv run --package etl etl generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
-uv run --package etl etl merge aggregated_risk --month 202603 --seed 7
-uv run --package etl etl drop-table aggregated_risk --namespace curated
+uv run --package jobs jobs create-table aggregated_risk --namespace curated
+uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
+uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
+uv run --package jobs jobs drop-table aggregated_risk --namespace curated
 ```
 
 `--month` is required when generating data for a table partitioned by month.
@@ -393,5 +395,5 @@ is applied.
 |---|---|
 | `api` | FastAPI routes and query engine for catalog discovery and Iceberg queries |
 | `commons` | Shared data model and SQL helpers, Iceberg catalog/environment utilities, and Arrow-based synthetic data generation |
-| `etl` | Spark-based DataFrame generation and ETL helpers |
-| `tables` | Registered table definitions, domains, and table registry |
+| `jobs` | Spark-based DataFrame generation and ETL helpers |
+| `datamodel` | Registered table definitions, domains, and table registry |

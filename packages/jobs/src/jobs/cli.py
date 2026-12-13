@@ -5,16 +5,16 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
-from tables.aggregated_risk.constants import DEFAULT_MONTH
-from tables.registry import get_table_definition
+from datamodel.aggregated_risk.constants import DEFAULT_MONTH
+from datamodel.registry import get_table_definition
 
-from etl.jobs.data_generator import generate_and_merge, generate_and_write
-from etl.jobs.ddl.catalog_management import SparkConnectCatalog
+from jobs.catalog.catalog_management import SparkConnectCatalog
+from jobs.data_generator import generate_and_merge, generate_and_write
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="etl",
+        prog="jobs",
         description="Create, drop, and populate registered Iceberg tables.",
     )
     commands = parser.add_subparsers(dest="command", required=True)

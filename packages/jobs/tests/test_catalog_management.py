@@ -3,14 +3,14 @@ from unittest.mock import Mock, patch
 
 import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
-from etl.jobs.ddl.catalog_management import (
+from jobs.catalog.catalog_management import (
     SparkConnectCatalog,
     SparkConnectTableNotFoundError,
 )
 
 
 class SparkConnectCatalogTests(unittest.TestCase):
-    @patch("etl.jobs.ddl.catalog_management.SparkSession")
+    @patch("jobs.catalog.catalog_management.SparkSession")
     def test_create_table_returns_location(self, spark_session):
         spark = spark_session.builder.remote.return_value.getOrCreate.return_value
         spark.sql.return_value.collect.return_value = [
@@ -35,7 +35,7 @@ class SparkConnectCatalogTests(unittest.TestCase):
         self.assertEqual(spark.sql.call_count, 3)
         self.assertIn("CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0])
 
-    @patch("etl.jobs.ddl.catalog_management.SparkSession")
+    @patch("jobs.catalog.catalog_management.SparkSession")
     def test_drop_missing_table_raises(self, spark_session):
         spark = spark_session.builder.remote.return_value.getOrCreate.return_value
         spark.sql.return_value.collect.return_value = []
@@ -43,7 +43,7 @@ class SparkConnectCatalogTests(unittest.TestCase):
         with self.assertRaises(SparkConnectTableNotFoundError):
             SparkConnectCatalog().drop_table("events", "curated")
 
-    @patch("etl.jobs.ddl.catalog_management.SparkSession")
+    @patch("jobs.catalog.catalog_management.SparkSession")
     def test_write_rejects_unknown_mode_before_connecting(self, spark_session):
         with self.assertRaisesRegex(ValueError, "Unsupported write mode"):
             SparkConnectCatalog().write("events", "curated", Mock(), mode="replace")

@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 import duckdb
 import pyarrow as pa
+from datamodel.registry import get_table_definition
 from fastapi import HTTPException
-from tables.registry import get_table_definition
 
 queries_module = importlib.import_module("api.routes.queries")
 duckdb_query_module = importlib.import_module("api.queries.duckdb_query")

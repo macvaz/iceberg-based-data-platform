@@ -2,7 +2,7 @@
 
 from commons.datamodel.definitions import TableDefinition
 
-from tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 TABLE_DEFINITIONS = (AGGREGATED_RISK_TABLE,)
 

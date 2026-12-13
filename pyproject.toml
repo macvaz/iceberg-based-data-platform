@@ -21,19 +21,19 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["packages/api", "packages/commons", "packages/etl", "packages/tables"]
+members = ["packages/api", "packages/commons", "packages/jobs", "packages/datamodel"]
 
 [tool.uv.sources]
 api = { workspace = true }
 commons = { workspace = true }
-etl = { workspace = true }
-tables = { workspace = true }
+jobs = { workspace = true }
+datamodel = { workspace = true }
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
 testpaths = [
     "packages/api/tests",
     "packages/commons/tests",
-    "packages/etl/tests",
-    "packages/tables/tests",
+    "packages/jobs/tests",
+    "packages/datamodel/tests",
 ]

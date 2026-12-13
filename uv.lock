@@ -14,9 +14,9 @@ resolution-markers = [
 members = [
     "api",
     "commons",
-    "etl",
+    "datamodel",
     "iceberg-data-platform-workspace",
-    "tables",
+    "jobs",
 ]
 
 [[package]]
@@ -247,20 +247,20 @@ version = "0.1.0"
 source = { editable = "packages/api" }
 dependencies = [
     { name = "commons" },
+    { name = "datamodel" },
     { name = "duckdb" },
     { name = "fastapi" },
     { name = "pyarrow" },
-    { name = "tables" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "commons", editable = "packages/commons" },
+    { name = "datamodel", editable = "packages/datamodel" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "pyarrow", specifier = ">=26.0.1" },
-    { name = "tables", editable = "packages/tables" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
 ]
 
@@ -582,6 +582,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "datamodel"
+version = "0.1.0"
+source = { editable = "packages/datamodel" }
+dependencies = [
+    { name = "commons" },
+    { name = "pyarrow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "commons", editable = "packages/commons" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
+]
+
+[[package]]
 name = "debugpy"
 version = "1.8.22"
 source = { registry = "https://pypi.org/simple" }
@@ -619,25 +634,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/0d/3e/da0560077b09e964a42c9e4ec735610aaf24e8f010aa46d33c3ef62760e1/duckdb-2.0.1-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:39ffeb136abed770a496e5592a464f18a07b1543e7ddb1ff6453215e179f1647", size = 24944619, upload-time = "2026-11-20T13:35:45.136Z" },
     { url = "https://files.pythonhosted.org/packages/64/24/ef16dd65e70af5d8f8ea23a948f69354a86a13f47b8727a9c1d084e1fd67/duckdb-2.0.1-cp312-abi3-win_amd64.whl", hash = "sha256:67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85", size = 16139439, upload-time = "2026-11-20T13:35:47.651Z" },
     { url = "https://files.pythonhosted.org/packages/e4/3c/91080f5428794a647be62f18eb74e8592c08a23c566ec5eb3f7f7daafcc7/duckdb-2.0.1-cp312-abi3-win_arm64.whl", hash = "sha256:c73e8f28853c66d0590ec1bd35ee6ef837ccd50fa4b429149f79ec57e0f0556a", size = 15783028, upload-time = "2026-11-20T13:35:49.872Z" },
-]
-
-[[package]]
-name = "etl"
-version = "0.1.0"
-source = { editable = "packages/etl" }
-dependencies = [
-    { name = "commons" },
-    { name = "pyarrow" },
-    { name = "pyspark", extra = ["connect"] },
-    { name = "tables" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "commons", editable = "packages/commons" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
-    { name = "pyspark", extras = ["connect"], specifier = "==4.1.1" },
-    { name = "tables", editable = "packages/tables" },
 ]
 
 [[package]]
@@ -1059,6 +1055,25 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
+]
+
+[[package]]
+name = "jobs"
+version = "0.1.0"
+source = { editable = "packages/jobs" }
+dependencies = [
+    { name = "commons" },
+    { name = "datamodel" },
+    { name = "pyarrow" },
+    { name = "pyspark", extra = ["connect"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "commons", editable = "packages/commons" },
+    { name = "datamodel", editable = "packages/datamodel" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pyspark", extras = ["connect"], specifier = "==4.1.1" },
 ]
 
 [[package]]
@@ -2451,21 +2466,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b3/08/efd28d49162ce89c2ad61a88bd80e11fb77bc9f6c145402589112d38f8af/strictyaml-1.7.3.tar.gz", hash = "sha256:22f854a5fcab42b5ddba8030a0e4be51ca89af0267961c8d6cfa86395586c407", size = 115206, upload-time = "2023-03-10T12:50:27.062Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/7c/a81ef5ef10978dd073a854e0fa93b5d8021d0594b639cc8f6453c3c78a1d/strictyaml-1.7.3-py3-none-any.whl", hash = "sha256:fb5c8a4edb43bebb765959e420f9b3978d7f1af88c80606c03fb420888f5d1c7", size = 123917, upload-time = "2023-03-10T12:50:17.242Z" },
-]
-
-[[package]]
-name = "tables"
-version = "0.1.0"
-source = { editable = "packages/tables" }
-dependencies = [
-    { name = "commons" },
-    { name = "pyarrow" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "commons", editable = "packages/commons" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
 ]
 
 [[package]]

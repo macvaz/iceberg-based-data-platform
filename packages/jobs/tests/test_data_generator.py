@@ -1,13 +1,17 @@
 import unittest
 
-from tables.aggregated_risk.constants import DEFAULT_HOLDER_ID, DEFAULT_MONTH, HOLDER_ID
-from tables.registry import get_table_definition
+from datamodel.aggregated_risk.constants import (
+    DEFAULT_HOLDER_ID,
+    DEFAULT_MONTH,
+    HOLDER_ID,
+)
+from datamodel.registry import get_table_definition
 
 
 class SparkDataGeneratorTests(unittest.TestCase):
     def test_spark_generator_preserves_timezone_aware_timestamp_type(self):
 
-        from etl.data_generator.generate import generate_dataframe
+        from jobs.data_generator.generate import generate_dataframe
         from pyspark.sql import SparkSession
         from pyspark.sql.types import TimestampNTZType, TimestampType
 

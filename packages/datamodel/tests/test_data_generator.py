@@ -3,7 +3,7 @@ import re
 import unittest
 
 from commons.data_generator import generate_table
-from tables.registry import get_table_definition
+from datamodel.registry import get_table_definition
 
 
 class RegisteredTableDataGeneratorTests(unittest.TestCase):

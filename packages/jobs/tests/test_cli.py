@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from etl.cli import main
+from jobs.cli import main
 
 
 class EtlCliTests(unittest.TestCase):
-    @patch("etl.cli.SparkConnectCatalog")
-    @patch("etl.cli.get_table_definition")
+    @patch("jobs.cli.SparkConnectCatalog")
+    @patch("jobs.cli.get_table_definition")
     def test_create_table_resolves_definition_and_namespace(
         self, get_definition, catalog_type
     ):
@@ -22,7 +22,7 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
-    @patch("etl.cli.SparkConnectCatalog")
+    @patch("jobs.cli.SparkConnectCatalog")
     def test_drop_table_uses_default_namespace(self, catalog_type):
         result = main(["drop-table", "events"])
 
@@ -31,7 +31,7 @@ class EtlCliTests(unittest.TestCase):
             "events", "curated"
         )
 
-    @patch("etl.cli.generate_and_write")
+    @patch("jobs.cli.generate_and_write")
     def test_generate_data_passes_generation_options(self, generate_and_write):
         result = main(
             [
@@ -58,7 +58,7 @@ class EtlCliTests(unittest.TestCase):
             month=202603,
         )
 
-    @patch("etl.cli.generate_and_merge")
+    @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_month(self, generate_and_merge):
         result = main(["merge", "aggregated_risk", "--seed", "7"])
 
@@ -70,7 +70,7 @@ class EtlCliTests(unittest.TestCase):
             month=None,
         )
 
-    @patch("etl.cli.generate_and_merge")
+    @patch("jobs.cli.generate_and_merge")
     def test_merge_accepts_namespace_and_month(self, generate_and_merge):
         result = main(
             [

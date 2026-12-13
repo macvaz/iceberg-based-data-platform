@@ -3,8 +3,8 @@ from unittest.mock import Mock
 
 import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
-from etl.jobs.dml.merge import build_merge_sql, merge_dataframe
-from tables.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
+from datamodel.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
+from jobs.etls.merge import build_merge_sql, merge_dataframe
 
 
 class MergeTests(unittest.TestCase):

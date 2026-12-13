@@ -5,7 +5,7 @@ from dataclasses import replace
 import pyarrow as pa
 
 definitions_module = importlib.import_module("commons.datamodel.definitions")
-datamodel_module = importlib.import_module("tables.registry")
+datamodel_module = importlib.import_module("datamodel.registry")
 
 
 class DatamodelDefinitionsTests(unittest.TestCase):

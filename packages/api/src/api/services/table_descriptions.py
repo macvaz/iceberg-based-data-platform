@@ -15,7 +15,7 @@ from commons.datamodel.definitions import (
     DomainValue,
     TableDefinition,
 )
-from tables.registry import list_table_definitions as seed_definitions
+from datamodel.registry import list_table_definitions as seed_definitions
 
 
 def _serialize_definition(definition: TableDefinition) -> str:

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import duckdb
-from fastapi import APIRouter, HTTPException, Query
-from tables.aggregated_risk.constants import (
+from datamodel.aggregated_risk.constants import (
     DEFAULT_FILTER_COLUMNS,
     DEFAULT_FILTER_VALUES,
 )
+from fastapi import APIRouter, HTTPException, Query
 
 from ..models import QueryResponse
 from ..queries.duckdb_query import DuckDBQuery
