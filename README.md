@@ -62,6 +62,7 @@ flowchart TD
     api --> tables
     api --> commons
     etl --> commons
+    etl --> tables
     tables --> commons
 ```
 
@@ -93,19 +94,19 @@ flowchart LR
     Catalog["<b>ICEBERG-CATALOG</b><br/><br/>Iceberg REST catalog<br/>table metadata and snapshots"]
 
     subgraph SparkService["<b>SPARK</b>"]
-        SparkETL["Spark ETL"]
+        direction TB
+        SparkBusiness["Spark business jobs"]
+        SparkOperational["Spark operational jobs<br/>(table creation)"]
     end
 
     subgraph Storage["<b>STORAGE</b>"]
         SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3-compatible object store"]
-        Data["Iceberg table data<br/>(Parquet files)"]
     end
 
     API -->|"reads table metadata"| Catalog
     API -->|"reads table data (S3)"| SeaweedFS
-    SparkETL -->|"commits Iceberg metadata"| Catalog
-    SparkETL -->|"writes table files (S3)"| SeaweedFS
-    SeaweedFS --- Data
+    SparkService -->|"commits Iceberg metadata"| Catalog
+    SparkService -->|"writes table files (S3)"| SeaweedFS
 ```
 
 FastAPI uses DuckDB for Iceberg queries and exposes supported table definitions
