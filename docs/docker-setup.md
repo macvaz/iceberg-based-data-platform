@@ -21,16 +21,12 @@ At the `spark-sql` prompt, the `lake` catalog is available, for example:
 SHOW NAMESPACES IN lake;
 ```
 
-Run a packaged job in local Spark mode with the container's wrapper:
+Run a packaged job directly with Spark, using `SPARK_LOCAL_CORES` from `.env`:
 
 ```bash
-docker compose -f docker/compose.yaml exec spark \
-  /opt/spark/spark-submit-local.sh \
-  /app/packages/jobs/src/jobs/cli.py create-table aggregated_risk --namespace curated
+docker compose -f docker/compose.yaml exec spark sh -c \
+  'exec /opt/spark/bin/spark-submit --master "local[$SPARK_LOCAL_CORES]" /app/packages/jobs/src/jobs/cli.py create-table aggregated_risk --namespace curated'
 ```
-
-Set `SPARK_LOCAL_CORES` in `.env` to control the local worker count. The wrapper
-defaults to half the CPUs visible to the container, rounded up.
 
 ## Host prerequisites
 

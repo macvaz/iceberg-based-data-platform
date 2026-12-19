@@ -37,15 +37,15 @@ class CatalogApiTests(unittest.TestCase):
             parameter["name"]: parameter["schema"].get("default")
             for parameter in paths["/tables/query"]["get"]["parameters"]
         }
-        self.assertEqual(query_defaults["filter_columns"], "holder_id")
-        self.assertEqual(query_defaults["values"], "ESO12600332")
+        self.assertEqual(query_defaults["filter_columns"], "month,holder_id")
+        self.assertEqual(query_defaults["values"], "202603,ESO12600332")
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
 
     def test_catalog_lists_supported_table_definitions(self):
         self.assertEqual(
             catalog_module.table_definitions(),
-            {"table_definitions": ["aggregated_risk"]},
+            {"table_definitions": ["aggregated_risk", "validation_results"]},
         )
 
     def test_definition_response_exposes_domains_and_partitions(self):
@@ -72,6 +72,17 @@ class CatalogApiTests(unittest.TestCase):
         )
         self.assertNotIn("domain", month)
         self.assertNotIn("length", month)
+
+    def test_validation_results_definition_exposes_array_column(self):
+        response = catalog_module.table_definition("validation_results")
+
+        self.assertEqual(
+            [column["name"] for column in response["columns"]],
+            ["month", "holder_id", "violated_validations"],
+        )
+        violated_validations = response["columns"][2]
+        self.assertEqual(violated_validations["type"], "array<string>")
+        self.assertIsNone(response["record_size_bytes"])
 
     def test_unknown_definition_is_not_available(self):
         with self.assertRaises(HTTPException) as raised:

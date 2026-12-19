@@ -290,7 +290,7 @@ the way to access them, for services without an HTTP API) are:
 | `query-api` | Catalog discovery and Iceberg query API | [API docs](http://localhost:8000/docs); API base `http://localhost:8000` |
 | `iceberg-catalog` | Apache Iceberg REST catalog | REST API `http://localhost:8181` |
 | `seaweedfs` | S3-compatible object storage and management interfaces | S3 API `http://localhost:8333`; filer UI [http://localhost:8888](http://localhost:8888); master UI/API [http://localhost:9333](http://localhost:9333); volume server `http://localhost:18080` |
-| `spark` | Spark SQL client configured for the Iceberg REST catalog and SeaweedFS | No host port/API; run commands with `docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql` |
+| `spark` | Spark Connect server configured for the Iceberg REST catalog and SeaweedFS | Connect URL `sc://localhost:15002`; [Spark UI](http://localhost:4040) |
 
 Compose reads a `.env` file for the SeaweedFS credentials. The disposable
 `.env` values stored in the repo can be reused for simplicity.
@@ -313,7 +313,7 @@ the catalog-registered Iceberg table:
 |---|---|
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
-| [`validation_results.ipynb`](notebooks/validation_results.ipynb) | Runs the existing `jobs` validation engine against the intra-module formula CSV and displays total, passed, and failed row counts for each rule. |
+| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/month-level rule violations. |
 
 The query and Parquet notebooks use the `curated.aggregated_risk` catalog entry
 and S3-backed storage. Their sample month and holder ID are set in the cells,

@@ -20,6 +20,10 @@ class TableDescriptionStoreTests(unittest.TestCase):
             store.get_table_definition("aggregated_risk"),
             definitions[0],
         )
+        self.assertEqual(
+            store.get_table_definition("validation_results"),
+            definitions[1],
+        )
 
     def test_unknown_table_uses_existing_error_message(self):
         store = TableDescriptionStore(definitions=())
@@ -30,12 +34,19 @@ class TableDescriptionStoreTests(unittest.TestCase):
             store.get_table_definition("missing_table")
 
     def test_serialization_uses_structured_project_types(self):
-        definition = list_table_definitions()[0]
+        definition = next(
+            definition
+            for definition in list_table_definitions()
+            if definition.name == "validation_results"
+        )
 
         serialized = json.loads(_serialize_definition(definition))
         restored = _deserialize_definition(json.dumps(serialized))
 
-        self.assertIsInstance(serialized["columns"][0]["dtype"], dict)
+        array_type = serialized["columns"][2]["dtype"]
+        self.assertIsInstance(array_type, dict)
+        self.assertEqual(array_type["kind"], "array")
+        self.assertEqual(array_type["element_type"]["kind"], "string")
         self.assertEqual(restored, definition)
 
     def test_deserialization_accepts_legacy_type_strings(self):

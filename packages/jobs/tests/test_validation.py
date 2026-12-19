@@ -1,18 +1,27 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from jobs.validations.engine.validation import (
-    ValidationResult,
     _expression_column,
+    _run_rules,
+    create_spark_session,
     run_formulas,
     run_validation,
+    submit,
 )
 from pyspark.sql import SparkSession
+from pyspark.sql.types import ArrayType, IntegerType, StringType
 
 
 class ValidationRunnerTests(unittest.TestCase):
+    @patch("jobs.validations.engine.validation._create_spark_connect_session")
+    def test_uses_configured_spark_connect_server(self, create_session):
+        create_spark_session()
+
+        create_session.assert_called_once_with(app_name="Running validations")
+
     @classmethod
     def setUpClass(cls):
         cls.local_spark = (
@@ -26,56 +35,69 @@ class ValidationRunnerTests(unittest.TestCase):
         cls.local_spark.stop()
 
     def setUp(self):
-        self.spark = Mock()
-        self.dataframe = self.spark.table.return_value
-        self.dataframe.agg.return_value.first.return_value = {
-            "total_rows": 12,
-            "failed_rows": 3,
-        }
-
-    def test_runs_expression_against_its_catalog_table(self):
-        result = run_validation(
-            self.spark, "RULE-1", "T(orders).amount > 0"
+        self.spark = self.local_spark
+        self.dataframe = self.spark.createDataFrame(
+            [
+                (202401, "holder-1", -1),
+                (202401, "holder-1", 1),
+                (202402, "holder-2", None),
+                (202403, "holder-3", 20),
+            ],
+            ["month", "holder_id", "amount"],
         )
 
-        self.assertEqual(result, ValidationResult("RULE-1", 12, 3))
-        self.spark.table.assert_called_once_with("`lake`.`curated`.`orders`")
-        self.dataframe.agg.assert_called_once()
+    def test_returns_holder_and_month_for_a_violating_rule(self):
+        with patch.object(self.spark, "table", return_value=self.dataframe) as table:
+            result = run_validation(self.spark, "RULE-1", "T(orders).amount > 0")
 
-    def test_runs_qualified_and_aliased_single_table_expression(self):
-        result = run_validation(
-            self.spark,
-            "RULE-2",
-            "WITH ar AS T(staging.aggregated_risk) "
-            "CHECK ar.month BETWEEN 202001 AND 202612",
+        rows = result.collect()
+        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        self.assertEqual(
+            [(field.name, field.dataType) for field in result.schema.fields],
+            [
+                ("month", IntegerType()),
+                ("holder_id", StringType()),
+                ("violated_validations", ArrayType(StringType(), containsNull=True)),
+            ],
+        )
+        self.assertEqual(
+            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {
+                (202401, "holder-1"): ["RULE-1"],
+                (202402, "holder-2"): ["RULE-1"],
+            },
         )
 
-        self.assertEqual(result.validation_id, "RULE-2")
-        self.spark.table.assert_called_once_with(
-            "`lake`.`staging`.`aggregated_risk`"
-        )
-
-    def test_executes_predicate_and_leaves_caller_session_running(self):
-        dataframe = self.local_spark.createDataFrame(
-            [(-1,), (1,), (None,)], ["amount"]
-        )
-
-        with patch.object(self.local_spark, "table", return_value=dataframe):
-            result = run_validation(
-                self.local_spark, "RULE-3", "T(orders).amount > 0"
+    def test_evaluates_multiple_rules_with_one_source_table_read(self):
+        with patch.object(self.spark, "table", return_value=self.dataframe) as table:
+            result = _run_rules(
+                self.spark,
+                [
+                    ("RULE-1", "T(orders).amount > 0"),
+                    ("RULE-2", "T(orders).amount > -10"),
+                ],
             )
 
-        self.assertEqual(result, ValidationResult("RULE-3", 3, 2))
+        rows = result.collect()
+        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        self.assertEqual(
+            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {
+                (202401, "holder-1"): ["RULE-1"],
+                (202402, "holder-2"): ["RULE-1", "RULE-2"],
+            },
+        )
+
+    def test_leaves_caller_session_running(self):
+        with patch.object(self.spark, "table", return_value=self.dataframe):
+            run_validation(self.spark, "RULE-3", "T(orders).amount > 0").collect()
         self.assertEqual(self.local_spark.range(1).count(), 1)
 
     def test_rejects_expressions_with_more_than_one_table(self):
         with self.assertRaisesRegex(ValueError, "Multi-table validations"):
             _expression_column(
-                "WITH a AS T(orders), b AS T(customers) "
-                "CHECK a.customer_id = b.id"
+                "WITH a AS T(orders), b AS T(customers) CHECK a.customer_id = b.id"
             )
-
-        self.spark.table.assert_not_called()
 
     def test_reads_and_executes_semicolon_delimited_formulas(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,16 +109,26 @@ class ValidationRunnerTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            results = run_formulas(self.spark, formulas_path)
+            with (
+                patch.object(self.spark, "table", return_value=self.dataframe) as table,
+                patch(
+                    "jobs.validations.engine.validation.store_results"
+                ) as store_results,
+            ):
+                result = run_formulas(self.spark, formulas_path)
+                results = store_results.call_args.args[1]
+                rows = results.collect()
 
+        self.assertIsNone(result)
+        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        store_results.assert_called_once()
         self.assertEqual(
-            results,
-            [
-                ValidationResult("R1", 12, 3),
-                ValidationResult("R2", 12, 3),
-            ],
+            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {
+                (202401, "holder-1"): ["R1"],
+                (202402, "holder-2"): ["R1", "R2"],
+            },
         )
-        self.assertEqual(self.spark.table.call_count, 2)
 
     def test_rejects_csv_without_required_columns(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -109,9 +141,7 @@ class ValidationRunnerTests(unittest.TestCase):
     def test_rejects_empty_formula_csv(self):
         with tempfile.TemporaryDirectory() as directory:
             formulas_path = Path(directory) / "formulas.csv"
-            formulas_path.write_text(
-                "VALIDATION_ID;EXPRESSION\n", encoding="utf-8"
-            )
+            formulas_path.write_text("VALIDATION_ID;EXPRESSION\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "contains no validations"):
                 run_formulas(self.spark, formulas_path)
@@ -134,6 +164,15 @@ class ValidationRunnerTests(unittest.TestCase):
         for formula in formulas:
             with self.subTest(validation_id=formula["VALIDATION_ID"]):
                 _expression_column(formula["EXPRESSION"])
+
+
+class ValidationSubmitTests(unittest.TestCase):
+    @patch("jobs.validations.engine.validation.main", return_value=3)
+    def test_submit_delegates_to_main_without_overriding_server_resources(self, main):
+        result = submit(["formulas.csv"])
+
+        self.assertEqual(result, 3)
+        main.assert_called_once_with(["formulas.csv"])
 
 
 if __name__ == "__main__":

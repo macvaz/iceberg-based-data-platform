@@ -31,12 +31,16 @@ def serialize_column(column: Any) -> dict[str, Any]:
 
 
 def serialize_table_definition(definition: TableDefinition) -> dict[str, Any]:
+    try:
+        record_size_bytes = definition.record_size_bytes
+    except ValueError:
+        record_size_bytes = None
     return {
         "name": definition.name,
         "description": definition.description,
         "format": definition.format,
         "columns": [serialize_column(column) for column in definition.columns],
-        "record_size_bytes": definition.record_size_bytes,
+        "record_size_bytes": record_size_bytes,
         "business_key": list(definition.business_key),
         "records_per_business_key": definition.records_per_business_key,
         "partition_columns": list(definition.partition_columns),

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 TypeKind = Literal[
+    "array",
     "boolean",
     "integer",
     "floating",
@@ -19,12 +20,12 @@ TypeKind = Literal[
 
 @dataclass(frozen=True, slots=True)
 class DataType:
-    """A backend-independent scalar type.
+    """A backend-independent data type.
 
     Parameters are meaningful only for the matching kind: ``bit_width`` for
     integer/floating types, ``unit`` and ``timezone`` for timestamps,
-    ``byte_width`` for fixed-size binary, and ``precision``/``scale`` for
-    decimals.
+    ``byte_width`` for fixed-size binary, ``precision``/``scale`` for decimals,
+    and ``element_type`` for arrays.
     """
 
     kind: TypeKind
@@ -34,8 +35,11 @@ class DataType:
     byte_width: int | None = None
     precision: int | None = None
     scale: int | None = None
+    element_type: DataType | None = None
 
     def __post_init__(self) -> None:
+        if self.kind == "array" and self.element_type is None:
+            raise ValueError("array types require an element_type")
         if self.kind == "integer" and self.bit_width not in (8, 16, 32, 64):
             raise ValueError("integer bit_width must be 8, 16, 32, or 64")
         if self.kind == "floating" and self.bit_width not in (32, 64):
@@ -55,6 +59,8 @@ class DataType:
                 raise ValueError("decimal precision/scale are invalid")
 
     def __str__(self) -> str:
+        if self.kind == "array":
+            return f"array<{self.element_type}>"
         if self.kind == "integer":
             return f"int{self.bit_width}"
         if self.kind == "floating":
@@ -71,6 +77,10 @@ class DataType:
 
 def boolean() -> DataType:
     return DataType("boolean")
+
+
+def array(element_type: DataType) -> DataType:
+    return DataType("array", element_type=element_type)
 
 
 def int8() -> DataType:
@@ -122,6 +132,7 @@ def decimal(precision: int, scale: int) -> DataType:
 __all__ = (
     "DataType",
     "TypeKind",
+    "array",
     "binary",
     "boolean",
     "date",

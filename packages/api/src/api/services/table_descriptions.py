@@ -53,6 +53,8 @@ def _serialize_definition(definition: TableDefinition) -> str:
 def _deserialize_dtype(dtype: dict[str, Any] | str) -> DataType:
     """Restore project types, including string formats stored by older versions."""
     if isinstance(dtype, dict):
+        if dtype.get("kind") == "array" and isinstance(dtype.get("element_type"), dict):
+            dtype = {**dtype, "element_type": _deserialize_dtype(dtype["element_type"])}
         return DataType(**dtype)
 
     if dtype in {"bool", "boolean"}:
@@ -63,6 +65,8 @@ def _deserialize_dtype(dtype: dict[str, Any] | str) -> DataType:
         return DataType("floating", bit_width=int(match.group(1)))
     if dtype in {"string", "large_string"}:
         return DataType("string")
+    if dtype.startswith("array<") and dtype.endswith(">"):
+        return DataType("array", element_type=_deserialize_dtype(dtype[6:-1]))
     if dtype in {"binary", "large_binary"}:
         return DataType("binary")
     if match := re.fullmatch(r"fixed_size_binary\[(\d+)\]", dtype):

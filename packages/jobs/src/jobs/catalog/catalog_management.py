@@ -7,6 +7,8 @@ from commons.datamodel.sql import create_table_ddl
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import lit
 
+from jobs.catalog.spark_session import create_spark_session
+
 SPARK_CATALOG = "lake"
 
 
@@ -41,7 +43,7 @@ class SparkCatalog:
     def spark(self) -> SparkSession:
         """Return this catalog's Spark session."""
         if self._spark is None:
-            self._spark = SparkSession.builder.getOrCreate()
+            self._spark = create_spark_session()
         return self._spark
 
     def create_table(self, definition: TableDefinition, namespace: str) -> str:

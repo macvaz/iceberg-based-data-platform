@@ -16,8 +16,8 @@ RUN chmod 644 /opt/spark/jars/iceberg-*.jar \
  && mkdir -p /warehouse && chown spark:spark /warehouse
 
 COPY spark-defaults.conf /opt/spark/conf/spark-defaults.conf
-COPY spark-submit-local.sh /opt/spark/spark-submit-local.sh
+COPY start-connect-server.sh /opt/spark/start-connect-server.sh
 
-RUN chmod 755 /opt/spark/spark-submit-local.sh
+RUN chmod 755 /opt/spark/start-connect-server.sh
 
 USER spark

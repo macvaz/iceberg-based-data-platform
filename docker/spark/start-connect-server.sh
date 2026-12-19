@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
 
-if [ -n "${SPARK_LOCAL_CORES:-}" ]; then
-    cores=$SPARK_LOCAL_CORES
-else
-    available_cores=$(nproc)
-    cores=$(((available_cores + 1) / 2))
+if [ -z "${SPARK_LOCAL_CORES:-}" ]; then
+    echo "SPARK_LOCAL_CORES must be set" >&2
+    exit 1
 fi
+
+cores=$SPARK_LOCAL_CORES
 
 case "$cores" in
     ''|*[!0-9]*)
@@ -20,4 +20,5 @@ if [ "$cores" -lt 1 ]; then
     exit 1
 fi
 
-exec /opt/spark/bin/spark-submit --master "local[$cores]" "$@"
+echo "Starting Spark Connect with local[$cores]"
+exec /opt/spark/sbin/start-connect-server.sh --wait --master "local[$cores]"

@@ -4,67 +4,39 @@ from __future__ import annotations
 
 import argparse
 import csv
-import os
-import shutil
-import subprocess
-import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from functools import reduce
+from operator import or_
 from pathlib import Path
 
 from lark import Token, Tree
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.column import Column
-from pyspark.sql.functions import coalesce, col, count, lit, when
-from pyspark.sql.functions import sum as spark_sum
+from pyspark.sql.functions import (
+    array,
+    array_distinct,
+    coalesce,
+    col,
+    collect_list,
+    concat,
+    flatten,
+    lit,
+    when,
+)
+from pyspark.sql.functions import filter as array_filter
 
+from jobs.catalog.spark_session import (
+    create_spark_connect_session as _create_spark_connect_session,
+)
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 
 SPARK_CATALOG = "lake"
 REQUIRED_COLUMNS = ("VALIDATION_ID", "EXPRESSION")
 
 
-@dataclass(frozen=True)
-class ValidationResult:
-    """Row counts produced by executing one validation formula."""
-
-    validation_id: str
-    total_rows: int
-    failed_rows: int
-
-
 def create_spark_session() -> SparkSession:
-    """Create a local Spark session configured for the ``lake`` catalog."""
-    os.environ.setdefault("PYSPARK_SUBMIT_ARGS", "--driver-memory 2g pyspark-shell")
-
-    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
-    iceberg_version = "1.11.0"
-    iceberg_packages = (
-        f"org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:{iceberg_version},"
-        f"org.apache.iceberg:iceberg-aws-bundle:{iceberg_version}"
-    )
-    return (
-        SparkSession.builder.appName("validation")
-        .master("local[2]")
-        .config("spark.jars.packages", iceberg_packages)
-        .config("spark.sql.catalog.lake", "org.apache.iceberg.spark.SparkCatalog")
-        .config("spark.sql.catalog.lake.type", "rest")
-        .config(
-            "spark.sql.catalog.lake.uri",
-            os.getenv("ICEBERG_CATALOG_URI", "http://127.0.0.1:8181"),
-        )
-        .config(
-            "spark.sql.catalog.lake.warehouse",
-            os.getenv("ICEBERG_WAREHOUSE", f"s3://{bucket}/iceberg"),
-        )
-        .config("spark.sql.catalog.lake.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
-        .config(
-            "spark.sql.catalog.lake.s3.endpoint",
-            os.getenv("AWS_ENDPOINT_URL_S3", "http://127.0.0.1:8333"),
-        )
-        .config("spark.sql.catalog.lake.s3.path-style-access", "true")
-        .getOrCreate()
-    )
+    """Connect to the Spark server that owns the ``lake`` catalog."""
+    return _create_spark_connect_session(app_name="Running validations")
 
 
 def _quote_identifier(identifier: str) -> str:
@@ -72,13 +44,8 @@ def _quote_identifier(identifier: str) -> str:
 
 
 def _table_identifier(schema: str, table: str) -> str:
-    namespace = ".".join(
-        _quote_identifier(part) for part in schema.split(".")
-    )
-    return (
-        f"{_quote_identifier(SPARK_CATALOG)}.{namespace}."
-        f"{_quote_identifier(table)}"
-    )
+    namespace = ".".join(_quote_identifier(part) for part in schema.split("."))
+    return f"{_quote_identifier(SPARK_CATALOG)}.{namespace}.{_quote_identifier(table)}"
 
 
 def _literal(node: Tree) -> object:
@@ -119,12 +86,16 @@ def _compile(node: object) -> Column | object:
         if name in {"string", "number", "true", "false", "null"}:
             return _literal(node)
         if name in {"or_expr", "and_expr"}:
-            left, right = map(_as_column, (_compile(children[0]), _compile(children[1])))
+            left, right = map(
+                _as_column, (_compile(children[0]), _compile(children[1]))
+            )
             return left | right if name == "or_expr" else left & right
         if name == "not_expr":
             return ~_as_column(_compile(children[0]))
         if name == "comparison":
-            left, right = map(_as_column, (_compile(children[0]), _compile(children[1])))
+            left, right = map(
+                _as_column, (_compile(children[0]), _compile(children[1]))
+            )
             operator = str(tokens[0])
             operations = {
                 "=": lambda: left == right,
@@ -160,7 +131,9 @@ def _compile(node: object) -> Column | object:
 def _expression_column(expression: str) -> tuple[str, str, Column]:
     """Return the source table and Spark predicate for a single-table rule."""
     tree = parse_expression(expression)
-    references = list(tree.scan_values(lambda value: isinstance(value, ColumnReference)))
+    references = list(
+        tree.scan_values(lambda value: isinstance(value, ColumnReference))
+    )
     tables = {(ref.schema, ref.table) for ref in references}
     if len(tables) != 1:
         if not tables:
@@ -176,26 +149,63 @@ def _expression_column(expression: str) -> tuple[str, str, Column]:
 
 def run_validation(
     spark: SparkSession, validation_id: str, expression: str
-) -> ValidationResult:
-    """Execute one rule; rows for which the predicate is not true fail."""
-    schema, table, predicate = _expression_column(expression)
-    table_name = _table_identifier(schema, table)
-    dataframe = spark.table(table_name)
-    predicate = _as_column(predicate)
-    counts = dataframe.agg(
-        count(lit(1)).alias("total_rows"),
-        # A null predicate is not a successful validation.
-        spark_sum(when(coalesce(predicate, lit(False)), lit(0)).otherwise(lit(1))).alias(
-            "failed_rows"
-        ),
-    ).first()
-    total_rows = int(counts["total_rows"])
-    failed_rows = int(counts["failed_rows"] or 0)
-    return ValidationResult(validation_id, total_rows, failed_rows)
+) -> DataFrame:
+    """Return the holder/month rows that violate one rule."""
+    return _run_rules(spark, [(validation_id, expression)])
 
 
-def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> list[ValidationResult]:
-    """Read and execute all formulas in a semicolon-delimited CSV file."""
+def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> DataFrame:
+    """Evaluate rules together, sharing one table scan per source table."""
+    rules_by_table: dict[tuple[str, str], list[tuple[str, Column]]] = {}
+    for validation_id, expression in formulas:
+        schema, table, predicate = _expression_column(expression)
+        rules_by_table.setdefault((schema, table), []).append(
+            (validation_id, _as_column(predicate))
+        )
+
+    failures = []
+    for (schema, table), rules in rules_by_table.items():
+        dataframe = spark.table(_table_identifier(schema, table))
+        violation_conditions = [
+            ~coalesce(predicate, lit(False)) for _, predicate in rules
+        ]
+        any_violation = reduce(or_, violation_conditions)
+        violation_arrays = [
+            array(
+                when(
+                    violation,
+                    lit(validation_id),
+                )
+            )
+            for (validation_id, _), violation in zip(
+                rules, violation_conditions, strict=True
+            )
+        ]
+        violated_validations = array_filter(
+            concat(*violation_arrays),
+            lambda validation_id: validation_id.isNotNull(),
+        )
+        failures.append(
+            dataframe.where(any_violation).select(
+                col(_quote_identifier("month")).cast("int").alias("month"),
+                col(_quote_identifier("holder_id")).alias("holder_id"),
+                violated_validations.alias("violated_validations"),
+            )
+        )
+
+    combined = failures[0]
+    for failure_frame in failures[1:]:
+        combined = combined.unionByName(failure_frame)
+
+    return combined.groupBy("month", "holder_id").agg(
+        array_distinct(flatten(collect_list("violated_validations"))).alias(
+            "violated_validations"
+        )
+    )
+
+
+def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
+    """Run a formula batch and replace the curated validation results table."""
     path = Path(formulas_csv)
     with path.open(newline="", encoding="utf-8") as formulas_file:
         reader = csv.DictReader(formulas_file, delimiter=";")
@@ -206,20 +216,27 @@ def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> list[Validati
             raise ValueError(
                 f"Formula CSV is missing required column(s): {', '.join(sorted(missing))}"
             )
-        formulas = list(reader)
+        formula_rows = list(reader)
 
-    if not formulas:
+    if not formula_rows:
         raise ValueError(f"Formula CSV contains no validations: {path}")
-    results = []
-    for line_number, formula in enumerate(formulas, start=2):
+    formulas = []
+    for line_number, formula in enumerate(formula_rows, start=2):
         validation_id = (formula.get("VALIDATION_ID") or "").strip()
         expression = (formula.get("EXPRESSION") or "").strip()
         if not validation_id or not expression:
             raise ValueError(
                 f"Formula CSV line {line_number} requires VALIDATION_ID and EXPRESSION"
             )
-        results.append(run_validation(spark, validation_id, expression))
-    return results
+        formulas.append((validation_id, expression))
+    store_results(spark, _run_rules(spark, formulas))
+
+
+def store_results(spark: SparkSession, results: DataFrame) -> None:
+    """Replace the curated validation results with this run's violations."""
+    results.writeTo(_table_identifier("curated", "validation_results")).overwrite(
+        lit(True)
+    )
 
 
 def _argument_parser() -> argparse.ArgumentParser:
@@ -231,34 +248,21 @@ def _argument_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the validation job and return non-zero if any rows fail."""
+    """Run validations and store holder/month violations in Iceberg."""
     args = _argument_parser().parse_args(argv)
-    spark = SparkSession.builder.appName("validation").getOrCreate()
+    spark = create_spark_session()
     try:
-        results = run_formulas(spark, args.formulas_csv)
-        for result in results:
-            print(
-                f"{result.validation_id}: {result.failed_rows} failing rows "
-                f"of {result.total_rows}"
-            )
-        return int(any(result.failed_rows for result in results))
+        spark.addTag("validations")
+        run_formulas(spark, args.formulas_csv)
+        print("Stored holder/month validation violations in curated.validation_results")
+        return 0
     finally:
         spark.stop()
 
 
 def submit(argv: Sequence[str] | None = None) -> int:
-    """Launch this application through Spark's ``spark-submit`` command."""
-    spark_submit = shutil.which("spark-submit")
-    if spark_submit is None:
-        raise FileNotFoundError(
-            "spark-submit was not found; install Spark and ensure it is on PATH"
-        )
-    arguments = sys.argv[1:] if argv is None else argv
-    result = subprocess.run(
-        [spark_submit, str(Path(__file__).resolve()), *arguments],
-        check=True,
-    )
-    return result.returncode
+    """Run as a Spark Connect client; server-side submit config owns resources."""
+    return main(argv)
 
 
 if __name__ == "__main__":

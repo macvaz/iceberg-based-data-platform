@@ -2,7 +2,7 @@ import unittest
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.sql import create_table_ddl
-from commons.datamodel.types import int32, int64, string, timestamp
+from commons.datamodel.types import array, int32, int64, string, timestamp
 
 
 class IcebergSqlTests(unittest.TestCase):
@@ -36,6 +36,23 @@ class IcebergSqlTests(unittest.TestCase):
             create_table_ddl(definition, "curated", catalog="warehouse"),
             "CREATE TABLE IF NOT EXISTS `warehouse`.`curated`.`events` "
             "(`id` BIGINT NOT NULL) USING iceberg",
+        )
+
+    def test_create_table_ddl_supports_array_columns(self):
+        definition = TableDefinition(
+            name="validation_results",
+            columns=(
+                ColumnDefinition("month", int32()),
+                ColumnDefinition("holder_id", string()),
+                ColumnDefinition("violated_validations", array(string())),
+            ),
+        )
+
+        self.assertEqual(
+            create_table_ddl(definition, "curated", catalog="lake"),
+            "CREATE TABLE IF NOT EXISTS `lake`.`curated`.`validation_results` "
+            "(`month` INT NOT NULL, `holder_id` STRING NOT NULL, "
+            "`violated_validations` ARRAY<STRING> NOT NULL) USING iceberg",
         )
 
 

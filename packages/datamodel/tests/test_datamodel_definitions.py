@@ -18,7 +18,8 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         definitions = datamodel_module.list_table_definitions()
 
         self.assertEqual(
-            [definition.name for definition in definitions], ["aggregated_risk"]
+            [definition.name for definition in definitions],
+            ["aggregated_risk", "validation_results"],
         )
         self.assertTrue(
             all(definition.format == "iceberg" for definition in definitions)
@@ -110,6 +111,20 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "needs a declared length"):
             _ = column.size_bytes
+
+    def test_validation_results_definition_has_expected_fields(self):
+        definition = datamodel_module.get_table_definition("validation_results")
+
+        self.assertEqual(
+            [column.name for column in definition.columns],
+            ["month", "holder_id", "violated_validations"],
+        )
+        self.assertEqual(definition.business_key, ("month", "holder_id"))
+        self.assertEqual(definition.partition_columns, ("month",))
+        self.assertEqual(
+            definition.columns[2].dtype,
+            types_module.array(types_module.string()),
+        )
 
 
 if __name__ == "__main__":

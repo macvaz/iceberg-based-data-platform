@@ -63,11 +63,14 @@ services:
     build:
       context: ./spark
       dockerfile: Dockerfile
+    ports:
+      - "15002:15002"
+      - "4040:4040"
     env_file:
       - ../.env
     environment:
       PYTHONPATH: "/app/packages/jobs/src:/app/packages/commons/src:/app/packages/datamodel/src"
-    command: ["/bin/sh", "-c", "while true; do sleep 3600; done"]
+    command: ["/opt/spark/start-connect-server.sh"]
     volumes:
       - ../packages:/app/packages:ro
     depends_on:

@@ -34,9 +34,12 @@ dependency.
 
 ## Execute validations
 
-The `validation` command takes a semicolon-delimited formula CSV and executes
-each `EXPRESSION` against its referenced Spark/Iceberg table. For example, from
-the workspace root:
+The `validation` command takes a semicolon-delimited formula CSV, evaluates the
+rules against their referenced Spark/Iceberg tables, and replaces
+`curated.validation_results` with one row per failing `(month, holder_id)`.
+Each row contains the IDs of the rules violated by that holder in that month.
+Rules that reference the same table are evaluated in one DataFrame plan. For
+example, from the workspace root:
 
 ```sh
 uv run --package jobs jobs validation \
@@ -44,13 +47,18 @@ uv run --package jobs jobs validation \
 ```
 
 The CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each expression
-is a row-level predicate: rows where it evaluates to false or null are reported
-as failures, and the command exits non-zero if any rows fail. Tables are read
-from the configured `lake` Iceberg catalog; unqualified table references use
-the `curated` namespace.
+is a row-level predicate: rows where it evaluates to false or null contribute
+their validation ID to the holder/month result. The job writes the grouped
+results to Iceberg and does not return detailed result rows to its caller.
+Tables are read from the configured `lake` Iceberg catalog; unqualified table
+references use the `curated` namespace.
+For local runs, set `SPARK_LOCAL_CORES` to limit Spark's worker threads (for
+example, `SPARK_LOCAL_CORES=2`); `SPARK_MASTER`, when set, takes precedence and
+is passed directly to `spark-submit`.
 
 The current expression language does not specify join conditions. A formula
 must therefore reference exactly one distinct table; multi-table formulas are
 rejected rather than cross-joined or joined using inferred keys. Python callers
-can use `run_formulas(spark, path)` or `run_validation(spark, id, expression)`
-with an existing `SparkSession`.
+can use `run_formulas(spark, path)` with an existing `SparkSession` to persist
+the batch results. `run_validation(spark, id, expression)` remains a lower-level
+single-rule evaluator that returns a Spark DataFrame for internal use and tests.

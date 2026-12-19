@@ -8,6 +8,10 @@ from commons.datamodel.types import DataType
 
 def type_to_spark_type(dtype: DataType, column_name: str = "value") -> str:
     """Convert a supported project type to its Spark SQL type."""
+    if dtype.kind == "array":
+        if dtype.element_type is None:
+            raise ValueError(f"Array type for column {column_name!r} has no element type")
+        return f"ARRAY<{type_to_spark_type(dtype.element_type, column_name)}>"
     if dtype.kind == "boolean":
         return "BOOLEAN"
     if dtype.kind == "integer":
