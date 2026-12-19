@@ -14,18 +14,27 @@
 This project explores a **lakehouse architecture** that uses Apache Iceberg as its 
 table format and catalog. 
 
-This Iceberg-based data platform supports two distinct access patterns:
+This Iceberg-based data platform supports metadata-driven access and changes to
+business tables through two distinct paths:
 
-* **Batch writes:** Spark ETL jobs add data during overnight processing.
-* **Random reads:** DuckDB serves infrequent, low-concurrency random lookups for
-  user-facing applications.
+* **Random reads:** A DuckDB-backed FastAPI query service serves infrequent,
+  low-concurrency lookups for user-facing applications. Callers can discover
+  registered table definitions, filter rows by column values, choose returned
+  columns, and bound the result size. The API reads Iceberg data from S3 and is
+  read-only; it does not create tables or change their contents.
+* **Batch-oriented writes:** Spark Connect jobs use table metadata to create
+  and drop catalog tables, generate schema-valid data, and append to or
+  overwrite tables (or write initial data to an empty table). Merge operations
+  use each definition's business key to replace matching key groups and insert
+  the supplied rows.
 
 Tables are described by metadata-driven
 [`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
-which capture their columns, domains, business keys, and partitioning. Project
-tools use these definitions to generate data and manage catalog tables, while
-the API exposes table metadata and supports filtered queries with projection
-pushdown.
+which capture their columns, types, domains, business keys, and partitioning.
+The API uses definitions to expose table metadata and validate query columns;
+Spark jobs use them to generate records, construct table schemas, and apply
+business-key merges. This keeps table-specific rules in the data model rather
+than duplicating them across readers and writers.
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
 architecture, bringing up SeaweedFS for S3-compatible storage, the Iceberg REST
@@ -90,9 +99,14 @@ flowchart TD
     datamodel --> commons
 ```
 
-`commons` provides generic metadata-driven classes and utilities. `datamodel` builds on it
-to define adhoc table definitions to create the business data model, while `api` and `jobs` both use `datamodel` and `commons`
-for query/discovery and Spark-based DMLs, respectively.
+`commons` provides generic metadata-driven classes and utilities.
+
+`datamodel` defines the business table metadata used by the API and Spark jobs.
+
+`api` provides REST-based metadata discovery and filtered, projected reads.
+
+`jobs` provides metadata-driven Spark operations for creating, populating, and
+merging business tables.
 
 ## 2. Technologies
 
