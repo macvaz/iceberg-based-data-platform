@@ -22,19 +22,35 @@ business tables through two distinct paths:
   registered table definitions, filter rows by column values, choose returned
   columns, and bound the result size. The API reads Iceberg data from S3 and is
   read-only; it does not create tables or change their contents.
-* **Batch-oriented writes:** PySpark jobs use table metadata to create
-  and drop catalog tables, generate schema-valid data, and append to or
-  overwrite tables (or write initial data to an empty table). Merge operations
-  use each definition's business key to replace matching key groups and insert
-  the supplied rows.
+* **Batch-oriented processing:** PySpark jobs use registered table metadata to
+  manage Iceberg tables, generate data, apply changes, and check data against
+  business rules.
 
 Tables are described by metadata-driven
 [`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
-which capture their columns, types, domains, business keys, and partitioning.
-The API uses definitions to expose table metadata and validate query columns;
-Spark jobs use them to generate records, construct table schemas, and apply
-business-key merges. This keeps table-specific rules in the data model rather
-than duplicating them across readers and writers.
+which capture column names and types, nullability, allowed domains and ranges,
+business keys, partition columns, and other table properties. The API uses
+definitions to expose table data with random access. Spark uses the
+same definitions to drive the following reusable jobs, keeping table-specific
+rules in the data model instead of duplicating them in individual operations:
+
+* **Synthetic data generation:** Builds Spark DataFrames with the declared
+  schema and generates values from column types, domains, and constraints.
+  Business-key metadata guides generation of suitable key values, while the
+  table definition's partition columns are applied when creating the Iceberg
+  table. Generated rows can initialize, append to, or overwrite that table.
+* **Metadata-driven DML:** Constructs Iceberg `MERGE` operations from the
+  table's columns and business key. Matching keys update the corresponding
+  non-key columns; new keys are inserted. The merge logic is shared, so table
+  definitions provide the table-specific details rather than hand-written
+  merge statements for each table.
+* **Table cataloguing:** Creates Iceberg namespaces and tables using schemas
+  and partitioning derived from the registered definitions, and supports
+  dropping catalog tables. The catalog remains the source of table locations
+  and metadata used by Spark and the query API.
+* **Input validation:** Evaluates business validation expressions supplied in a
+  domain-specific [`formula language`](packages/jobs/src/jobs/validations/formulas/intra-module.csv). 
+  Those formulas are translated into Spark columnar expressions executed in a distributed manner. 
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
 architecture, bringing up SeaweedFS for S3-compatible storage, the Iceberg REST
@@ -222,11 +238,18 @@ flowchart TB
         direction LR
         PlatformLegend["Docker containers"]
         JobsLegend["Spark jobs"]
-        PlatformLegend ~~~ JobsLegend
+        DeveloperLegend["Developer machine"]
+        PlatformLegend ~~~ JobsLegend ~~~ DeveloperLegend
     end
 
     subgraph DataFlow[" "]
         direction LR
+        subgraph DeveloperMachine["<b>DEVELOPER MACHINE</b>"]
+            direction TB
+            DevCLI["CLI tools"]
+            DevNotebooks["Notebooks"]
+        end
+
         API["<b>QUERY-API</b><br/><br/>FastAPI <br /> DuckDB"]
         Catalog["<b>ICEBERG-<br/>CATALOG</b><br/><br/>REST catalog"]
 
@@ -240,6 +263,8 @@ flowchart TB
 
         SeaweedFS["<b>SEAWEEDFS</b><br/><br/>S3 store"]
 
+        DeveloperMachine -->|"Spark Connect"| SparkService
+        DeveloperMachine -->|"HTTP"| API
         API -->|"reads table metadata"| Catalog
         API -->|"reads table data (S3)"| SeaweedFS
         SparkService -->|"commits Iceberg metadata"| Catalog
@@ -251,11 +276,14 @@ flowchart TB
     classDef sparkJob fill:#fff2cc,stroke:#b38f00,stroke-width:1px
     classDef platformLegend fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,font-size:12px,padding:0px
     classDef jobsLegend fill:#fff2cc,stroke:#b38f00,stroke-width:1px,font-size:12px,padding:0px
+    classDef developerLegend fill:#f3e8ff,stroke:#7652a3,stroke-width:1px,font-size:12px,padding:0px
     class API,Catalog,SeaweedFS outer
     class SparkGenerate,SparkDDL,SparkDML,SparkValidation sparkJob
     class PlatformLegend platformLegend
     class JobsLegend jobsLegend
+    class DeveloperLegend developerLegend
     style SparkService fill:#e8f1f8,stroke:#4a6a82,stroke-width:1px,padding:16px
+    style DeveloperMachine fill:#f3e8ff,stroke:#7652a3,stroke-width:1px,padding:16px
     style ColorKey fill:#ffffff,stroke:#777777,stroke-width:1px,padding:2px
     style DataFlow fill:transparent,stroke:transparent
 ```
