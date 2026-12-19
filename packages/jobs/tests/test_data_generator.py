@@ -9,6 +9,35 @@ from datamodel.registry import get_table_definition
 
 
 class SparkDataGeneratorTests(unittest.TestCase):
+    def test_large_generation_keeps_business_key_plan_compact(self):
+        from jobs.data_generator.generate import generate_dataframe
+        from pyspark.sql import SparkSession
+
+        spark = (
+            SparkSession.builder.master("local[1]")
+            .appName("large-generator-plan-test")
+            .getOrCreate()
+        )
+
+        try:
+            dataframe = generate_dataframe(
+                spark,
+                get_table_definition("aggregated_risk"),
+                row_count=10_000_000,
+                field_values={
+                    "month": (DEFAULT_MONTH,),
+                    HOLDER_ID: (DEFAULT_HOLDER_ID,),
+                },
+                seed=7,
+            )
+
+            # The former implementation embedded millions of candidate holder
+            # IDs in an array literal, making the logical plan scale with rows.
+            logical_plan = dataframe._jdf.queryExecution().logical().toString()
+            self.assertLess(len(logical_plan), 100_000)
+        finally:
+            spark.stop()
+
     def test_spark_generator_preserves_timezone_aware_timestamp_type(self):
 
         from jobs.data_generator.generate import generate_dataframe

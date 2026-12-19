@@ -350,6 +350,13 @@ uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
 ```
 
+The Spark Connect server runs in local mode. Set `SPARK_LOCAL_CORES` in the
+project `.env` file to control the number of local worker threads (for example,
+`SPARK_LOCAL_CORES=4`). It defaults to half of the CPUs visible to the container,
+rounded up, and must be a positive integer. Recreate the Spark service for a
+changed value to take effect. This setting limits parallelism; it does not set
+the JVM heap size or reduce the amount of data generated.
+
 `--month` is required when generating data for a table partitioned by month.
 The generation command supports `append`, `overwrite`, and `create` write modes
 (`append` is the default).

@@ -53,6 +53,9 @@ def generate_dataframe(
     group_count = 0
     records_per_key = definition.records_per_business_key
     key_domains: dict[str, list[Any]] = {}
+    key_capacities: dict[str, int] = {}
+    expression_keys: dict[str, tuple[list[Any], str]] = {}
+    synthetic_month_keys: set[str] = set()
     if records_per_key is not None and definition.business_key and row_count:
         min_records = records_per_key - 2
         max_records = records_per_key + 2
@@ -64,10 +67,33 @@ def generate_dataframe(
         group_count = (row_count + max_records - 1) // max_records
         for name in definition.business_key:
             column = columns_by_name[name]
+            fixed_domain = fixed_values.get(name)
+            if column.domain_expr:
+                static_domain = [value.code for value in column.domain]
+                if column.nullable:
+                    static_domain.append(None)
+                if fixed_domain is not None and name in declared:
+                    static_domain = fixed_domain + static_domain
+                elif fixed_domain is not None:
+                    static_domain = fixed_domain
+                static_domain = list(dict.fromkeys(static_domain))
+                expression_keys[name] = (static_domain, column.domain_expr)
+                key_capacities[name] = len(static_domain) + helpers.expression_domain_capacity(
+                    column.domain_expr
+                )
+                continue
+            if (
+                fixed_domain is None
+                and not column.domain
+                and column.dtype.kind == "integer"
+                and column.name == "month"
+            ):
+                synthetic_month_keys.add(name)
+                key_capacities[name] = group_count
+                continue
             declared_domain = helpers.column_domain(
                 column, group_count, seed, is_business_key=True
             )
-            fixed_domain = fixed_values.get(name)
             if fixed_domain is not None and name in declared:
                 domain = fixed_domain + (declared_domain or [])
             else:
@@ -77,10 +103,10 @@ def generate_dataframe(
                 if column.nullable:
                     domain.append(None)
             key_domains[name] = list(dict.fromkeys(domain))
-        capacities = [len(key_domains[name]) for name in definition.business_key]
+            key_capacities[name] = len(key_domains[name])
         combination_count = 1
-        for capacity in capacities:
-            combination_count *= capacity
+        for name in definition.business_key:
+            combination_count *= key_capacities[name]
         if combination_count < group_count:
             raise ValueError(
                 "Not enough unique business-key combinations for the requested "
@@ -113,7 +139,8 @@ def generate_dataframe(
     for index, column in enumerate(generation_order):
         sql_type = type_to_spark_type(column.dtype, column.name)
         domain = fixed_values.get(column.name)
-        if domain is None:
+        is_dynamic_key = column.name in expression_keys or column.name in synthetic_month_keys
+        if domain is None and not is_dynamic_key:
             domain = helpers.column_domain(
                 column,
                 row_count,
@@ -127,16 +154,45 @@ def generate_dataframe(
             and column.name in definition.business_key
             and row_count
         ):
-            key_domain = key_domains[column.name]
+            key_capacity = key_capacities[column.name]
             key_index = definition.business_key.index(column.name)
             divisor = 1
             for later_name in definition.business_key[key_index + 1 :]:
-                divisor *= len(key_domains[later_name])
+                divisor *= key_capacities[later_name]
             key_rank = F.floor(F.col("_group_id") / F.lit(divisor))
-            selected_index = F.pmod(key_rank, F.lit(len(key_domain))).cast("int") + 1
-            value = F.element_at(
-                helpers.literal_domain(key_domain, column), selected_index
-            )
+            selected_index = F.pmod(key_rank, F.lit(key_capacity)).cast("long")
+            if column.name in expression_keys:
+                static_domain, expression = expression_keys[column.name]
+                if static_domain:
+                    value = F.when(
+                        selected_index < len(static_domain),
+                        F.element_at(
+                            helpers.literal_domain(static_domain, column),
+                            (selected_index + 1).cast("int"),
+                        ),
+                    ).otherwise(
+                        helpers.expression_domain_value(
+                            expression,
+                            selected_index - len(static_domain),
+                            seed,
+                        )
+                    )
+                else:
+                    value = helpers.expression_domain_value(
+                        expression, selected_index, seed
+                    )
+            elif column.name in synthetic_month_keys:
+                value = (
+                    (F.floor(selected_index / F.lit(12)) + F.lit(2000)) * 100
+                    + F.pmod(selected_index, F.lit(12))
+                    + 1
+                )
+            else:
+                key_domain = key_domains[column.name]
+                value = F.element_at(
+                    helpers.literal_domain(key_domain, column),
+                    (selected_index + 1).cast("int"),
+                )
         elif domain is not None:
             domain = list(dict.fromkeys(domain))
             if not domain:

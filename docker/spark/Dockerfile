@@ -16,6 +16,7 @@ RUN chmod 644 /opt/spark/jars/iceberg-*.jar \
  && mkdir -p /warehouse && chown spark:spark /warehouse
 
 COPY spark-defaults.conf /opt/spark/conf/spark-defaults.conf
+COPY start-connect-server.sh /opt/spark/start-connect-server.sh
 
 EXPOSE 15002
 

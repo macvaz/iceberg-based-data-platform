@@ -67,7 +67,7 @@ services:
       - "15002:15002"
     env_file:
       - ../.env
-    command: ["/opt/spark/sbin/start-connect-server.sh", "--wait"]
+    command: ["/bin/sh", "/opt/spark/start-connect-server.sh"]
     volumes:
       - ../packages:/app/packages:ro
     depends_on:

@@ -79,15 +79,7 @@ def synthetic_key_domain(column: ColumnDefinition, count: int) -> list[Any]:
 
 def expression_values(expression: str, count: int, seed: int | None) -> list[str]:
     """Build a small candidate domain for an N/L pattern expression."""
-    patterns = [pattern.strip() for pattern in expression.split("||")]
-    if not patterns or any(not pattern for pattern in patterns):
-        raise ValueError(f"Invalid domain expression: {expression!r}")
-    tokens_by_pattern: list[list[str]] = []
-    for pattern in patterns:
-        tokens = re.findall(r"N|L|[A-Z]", pattern)
-        if "".join(tokens) != pattern:
-            raise ValueError(f"Unsupported token in domain expression {expression!r}")
-        tokens_by_pattern.append(tokens)
+    tokens_by_pattern = _parse_expression(expression)
 
     rng = random.Random(seed)
     values: list[str] = []
@@ -104,6 +96,84 @@ def expression_values(expression: str, count: int, seed: int | None) -> list[str
             )
         )
     return values
+
+
+def _parse_expression(expression: str) -> list[list[str]]:
+    patterns = [pattern.strip() for pattern in expression.split("||")]
+    if not patterns or any(not pattern for pattern in patterns):
+        raise ValueError(f"Invalid domain expression: {expression!r}")
+    tokens_by_pattern: list[list[str]] = []
+    for pattern in patterns:
+        tokens = re.findall(r"N|L|[A-Z]", pattern)
+        if "".join(tokens) != pattern:
+            raise ValueError(f"Unsupported token in domain expression {expression!r}")
+        tokens_by_pattern.append(tokens)
+    return tokens_by_pattern
+
+
+def expression_domain_capacity(expression: str) -> int:
+    """Return the number of values represented by an N/L expression."""
+    capacity = 0
+    for tokens in _parse_expression(expression):
+        pattern_capacity = 1
+        for token in tokens:
+            pattern_capacity *= 10 if token == "N" else 26 if token == "L" else 1
+        capacity += pattern_capacity
+    return capacity
+
+
+def expression_domain_value(expression: str, index: Any, seed: int | None) -> Any:
+    """Build a Spark expression mapping an index to a unique N/L pattern value."""
+    from pyspark.sql import functions as F
+
+    patterns = _parse_expression(expression)
+    capacities: list[int] = []
+    for tokens in patterns:
+        capacity = 1
+        for token in tokens:
+            capacity *= 10 if token == "N" else 26 if token == "L" else 1
+        capacities.append(capacity)
+
+    index = F.pmod(index + (seed or 0), F.lit(sum(capacities)))
+    offset = 0
+    value = F.lit(None).cast("string")
+    for tokens, capacity in zip(patterns, capacities):
+        pattern_index = index - F.lit(offset)
+        pattern_value = F.concat(
+            *(
+                F.substring(
+                    F.lit("0123456789" if token == "N" else "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+                    (
+                        F.pmod(
+                            F.floor(
+                                pattern_index
+                                / F.lit(
+                                    _expression_radix(tokens[position + 1 :])
+                                )
+                            ).cast("long"),
+                            F.lit(10 if token == "N" else 26),
+                        )
+                        + 1
+                    ).cast("int"),
+                    1,
+                )
+                if token in {"N", "L"}
+                else F.lit(token)
+                for position, token in enumerate(tokens)
+            )
+        )
+        value = F.when(
+            (index >= offset) & (index < offset + capacity), pattern_value
+        ).otherwise(value)
+        offset += capacity
+    return value
+
+
+def _expression_radix(tokens: list[str]) -> int:
+    radix = 1
+    for token in tokens:
+        radix *= 10 if token == "N" else 26 if token == "L" else 1
+    return radix
 
 
 def column_domain(
