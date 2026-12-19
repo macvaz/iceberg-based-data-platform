@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.types import int32
 from jobs.catalog.catalog_management import (
     SparkConnectCatalog,
     SparkConnectTableNotFoundError,
@@ -25,7 +25,7 @@ class SparkConnectCatalogTests(unittest.TestCase):
         ]
         definition = TableDefinition(
             name="events",
-            columns=(ColumnDefinition("month", pa.int32()),),
+            columns=(ColumnDefinition("month", int32()),),
             partition_columns=("month",),
         )
 
@@ -33,7 +33,9 @@ class SparkConnectCatalogTests(unittest.TestCase):
 
         self.assertEqual(location, "s3://bucket/table")
         self.assertEqual(spark.sql.call_count, 3)
-        self.assertIn("CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0])
+        self.assertIn(
+            "CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0]
+        )
 
     @patch("jobs.catalog.catalog_management.SparkSession")
     def test_drop_missing_table_raises(self, spark_session):

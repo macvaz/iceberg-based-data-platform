@@ -1,6 +1,12 @@
+import json
 import unittest
 
-from api.services.table_descriptions import TableDescriptionStore
+from api.services.table_descriptions import (
+    TableDescriptionStore,
+    _deserialize_definition,
+    _serialize_definition,
+)
+from commons.datamodel.types import DataType
 from datamodel.registry import list_table_definitions
 
 
@@ -22,6 +28,53 @@ class TableDescriptionStoreTests(unittest.TestCase):
             KeyError, "Unknown table definition: missing_table"
         ):
             store.get_table_definition("missing_table")
+
+    def test_serialization_uses_structured_project_types(self):
+        definition = list_table_definitions()[0]
+
+        serialized = json.loads(_serialize_definition(definition))
+        restored = _deserialize_definition(json.dumps(serialized))
+
+        self.assertIsInstance(serialized["columns"][0]["dtype"], dict)
+        self.assertEqual(restored, definition)
+
+    def test_deserialization_accepts_legacy_type_strings(self):
+        payload = {
+            "name": "legacy",
+            "description": "",
+            "format": "iceberg",
+            "business_key": [],
+            "records_per_business_key": None,
+            "partition_columns": [],
+            "columns": [
+                {
+                    "name": "id",
+                    "dtype": "int64",
+                    "nullable": False,
+                    "desc": "",
+                    "length": None,
+                    "domain": [],
+                    "domain_expr": "",
+                },
+                {
+                    "name": "created_at",
+                    "dtype": "timestamp[us, tz=UTC]",
+                    "nullable": False,
+                    "desc": "",
+                    "length": None,
+                    "domain": [],
+                    "domain_expr": "",
+                },
+            ],
+        }
+
+        restored = _deserialize_definition(json.dumps(payload))
+
+        self.assertEqual(restored.columns[0].dtype, DataType("integer", bit_width=64))
+        self.assertEqual(
+            restored.columns[1].dtype,
+            DataType("timestamp", unit="us", timezone="UTC"),
+        )
 
 
 if __name__ == "__main__":

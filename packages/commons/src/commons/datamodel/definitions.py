@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Literal
 
-import pyarrow as pa
+from .types import DataType
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +27,7 @@ class ColumnDefinition:
     """
 
     name: str
-    dtype: pa.DataType
+    dtype: DataType
     nullable: bool = False
     desc: str = ""
     length: int | None = None
@@ -41,25 +41,25 @@ class ColumnDefinition:
     @property
     def size_bytes(self) -> int:
         """Return the column's maximum ASCII payload size in bytes."""
-        if pa.types.is_boolean(self.dtype):
+        if self.dtype.kind == "boolean":
             return 1
-        if (
-            pa.types.is_string(self.dtype)
-            or pa.types.is_large_string(self.dtype)
-            or pa.types.is_binary(self.dtype)
-            or pa.types.is_large_binary(self.dtype)
-        ):
+        if self.dtype.kind in ("string", "binary") and self.dtype.byte_width is None:
             if self.length is None:
                 raise ValueError(
                     f"Column {self.name!r} needs a declared length to compute "
                     "its record size"
                 )
             return self.length
-        if pa.types.is_fixed_size_binary(self.dtype):
+        if self.dtype.kind == "binary":
             return self.dtype.byte_width
-        bit_width = getattr(self.dtype, "bit_width", None)
-        if bit_width is not None and bit_width % 8 == 0:
-            return bit_width // 8
+        if self.dtype.kind in ("integer", "floating"):
+            return self.dtype.bit_width // 8
+        if self.dtype.kind == "timestamp":
+            return 8
+        if self.dtype.kind == "date":
+            return 4
+        if self.dtype.kind == "decimal":
+            return 16 if self.dtype.precision > 18 else 8
         raise ValueError(
             f"Cannot compute a fixed record size for column {self.name!r} "
             f"with type {self.dtype}"
@@ -71,7 +71,10 @@ class ColumnDefinition:
                 return v.description
         raise KeyError(f"{self.name}: unknown code {code!r}")
 
-    def to_field(self) -> pa.Field:
+    def to_field(self):
+        """Convert this definition to a PyArrow field for Arrow-based adapters."""
+        import pyarrow as pa
+
         metadata: dict[str, str] = {}
         if self.desc:
             metadata["doc"] = self.desc
@@ -81,8 +84,15 @@ class ColumnDefinition:
             metadata["domain_expr"] = self.domain_expr
         if self.domain:
             metadata["codes"] = ",".join(self.codes)
-            metadata["code_descriptions"] = json.dumps({v.code: v.description for v in self.domain})
-        return pa.field(self.name, self.dtype, nullable=self.nullable, metadata=metadata or None)
+            metadata["code_descriptions"] = json.dumps(
+                {v.code: v.description for v in self.domain}
+            )
+        return pa.field(
+            self.name,
+            _to_arrow_type(pa, self.dtype),
+            nullable=self.nullable,
+            metadata=metadata or None,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,15 +115,16 @@ class TableDefinition:
             or not isinstance(self.records_per_business_key, int)
             or self.records_per_business_key < 3
         ):
-            raise ValueError("records_per_business_key must be an integer of at least 3")
+            raise ValueError(
+                "records_per_business_key must be an integer of at least 3"
+            )
         if len(self.partition_columns) != len(set(self.partition_columns)):
             raise ValueError("Partition columns must be unique")
         column_names = {column.name for column in self.columns}
         unknown_partitions = set(self.partition_columns) - column_names
         if unknown_partitions:
             raise ValueError(
-                "Unknown partition columns: "
-                + ", ".join(sorted(unknown_partitions))
+                "Unknown partition columns: " + ", ".join(sorted(unknown_partitions))
             )
         nullable_partitions = {
             column.name
@@ -126,7 +137,15 @@ class TableDefinition:
                 + ", ".join(sorted(nullable_partitions))
             )
 
-    def to_schema(self) -> pa.Schema:
+    def to_schema(self):
+        """Return a PyArrow schema for existing Arrow-based consumers.
+
+        The table definition itself is backend-independent; this compatibility
+        adapter is imported lazily so consumers of definitions do not need
+        PyArrow unless they explicitly request an Arrow schema.
+        """
+        import pyarrow as pa
+
         metadata = {"table": self.name}
         if self.description:
             metadata["doc"] = self.description
@@ -145,3 +164,25 @@ __all__ = (
     "DomainValue",
     "TableDefinition",
 )
+
+
+def _to_arrow_type(pa, dtype: DataType):
+    if dtype.kind == "boolean":
+        return pa.bool_()
+    if dtype.kind == "integer":
+        return getattr(pa, f"int{dtype.bit_width}")()
+    if dtype.kind == "floating":
+        return getattr(pa, f"float{dtype.bit_width}")()
+    if dtype.kind == "string":
+        return pa.string()
+    if dtype.kind == "binary":
+        return (
+            pa.binary(dtype.byte_width) if dtype.byte_width is not None else pa.binary()
+        )
+    if dtype.kind == "timestamp":
+        return pa.timestamp(dtype.unit, tz=dtype.timezone)
+    if dtype.kind == "date":
+        return pa.date32()
+    if dtype.kind == "decimal":
+        return pa.decimal128(dtype.precision, dtype.scale)
+    raise ValueError(f"Unsupported Arrow type: {dtype}")

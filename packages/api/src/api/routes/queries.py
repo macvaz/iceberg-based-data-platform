@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import duckdb
 from datamodel.aggregated_risk.constants import (
     DEFAULT_FILTER_COLUMNS,
@@ -21,6 +23,26 @@ router = APIRouter()
 duckdb_query = DuckDBQuery()
 
 
+def _deep_size(value: object, seen: set[int] | None = None) -> int:
+    """Estimate the in-memory size of a native query result."""
+    if seen is None:
+        seen = set()
+    value_id = id(value)
+    if value_id in seen:
+        return 0
+    seen.add(value_id)
+
+    size = sys.getsizeof(value)
+    if isinstance(value, dict):
+        size += sum(
+            _deep_size(key, seen) + _deep_size(item, seen)
+            for key, item in value.items()
+        )
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        size += sum(_deep_size(item, seen) for item in value)
+    return size
+
+
 def execute_query(
     table_name: str,
     filter_columns: list[str],
@@ -35,7 +57,7 @@ def execute_query(
         if not raw_value:
             raise HTTPException(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
-        )
+            )
         try:
             column_values[column] = parse_column_value(column, raw_value)
         except SystemExit as error:
@@ -48,7 +70,7 @@ def execute_query(
         f"{column} == {value!r}" for column, value in column_values.items()
     )
     try:
-        table, elapsed = duckdb_query.query(
+        result_rows, result_columns, elapsed = duckdb_query.query(
             table_name=table_name,
             namespace=namespace,
             column_values=column_values,
@@ -66,11 +88,11 @@ def execute_query(
         table=table_name,
         iceberg_filter=query_filter,
         execution_time_ms=elapsed * 1000,
-        row_count=table.num_rows,
-        column_count=table.num_columns,
-        estimated_size_bytes=table.nbytes,
-        columns=table.column_names,
-        rows=table.to_pylist(),
+        row_count=len(result_rows),
+        column_count=len(result_columns),
+        estimated_size_bytes=_deep_size((result_columns, result_rows)),
+        columns=result_columns,
+        rows=[dict(zip(result_columns, row, strict=True)) for row in result_rows],
     )
 
 

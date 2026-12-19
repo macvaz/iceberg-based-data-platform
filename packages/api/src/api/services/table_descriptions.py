@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from dataclasses import asdict
 from functools import lru_cache
 from threading import RLock
 from typing import Any
 
 import duckdb
-import pyarrow as pa
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
     TableDefinition,
 )
+from commons.datamodel.types import DataType
 from datamodel.registry import list_table_definitions as seed_definitions
 
 
@@ -30,7 +32,7 @@ def _serialize_definition(definition: TableDefinition) -> str:
             "columns": [
                 {
                     "name": column.name,
-                    "dtype": str(column.dtype),
+                    "dtype": asdict(column.dtype),
                     "nullable": column.nullable,
                     "desc": column.desc,
                     "length": column.length,
@@ -46,13 +48,36 @@ def _serialize_definition(definition: TableDefinition) -> str:
     )
 
 
-def _deserialize_dtype(dtype: str) -> pa.DataType:
-    """Restore Arrow aliases and parameterized timestamp type strings."""
+def _deserialize_dtype(dtype: dict[str, Any] | str) -> DataType:
+    """Restore project types, including string formats stored by older versions."""
+    if isinstance(dtype, dict):
+        return DataType(**dtype)
+
+    if dtype in {"bool", "boolean"}:
+        return DataType("boolean")
+    if match := re.fullmatch(r"(u?int)(8|16|32|64)", dtype):
+        return DataType("integer", bit_width=int(match.group(2)))
+    if match := re.fullmatch(r"float(32|64)", dtype):
+        return DataType("floating", bit_width=int(match.group(1)))
+    if dtype in {"string", "large_string"}:
+        return DataType("string")
+    if dtype in {"binary", "large_binary"}:
+        return DataType("binary")
+    if match := re.fullmatch(r"fixed_size_binary\[(\d+)\]", dtype):
+        return DataType("binary", byte_width=int(match.group(1)))
     if dtype.startswith("timestamp[") and dtype.endswith("]"):
         timestamp_type = dtype[len("timestamp[") : -1]
         unit, separator, timezone = timestamp_type.partition(", tz=")
-        return pa.timestamp(unit, tz=timezone if separator else None)
-    return pa.type_for_alias(dtype)
+        return DataType(
+            "timestamp", unit=unit, timezone=timezone if separator else None
+        )
+    if dtype in {"date", "date32"}:
+        return DataType("date")
+    if match := re.fullmatch(r"decimal(?:128)?\((\d+),\s*(\d+)\)", dtype):
+        return DataType(
+            "decimal", precision=int(match.group(1)), scale=int(match.group(2))
+        )
+    raise ValueError(f"Unsupported serialized data type: {dtype!r}")
 
 
 def _deserialize_definition(payload: str) -> TableDefinition:

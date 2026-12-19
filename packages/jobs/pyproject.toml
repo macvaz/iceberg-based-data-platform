@@ -7,7 +7,6 @@ dependencies = [
     "commons",
     "datamodel",
     "lark>=1.2.2",
-    "pyarrow>=26.0.1",
     "pyspark[connect]==4.1.1",
 ]
 

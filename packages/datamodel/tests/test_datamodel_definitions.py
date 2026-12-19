@@ -2,9 +2,8 @@ import importlib
 import unittest
 from dataclasses import replace
 
-import pyarrow as pa
-
 definitions_module = importlib.import_module("commons.datamodel.definitions")
+types_module = importlib.import_module("commons.datamodel.types")
 datamodel_module = importlib.import_module("datamodel.registry")
 
 
@@ -49,6 +48,16 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             b"ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
 
+    def test_arrow_schema_adapter_preserves_types_and_metadata(self):
+        import pyarrow as pa
+
+        definition = datamodel_module.get_table_definition("aggregated_risk")
+        schema = definition.to_schema()
+
+        self.assertIsInstance(schema, pa.Schema)
+        self.assertEqual(schema.field("month").type, pa.int32())
+        self.assertEqual(schema.field("date_time").type, pa.timestamp("us", tz="UTC"))
+
     def test_record_size_sums_column_widths(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
 
@@ -57,16 +66,20 @@ class DatamodelDefinitionsTests(unittest.TestCase):
     def test_column_size_uses_type_width_or_declared_string_length(self):
         column_definition = definitions_module.ColumnDefinition
 
-        self.assertEqual(column_definition("text", pa.string(), length=7).size_bytes, 7)
-        self.assertEqual(column_definition("flag", pa.bool_()).size_bytes, 1)
-        self.assertEqual(column_definition("small", pa.int32()).size_bytes, 4)
-        self.assertEqual(column_definition("large", pa.int64()).size_bytes, 8)
         self.assertEqual(
-            column_definition("timestamp", pa.timestamp("us")).size_bytes, 8
+            column_definition("text", types_module.string(), length=7).size_bytes, 7
+        )
+        self.assertEqual(
+            column_definition("flag", types_module.boolean()).size_bytes, 1
+        )
+        self.assertEqual(column_definition("small", types_module.int32()).size_bytes, 4)
+        self.assertEqual(column_definition("large", types_module.int64()).size_bytes, 8)
+        self.assertEqual(
+            column_definition("timestamp", types_module.timestamp("us")).size_bytes, 8
         )
 
     def test_variable_width_column_requires_a_declared_length(self):
-        column = definitions_module.ColumnDefinition("text", pa.string())
+        column = definitions_module.ColumnDefinition("text", types_module.string())
 
         with self.assertRaisesRegex(ValueError, "needs a declared length"):
             _ = column.size_bytes

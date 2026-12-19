@@ -2,32 +2,27 @@
 
 from __future__ import annotations
 
-import pyarrow as pa
-
 from commons.datamodel.definitions import TableDefinition
+from commons.datamodel.types import DataType
 
 
-def arrow_type_to_spark_type(dtype: pa.DataType, column_name: str = "value") -> str:
-    """Convert a supported PyArrow type to its Spark SQL type."""
-    if pa.types.is_boolean(dtype):
+def type_to_spark_type(dtype: DataType, column_name: str = "value") -> str:
+    """Convert a supported project type to its Spark SQL type."""
+    if dtype.kind == "boolean":
         return "BOOLEAN"
-    if pa.types.is_integer(dtype):
+    if dtype.kind == "integer":
         return "BIGINT" if dtype.bit_width == 64 else "INT"
-    if pa.types.is_floating(dtype):
+    if dtype.kind == "floating":
         return "DOUBLE" if dtype.bit_width == 64 else "FLOAT"
-    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
+    if dtype.kind == "string":
         return "STRING"
-    if (
-        pa.types.is_binary(dtype)
-        or pa.types.is_large_binary(dtype)
-        or pa.types.is_fixed_size_binary(dtype)
-    ):
+    if dtype.kind == "binary":
         return "BINARY"
-    if pa.types.is_timestamp(dtype):
-        return "TIMESTAMP_LTZ" if dtype.tz is not None else "TIMESTAMP_NTZ"
-    if pa.types.is_date(dtype):
+    if dtype.kind == "timestamp":
+        return "TIMESTAMP_LTZ" if dtype.timezone is not None else "TIMESTAMP_NTZ"
+    if dtype.kind == "date":
         return "DATE"
-    if pa.types.is_decimal(dtype):
+    if dtype.kind == "decimal":
         return f"DECIMAL({dtype.precision},{dtype.scale})"
     raise ValueError(f"Unsupported Spark SQL type for column {column_name!r}: {dtype}")
 
@@ -55,7 +50,7 @@ def create_table_ddl(
         nullability = "" if column.nullable else " NOT NULL"
         columns.append(
             f"{_quote_identifier(column.name)} "
-            f"{arrow_type_to_spark_type(column.dtype, column.name)}{nullability}"
+            f"{type_to_spark_type(column.dtype, column.name)}{nullability}"
         )
 
     ddl = (
@@ -70,4 +65,6 @@ def create_table_ddl(
     return ddl
 
 
-__all__ = ("arrow_type_to_spark_type", "create_table_ddl")
+arrow_type_to_spark_type = type_to_spark_type
+
+__all__ = ("arrow_type_to_spark_type", "create_table_ddl", "type_to_spark_type")

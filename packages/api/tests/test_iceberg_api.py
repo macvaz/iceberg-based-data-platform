@@ -5,12 +5,18 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import duckdb
-import pyarrow as pa
 from datamodel.registry import get_table_definition
 from fastapi import HTTPException
 
 queries_module = importlib.import_module("api.routes.queries")
 duckdb_query_module = importlib.import_module("api.queries.duckdb_query")
+
+
+def mock_connection():
+    connection = Mock()
+    connection.execute.return_value.description = []
+    connection.execute.return_value.fetchall.return_value = []
+    return connection
 
 
 class IcebergApiTests(unittest.TestCase):
@@ -38,15 +44,15 @@ class IcebergApiTests(unittest.TestCase):
         )
 
     def test_duckdb_query_uses_parameterized_filters(self):
-        connection = Mock()
-        arrow_result = pa.table({"holder_id": ["O'Reilly"]})
-        connection.sql.return_value.to_arrow_table.return_value = arrow_result
+        connection = mock_connection()
+        connection.execute.return_value.description = [("holder_id",)]
+        connection.execute.return_value.fetchall.return_value = [("O'Reilly",)]
         query = duckdb_query_module.DuckDBQuery()
         with patch.object(
             duckdb_query_module.duckdb, "connect", return_value=connection
         ):
             self.assertIs(query.connect(), connection)
-            result, _ = query.query(
+            rows, columns, _ = query.query(
                 table_name='risk"table',
                 namespace='custom"namespace',
                 column_values={"holder_id": "O'Reilly"},
@@ -62,8 +68,7 @@ class IcebergApiTests(unittest.TestCase):
             )
             query.close()
 
-        sql = connection.sql.call_args.args[0]
-        parameters = connection.sql.call_args.kwargs["params"]
+        sql, parameters = connection.execute.call_args.args
         self.assertIn('SELECT "holder""id"', sql)
         self.assertIn('FROM iceberg_catalog."custom""namespace"."risk""table"', sql)
         self.assertNotIn("iceberg_scan", sql)
@@ -76,12 +81,13 @@ class IcebergApiTests(unittest.TestCase):
             "TYPE iceberg, URI 'http://127.0.0.1:8181', "
             "AUTHORIZATION_TYPE 'none', ACCESS_DELEGATION_MODE 'none', READ_ONLY)"
         )
-        self.assertEqual(connection.execute.call_count, 4)
+        self.assertEqual(connection.execute.call_count, 6)
         connection.close.assert_called_once()
-        self.assertEqual(result, arrow_result)
+        self.assertEqual(columns, ["holder_id"])
+        self.assertEqual(rows, [("O'Reilly",)])
 
     def test_duckdb_query_can_return_the_full_result_without_a_limit(self):
-        connection = Mock()
+        connection = mock_connection()
         query = duckdb_query_module.DuckDBQuery()
         with patch.object(
             duckdb_query_module.duckdb, "connect", return_value=connection
@@ -96,13 +102,13 @@ class IcebergApiTests(unittest.TestCase):
             finally:
                 query.close()
 
-        sql = connection.sql.call_args.args[0]
+        sql = connection.execute.call_args.args[0]
         self.assertIn('SELECT * FROM iceberg_catalog."curated"."aggregated_risk"', sql)
         self.assertNotIn("LIMIT", sql)
-        self.assertEqual(connection.sql.call_args.kwargs["params"], [202603])
+        self.assertEqual(connection.execute.call_args.args[1], [202603])
 
     def test_configure_duckdb_s3_uses_project_storage_settings(self):
-        connection = Mock()
+        connection = mock_connection()
         duckdb_query_module.DuckDBQuery._configure_s3(connection)
 
         sql, parameters = connection.execute.call_args.args
@@ -113,7 +119,7 @@ class IcebergApiTests(unittest.TestCase):
         )
 
     def test_rest_catalog_uses_environment_configuration_and_quotes_literals(self):
-        connection = Mock()
+        connection = mock_connection()
         query = duckdb_query_module.DuckDBQuery()
         with (
             patch.dict(
@@ -132,12 +138,13 @@ class IcebergApiTests(unittest.TestCase):
             finally:
                 query.close()
 
-        sql = connection.execute.call_args.args[0]
-        self.assertIn("ATTACH 's3://bucket''s/custom'", sql)
-        self.assertIn("URI 'http://catalog''s:8181'", sql)
+        setup_sql = [call.args[0] for call in connection.execute.call_args_list]
+        attach_sql = next(sql for sql in setup_sql if sql.startswith("ATTACH"))
+        self.assertIn("ATTACH 's3://bucket''s/custom'", attach_sql)
+        self.assertIn("URI 'http://catalog''s:8181'", attach_sql)
 
     def test_rest_catalog_warehouse_defaults_to_configured_bucket(self):
-        connection = Mock()
+        connection = mock_connection()
         query = duckdb_query_module.DuckDBQuery()
         with (
             patch.dict(os.environ, {"ICEBERG_CATALOG_BUCKET": "custom-bucket"}),
@@ -150,15 +157,15 @@ class IcebergApiTests(unittest.TestCase):
             finally:
                 query.close()
 
-        self.assertIn(
-            "ATTACH 's3://custom-bucket/iceberg'",
-            connection.execute.call_args.args[0],
+        setup_sql = [call.args[0] for call in connection.execute.call_args_list]
+        self.assertTrue(
+            any("ATTACH 's3://custom-bucket/iceberg'" in sql for sql in setup_sql)
         )
 
     def test_failed_catalog_attachment_closes_connection_and_can_retry(self):
-        failed_connection = Mock()
+        failed_connection = mock_connection()
         failed_connection.execute.side_effect = [None, None, None, RuntimeError("REST")]
-        connection = Mock()
+        connection = mock_connection()
         query = duckdb_query_module.DuckDBQuery()
         with patch.object(
             duckdb_query_module.duckdb,
@@ -173,12 +180,13 @@ class IcebergApiTests(unittest.TestCase):
                 query.close()
 
         failed_connection.close.assert_called_once()
-        connection.sql.assert_called_once()
+        self.assertEqual(connection.execute.call_count, 5)
         connection.close.assert_called_once()
 
     def test_query_routes_to_duckdb_and_returns_format_specific_filter(self):
         definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
-        arrow_result = pa.table({"month": [202603], "holder_id": ["US123456789"]})
+        native_rows = [(202603, "US123456789")]
+        native_columns = ["month", "holder_id"]
         with (
             patch.object(
                 queries_module, "require_table_definition", return_value=definition
@@ -186,7 +194,7 @@ class IcebergApiTests(unittest.TestCase):
             patch.object(
                 queries_module.duckdb_query,
                 "query",
-                return_value=(arrow_result, 0.012),
+                return_value=(native_rows, native_columns, 0.012),
             ) as duckdb_query,
         ):
             response = queries_module.execute_query(
@@ -201,7 +209,7 @@ class IcebergApiTests(unittest.TestCase):
             limit=20,
         )
         self.assertEqual(response.iceberg_filter, "month == 202603")
-        self.assertEqual(response.rows, arrow_result.to_pylist())
+        self.assertEqual(response.rows, [{"month": 202603, "holder_id": "US123456789"}])
 
     def test_query_rejects_unregistered_table_without_pyiceberg(self):
         with (

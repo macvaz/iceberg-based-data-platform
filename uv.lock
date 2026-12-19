@@ -250,7 +250,6 @@ dependencies = [
     { name = "datamodel" },
     { name = "duckdb" },
     { name = "fastapi" },
-    { name = "pyarrow" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -260,7 +259,6 @@ requires-dist = [
     { name = "datamodel", editable = "packages/datamodel" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
 ]
 
@@ -571,15 +569,20 @@ name = "commons"
 version = "0.1.0"
 source = { editable = "packages/commons" }
 dependencies = [
-    { name = "pyarrow" },
     { name = "pyiceberg", extra = ["s3fs"] },
+]
+
+[package.optional-dependencies]
+arrow = [
+    { name = "pyarrow" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=26.0.1" },
     { name = "pyiceberg", extras = ["s3fs"], specifier = ">=0.12.0" },
 ]
+provides-extras = ["arrow"]
 
 [[package]]
 name = "datamodel"
@@ -587,14 +590,10 @@ version = "0.1.0"
 source = { editable = "packages/datamodel" }
 dependencies = [
     { name = "commons" },
-    { name = "pyarrow" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "commons", editable = "packages/commons" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
-]
+requires-dist = [{ name = "commons", editable = "packages/commons" }]
 
 [[package]]
 name = "debugpy"
@@ -944,6 +943,7 @@ dev = [
     { name = "ipython" },
     { name = "polars" },
     { name = "polars-iceberg" },
+    { name = "pyarrow" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "ty" },
@@ -957,6 +957,7 @@ dev = [
     { name = "ipython", specifier = ">=9.0.0" },
     { name = "polars", specifier = ">=2.1.0" },
     { name = "polars-iceberg", specifier = ">=0.1.0" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ty", specifier = ">=1.2.0" },
@@ -1065,7 +1066,6 @@ dependencies = [
     { name = "commons" },
     { name = "datamodel" },
     { name = "lark" },
-    { name = "pyarrow" },
     { name = "pyspark", extra = ["connect"] },
 ]
 
@@ -1074,7 +1074,6 @@ requires-dist = [
     { name = "commons", editable = "packages/commons" },
     { name = "datamodel", editable = "packages/datamodel" },
     { name = "lark", specifier = ">=1.2.2" },
-    { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pyspark", extras = ["connect"], specifier = "==4.1.1" },
 ]
 

@@ -92,8 +92,8 @@ class DuckDBQuery:
         fields: list[str] | None,
         limit: int | None,
         namespace: str = "curated",
-    ):
-        """Filter and project a catalog table, returning its Arrow result."""
+    ) -> tuple[list[tuple[Any, ...]], list[str], float]:
+        """Filter and project a catalog table, returning native Python rows."""
         with self._connection_lock:
             connection = self._get_connection()
             projection = (
@@ -116,6 +116,8 @@ class DuckDBQuery:
                 parameters.append(limit)
 
             started_at = time.perf_counter()
-            result = connection.sql(sql, params=parameters).to_arrow_table()
+            result = connection.execute(sql, parameters)
+            columns = [column[0] for column in result.description]
+            rows = result.fetchall()
             elapsed = time.perf_counter() - started_at
-            return result, elapsed
+            return rows, columns, elapsed

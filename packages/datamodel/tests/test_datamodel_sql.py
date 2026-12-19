@@ -1,8 +1,8 @@
 import unittest
 
-import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.sql import create_table_ddl
+from commons.datamodel.types import int32, int64, string, timestamp
 
 
 class IcebergSqlTests(unittest.TestCase):
@@ -10,9 +10,9 @@ class IcebergSqlTests(unittest.TestCase):
         definition = TableDefinition(
             name="event`log",
             columns=(
-                ColumnDefinition("month", pa.int32()),
-                ColumnDefinition("event_time", pa.timestamp("us", tz="UTC")),
-                ColumnDefinition("event_name", pa.string(), nullable=True),
+                ColumnDefinition("month", int32()),
+                ColumnDefinition("event_time", timestamp("us", timezone="UTC")),
+                ColumnDefinition("event_name", string(), nullable=True),
             ),
             partition_columns=("month",),
         )
@@ -29,7 +29,7 @@ class IcebergSqlTests(unittest.TestCase):
     def test_create_table_ddl_supports_custom_catalog(self):
         definition = TableDefinition(
             name="events",
-            columns=(ColumnDefinition("id", pa.int64()),),
+            columns=(ColumnDefinition("id", int64()),),
         )
 
         self.assertEqual(

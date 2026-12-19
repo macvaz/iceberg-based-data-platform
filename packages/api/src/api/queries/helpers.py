@@ -2,7 +2,6 @@
 
 from datetime import date, datetime
 
-import pyarrow as pa
 from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 
@@ -29,14 +28,14 @@ def parse_column_value(column: str, raw_value: str) -> object:
         ),
         None,
     )
-    if column_definition is not None and pa.types.is_timestamp(column_definition.dtype):
+    if column_definition is not None and column_definition.dtype.kind == "timestamp":
         try:
             return datetime.fromisoformat(raw_value)
         except ValueError as error:
             raise SystemExit(
                 f"Invalid {column} '{raw_value}'. Use YYYY-MM-DDTHH:MM format."
             ) from error
-    if column_definition is not None and pa.types.is_date(column_definition.dtype):
+    if column_definition is not None and column_definition.dtype.kind == "date":
         try:
             return date.fromisoformat(raw_value)
         except ValueError as error:

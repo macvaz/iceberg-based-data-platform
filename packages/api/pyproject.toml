@@ -8,7 +8,6 @@ dependencies = [
     "fastapi>=0.115.0",
     "commons",
     "datamodel",
-    "pyarrow>=26.0.1",
     "uvicorn[standard]>=0.34.0",
 ]
 

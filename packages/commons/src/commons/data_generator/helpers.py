@@ -31,7 +31,9 @@ def _domain_values(values: Iterable[Any]) -> list[Any]:
     try:
         domain = list(values)
     except TypeError as error:
-        raise TypeError("Field domain must be an iterable of possible values") from error
+        raise TypeError(
+            "Field domain must be an iterable of possible values"
+        ) from error
 
     if not domain:
         raise ValueError("Field domain cannot be empty")
@@ -84,31 +86,24 @@ def _default_domain(
     else:
         count = max(1, min(row_count, 256))
         dtype = column.dtype
-        if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
+        if dtype.kind == "string":
             prefix = column.name[: max(1, (column.length or 32) - 6)]
             values = [f"{prefix}_{index:05d}" for index in range(count)]
-        elif pa.types.is_integer(dtype):
+        elif dtype.kind == "integer":
             if column.name == "month":
                 values = [
                     rng.randint(2000, 2026) * 100 + rng.randint(1, 12)
                     for _ in range(count)
                 ]
             else:
-                bit_width = dtype.bit_width
-                upper_bound = (
-                    1
-                    << (
-                        bit_width
-                        - (0 if pa.types.is_unsigned_integer(dtype) else 1)
-                    )
-                ) - 1
+                upper_bound = (1 << (dtype.bit_width - 1)) - 1
                 upper_bound = min(upper_bound, 1_000_000)
                 values = [rng.randint(0, upper_bound) for _ in range(count)]
-        elif pa.types.is_floating(dtype):
+        elif dtype.kind == "floating":
             values = [rng.random() * 1_000_000 for _ in range(count)]
-        elif pa.types.is_boolean(dtype):
+        elif dtype.kind == "boolean":
             values = [False, True]
-        elif pa.types.is_date(dtype) or pa.types.is_timestamp(dtype):
+        elif dtype.kind in ("date", "timestamp"):
             month_values = fixed_values.get("month")
             if column.name == "date_time" and month_values:
                 month_value = next(iter(month_values))
@@ -116,7 +111,7 @@ def _default_domain(
                 if year < 1 or not 1 <= month_number <= 12:
                     raise ValueError("month values must be in YYYYMM format")
                 days_in_month = calendar.monthrange(year, month_number)[1]
-                if pa.types.is_timestamp(dtype):
+                if dtype.kind == "timestamp":
                     values = [
                         dt.datetime(
                             year,
@@ -132,7 +127,7 @@ def _default_domain(
                         dt.date(year, month_number, rng.randint(1, days_in_month))
                         for _ in range(count)
                     ]
-            elif pa.types.is_timestamp(dtype):
+            elif dtype.kind == "timestamp":
                 start = dt.datetime(2000, 1, 1)
                 values = [
                     start + dt.timedelta(seconds=rng.randrange(0, 1_000_000_000))
@@ -150,9 +145,7 @@ def _default_domain(
                 "add a supported data type or declared code domain"
             )
 
-    if column.length is not None and (
-        pa.types.is_string(column.dtype) or pa.types.is_large_string(column.dtype)
-    ):
+    if column.length is not None and column.dtype.kind == "string":
         values = [str(value)[-column.length :] for value in values]
     if column.nullable:
         values.append(None)
@@ -222,10 +215,7 @@ def iter_generate_batches(
                 values += (None,)
             domains[name] = values
         domains.update(
-            {
-                name: _domain_values(values)
-                for name, values in field_values.items()
-            }
+            {name: _domain_values(values) for name, values in field_values.items()}
         )
         for column in definition.columns:
             if column.name not in domains:
@@ -268,14 +258,13 @@ def iter_generate_batches(
     if unknown:
         raise ValueError(f"Unknown field domains: {', '.join(sorted(unknown))}")
 
-    domains = {
-        field.name: _domain_values(domains[field.name])
-        for field in schema
-    }
+    domains = {field.name: _domain_values(domains[field.name]) for field in schema}
     for field in schema:
         domain = domains[field.name]
         if not field.nullable and any(value is None for value in domain):
-            raise ValueError(f"Non-nullable field {field.name!r} cannot have null in its domain")
+            raise ValueError(
+                f"Non-nullable field {field.name!r} cannot have null in its domain"
+            )
         # Validate domains even for zero-row output, where the generated array
         # would otherwise never contain a value to cast.
         pa.array(domain, type=field.type, safe=True)

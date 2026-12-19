@@ -10,9 +10,8 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition
-from commons.datamodel.sql import arrow_type_to_spark_type
+from commons.datamodel.sql import type_to_spark_type
 from pyspark.sql import functions as F
 
 
@@ -37,37 +36,37 @@ def domain_values(values: Any) -> list[Any]:
 def synthetic_key_domain(column: ColumnDefinition, count: int) -> list[Any]:
     """Create distinct, type-correct candidates for an unconstrained key column."""
     dtype = column.dtype
-    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
+    if dtype.kind == "string":
         prefix = column.name[: max(1, (column.length or 32) - 6)]
         values = [f"{prefix}_{index:05d}" for index in range(count)]
         if column.length is not None:
             values = [value[-column.length :] for value in values]
         return values
-    if pa.types.is_integer(dtype):
+    if dtype.kind == "integer":
         if column.name == "month":
             return [
                 (2000 + index // 12) * 100 + (index % 12) + 1 for index in range(count)
             ]
         return list(range(count))
-    if pa.types.is_floating(dtype):
+    if dtype.kind == "floating":
         return [float(index) for index in range(count)]
-    if pa.types.is_boolean(dtype):
+    if dtype.kind == "boolean":
         return [False, True][:count]
-    if pa.types.is_timestamp(dtype):
+    if dtype.kind == "timestamp":
         start = dt.datetime(2000, 1, 1)
         return [start + dt.timedelta(seconds=index) for index in range(count)]
-    if pa.types.is_date(dtype):
+    if dtype.kind == "date":
         start = dt.date(2000, 1, 1)
         return [start + dt.timedelta(days=index) for index in range(count)]
-    if pa.types.is_fixed_size_binary(dtype):
+    if dtype.kind == "binary" and dtype.byte_width is not None:
         width = dtype.byte_width
         return [index.to_bytes(width, "big") for index in range(count)]
-    if pa.types.is_binary(dtype) or pa.types.is_large_binary(dtype):
+    if dtype.kind == "binary":
         return [
             index.to_bytes(max(1, (count.bit_length() + 7) // 8), "big")
             for index in range(count)
         ]
-    if pa.types.is_decimal(dtype):
+    if dtype.kind == "decimal":
         return [
             Decimal(index).quantize(Decimal(1).scaleb(-dtype.scale))
             for index in range(count)
@@ -125,7 +124,7 @@ def column_domain(
 
 
 def literal_domain(values: list[Any], column: ColumnDefinition) -> Any:
-    sql_type = arrow_type_to_spark_type(column.dtype, column.name)
+    sql_type = type_to_spark_type(column.dtype, column.name)
     return F.array(*(F.lit(value).cast(sql_type) for value in values))
 
 
@@ -137,13 +136,13 @@ def random_value(
 ) -> Any:
     random_value = F.rand(seed)
     dtype = column.dtype
-    if pa.types.is_string(dtype) or pa.types.is_large_string(dtype):
+    if dtype.kind == "string":
         prefix = column.name[: max(1, (column.length or 32) - 6)]
         value = F.concat(
             F.lit(f"{prefix}_"),
             F.lpad((F.floor(random_value * 100_000)).cast("string"), 5, "0"),
         )
-    elif pa.types.is_integer(dtype):
+    elif dtype.kind == "integer":
         if column.name == "month":
             value = (
                 (F.floor(random_value * 27) + 2000) * 100
@@ -152,11 +151,11 @@ def random_value(
             )
         else:
             value = F.floor(random_value * 1_000_001)
-    elif pa.types.is_floating(dtype):
+    elif dtype.kind == "floating":
         value = random_value * 1_000_000
-    elif pa.types.is_boolean(dtype):
+    elif dtype.kind == "boolean":
         value = random_value >= F.lit(0.5)
-    elif pa.types.is_timestamp(dtype) or pa.types.is_date(dtype):
+    elif dtype.kind in ("timestamp", "date"):
         if column.name == "date_time" and has_month_column:
             month = F.col("month").cast("int")
             year = F.floor(month / 100).cast("int")
@@ -167,7 +166,7 @@ def random_value(
                 first_day,
                 F.floor(random_value * days).cast("int"),
             )
-            if pa.types.is_timestamp(dtype):
+            if dtype.kind == "timestamp":
                 value = F.to_timestamp(
                     F.concat(
                         F.date_format(date_value, "yyyy-MM-dd"),
@@ -192,7 +191,7 @@ def random_value(
                 )
             else:
                 value = date_value
-        elif pa.types.is_timestamp(dtype):
+        elif dtype.kind == "timestamp":
             value = F.from_unixtime(F.floor(random_value * 1_000_000_000) + 946684800)
         else:
             value = F.date_add(
@@ -205,10 +204,8 @@ def random_value(
             "add a supported data type or declared code domain"
         )
 
-    value = value.cast(arrow_type_to_spark_type(column.dtype, column.name))
-    if column.length is not None and (
-        pa.types.is_string(dtype) or pa.types.is_large_string(dtype)
-    ):
+    value = value.cast(type_to_spark_type(column.dtype, column.name))
+    if column.length is not None and (dtype.kind == "string"):
         value = F.substring(value, -column.length, column.length)
     if column.nullable:
         value = F.when(

@@ -6,6 +6,7 @@ from enum import Enum
 import pyarrow as pa
 from commons.data_generator import generate_table, iter_generate_batches
 from commons.datamodel.definitions import ColumnDefinition, DomainValue, TableDefinition
+from commons.datamodel.types import int64, string
 
 
 class DataGeneratorTests(unittest.TestCase):
@@ -39,8 +40,8 @@ class DataGeneratorTests(unittest.TestCase):
         definition = TableDefinition(
             name="sized_rows",
             columns=(
-                ColumnDefinition("payload", pa.string(), length=113),
-                ColumnDefinition("value", pa.int64()),
+                ColumnDefinition("payload", string(), length=113),
+                ColumnDefinition("value", int64()),
             ),
         )
 
@@ -64,7 +65,7 @@ class DataGeneratorTests(unittest.TestCase):
             columns=(
                 ColumnDefinition(
                     "holder_id",
-                    pa.string(),
+                    string(),
                     domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
                 ),
             ),
@@ -154,10 +155,10 @@ class DataGeneratorTests(unittest.TestCase):
             columns=(
                 ColumnDefinition(
                     "status",
-                    pa.string(),
+                    string(),
                     domain=(DomainValue("ok", "Okay"), DomainValue("failed", "Failed")),
                 ),
-                ColumnDefinition("amount", pa.int64()),
+                ColumnDefinition("amount", int64()),
             ),
         )
 

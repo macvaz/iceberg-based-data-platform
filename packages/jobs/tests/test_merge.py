@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock
 
-import pyarrow as pa
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.types import int32, string
 from datamodel.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
 from jobs.etls.merge import build_merge_sql, merge_dataframe
 
@@ -12,9 +12,9 @@ class MergeTests(unittest.TestCase):
         self.definition = TableDefinition(
             name="aggregated_risk",
             columns=(
-                ColumnDefinition(HOLDER_ID, pa.string()),
-                ColumnDefinition(PRODUCT_TYPE, pa.string()),
-                ColumnDefinition(MONTH, pa.int32()),
+                ColumnDefinition(HOLDER_ID, string()),
+                ColumnDefinition(PRODUCT_TYPE, string()),
+                ColumnDefinition(MONTH, int32()),
             ),
             business_key=(HOLDER_ID, MONTH),
         )
@@ -43,7 +43,7 @@ class MergeTests(unittest.TestCase):
     def test_build_merge_sql_requires_business_key(self):
         definition = TableDefinition(
             name="events",
-            columns=(ColumnDefinition(HOLDER_ID, pa.string()),),
+            columns=(ColumnDefinition(HOLDER_ID, string()),),
         )
 
         with self.assertRaisesRegex(ValueError, "business key"):

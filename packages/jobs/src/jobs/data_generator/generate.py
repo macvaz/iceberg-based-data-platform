@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from commons.datamodel.definitions import TableDefinition
-from commons.datamodel.sql import arrow_type_to_spark_type
+from commons.datamodel.sql import type_to_spark_type
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -111,7 +111,7 @@ def generate_dataframe(
     if has_month_column:
         generation_order.sort(key=lambda column: column.name != "month")
     for index, column in enumerate(generation_order):
-        sql_type = arrow_type_to_spark_type(column.dtype, column.name)
+        sql_type = type_to_spark_type(column.dtype, column.name)
         domain = fixed_values.get(column.name)
         if domain is None:
             domain = helpers.column_domain(
