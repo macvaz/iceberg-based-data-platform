@@ -9,6 +9,8 @@ docker compose -f docker/compose.yaml --env-file .env up -d --build
 
 The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the catalog/query API, and an idle Spark container for `spark-submit` ETL workflows. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
 
+The Spark Connect server uses `SPARK_LOCAL_CORES` from `.env` and defaults to a 4 GiB driver heap. Set `SPARK_DRIVER_MEMORY` in `.env` (for example, `SPARK_DRIVER_MEMORY=6g`) to override it; rebuild/recreate the Spark service after changing the value.
+
 Open a Spark SQL session and check that the REST catalog is reachable:
 
 ```bash
@@ -75,6 +77,7 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 | `AWS_REGION` | No | AWS region name exposed to S3-compatible clients. |
 | `AWS_ENDPOINT_URL_S3` | No | S3-compatible endpoint used by host tools. |
 | `ICEBERG_CATALOG_BUCKET` | Yes | Shared bucket for Iceberg (`iceberg/`) and staging (`staging/`) objects. |
+| `SPARK_DRIVER_MEMORY` | No | Spark Connect driver heap; defaults to `4g`. |
 | `ICEBERG_CATALOG_NAMESPACE` | No | API catalog namespace; defaults to `curated`. |
 | `ICEBERG_CATALOG_URI` | No | Iceberg REST catalog URL. Compose uses `http://iceberg-catalog:8181`; host-side Python code defaults to `http://127.0.0.1:8181`. |
 | `ICEBERG_WAREHOUSE` | No | Iceberg warehouse; defaults to `s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg`. |

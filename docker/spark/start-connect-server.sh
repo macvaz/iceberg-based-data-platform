@@ -7,6 +7,7 @@ if [ -z "${SPARK_LOCAL_CORES:-}" ]; then
 fi
 
 cores=$SPARK_LOCAL_CORES
+driver_memory=${SPARK_DRIVER_MEMORY:-4g}
 
 case "$cores" in
     ''|*[!0-9]*)
@@ -20,5 +21,8 @@ if [ "$cores" -lt 1 ]; then
     exit 1
 fi
 
-echo "Starting Spark Connect with local[$cores]"
-exec /opt/spark/sbin/start-connect-server.sh --wait --master "local[$cores]"
+echo "Starting Spark Connect with local[$cores] and driver memory $driver_memory"
+exec /opt/spark/sbin/start-connect-server.sh \
+    --wait \
+    --master "local[$cores]" \
+    --driver-memory "$driver_memory"
