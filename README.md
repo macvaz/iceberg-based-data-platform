@@ -146,9 +146,13 @@ generation and table creation; the API uses registered definitions for table
 discovery and query validation.
 
 For example, the `aggregated_risk` definition declares its business key and
-month partition, along with column metadata:
+month partition, along with column metadata. Column types use the project's
+backend-independent type constructors:
 
 ```python
+from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.types import int32, string, timestamp
+
 AGGREGATED_RISK_TABLE = TableDefinition(
     name="aggregated_risk",
     description=(
@@ -159,13 +163,13 @@ AGGREGATED_RISK_TABLE = TableDefinition(
     columns=(
         ColumnDefinition(
             "holder_id",
-            pa.string(),
+            string(),
             length=11,
             domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         ),
-        ColumnDefinition("date_time", pa.timestamp("us")),
-        ColumnDefinition("month", pa.int32()),
-        ColumnDefinition("risk_type", pa.string(), length=32),
+        ColumnDefinition("date_time", timestamp("us", timezone="UTC")),
+        ColumnDefinition("month", int32()),
+        ColumnDefinition("risk_type", string(), length=32),
         # The full definition also declares dimension and amount columns.
     ),
     partition_columns=("month",),
