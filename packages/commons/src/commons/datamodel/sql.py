@@ -65,6 +65,4 @@ def create_table_ddl(
     return ddl
 
 
-arrow_type_to_spark_type = type_to_spark_type
-
-__all__ = ("arrow_type_to_spark_type", "create_table_ddl", "type_to_spark_type")
+__all__ = ("create_table_ddl", "type_to_spark_type")

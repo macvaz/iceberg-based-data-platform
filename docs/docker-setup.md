@@ -87,7 +87,7 @@ SeaweedFS provides the S3-compatible object-store endpoint:
 
 Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Iceberg tables are resolved through the REST catalog and backed by data in SeaweedFS. An Iceberg table is not exposed by the API unless it is registered and has a `TableDefinition` supported by this application.
 
-DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly. API queries do not load tables or schemas with PyIceberg.
+DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly.
 
 The Spark `lake` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
 

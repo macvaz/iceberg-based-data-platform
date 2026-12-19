@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Literal
 
@@ -71,30 +70,6 @@ class ColumnDefinition:
                 return v.description
         raise KeyError(f"{self.name}: unknown code {code!r}")
 
-    def to_field(self):
-        """Convert this definition to a PyArrow field for Arrow-based adapters."""
-        import pyarrow as pa
-
-        metadata: dict[str, str] = {}
-        if self.desc:
-            metadata["doc"] = self.desc
-        if self.length is not None:
-            metadata["max_length"] = str(self.length)
-        if self.domain_expr:
-            metadata["domain_expr"] = self.domain_expr
-        if self.domain:
-            metadata["codes"] = ",".join(self.codes)
-            metadata["code_descriptions"] = json.dumps(
-                {v.code: v.description for v in self.domain}
-            )
-        return pa.field(
-            self.name,
-            _to_arrow_type(pa, self.dtype),
-            nullable=self.nullable,
-            metadata=metadata or None,
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class TableDefinition:
     """Named table definition, key columns, and identity partitions."""
@@ -137,22 +112,6 @@ class TableDefinition:
                 + ", ".join(sorted(nullable_partitions))
             )
 
-    def to_schema(self):
-        """Return a PyArrow schema for existing Arrow-based consumers.
-
-        The table definition itself is backend-independent; this compatibility
-        adapter is imported lazily so consumers of definitions do not need
-        PyArrow unless they explicitly request an Arrow schema.
-        """
-        import pyarrow as pa
-
-        metadata = {"table": self.name}
-        if self.description:
-            metadata["doc"] = self.description
-        if self.business_key:
-            metadata["business_key"] = ",".join(self.business_key)
-        return pa.schema([c.to_field() for c in self.columns], metadata=metadata)
-
     @property
     def record_size_bytes(self) -> int:
         """Return the sum of column payload sizes for one maximum-length record."""
@@ -164,25 +123,3 @@ __all__ = (
     "DomainValue",
     "TableDefinition",
 )
-
-
-def _to_arrow_type(pa, dtype: DataType):
-    if dtype.kind == "boolean":
-        return pa.bool_()
-    if dtype.kind == "integer":
-        return getattr(pa, f"int{dtype.bit_width}")()
-    if dtype.kind == "floating":
-        return getattr(pa, f"float{dtype.bit_width}")()
-    if dtype.kind == "string":
-        return pa.string()
-    if dtype.kind == "binary":
-        return (
-            pa.binary(dtype.byte_width) if dtype.byte_width is not None else pa.binary()
-        )
-    if dtype.kind == "timestamp":
-        return pa.timestamp(dtype.unit, tz=dtype.timezone)
-    if dtype.kind == "date":
-        return pa.date32()
-    if dtype.kind == "decimal":
-        return pa.decimal128(dtype.precision, dtype.scale)
-    raise ValueError(f"Unsupported Arrow type: {dtype}")

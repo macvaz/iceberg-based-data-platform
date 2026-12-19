@@ -36,12 +36,6 @@ class IcebergApiTests(unittest.TestCase):
             )
         )
         self.enterContext(patch.dict(os.environ, {}, clear=True))
-        self.enterContext(
-            patch(
-                "commons.iceberg.IcebergCatalog.get_catalog",
-                side_effect=AssertionError("DuckDB queries must not use PyIceberg"),
-            )
-        )
 
     def test_duckdb_query_uses_parameterized_filters(self):
         connection = mock_connection()
@@ -211,7 +205,7 @@ class IcebergApiTests(unittest.TestCase):
         self.assertEqual(response.iceberg_filter, "month == 202603")
         self.assertEqual(response.rows, [{"month": 202603, "holder_id": "US123456789"}])
 
-    def test_query_rejects_unregistered_table_without_pyiceberg(self):
+    def test_query_rejects_unregistered_table(self):
         with (
             patch.object(queries_module, "require_table_definition"),
             patch.object(

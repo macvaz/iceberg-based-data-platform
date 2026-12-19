@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS builder
 
 WORKDIR /app
 
@@ -9,6 +9,12 @@ COPY packages ./packages
 
 RUN uv sync --package api --no-dev
 
+FROM python:3.12-slim-bookworm
+
+WORKDIR /app
+
+COPY --from=builder /app /app
+
 EXPOSE 8000
 
-CMD ["uv", "run", "--no-sync", "api"]
+CMD ["/app/.venv/bin/api"]

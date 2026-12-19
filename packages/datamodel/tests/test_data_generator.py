@@ -13,17 +13,18 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
 
         table = generate_table(definition, row_count=10, seed=11)
 
-        self.assertGreaterEqual(table.num_rows, 10)
+        row_count = len(table["holder_id"])
 
-        self.assertLessEqual(table.num_rows, 17)
+        self.assertGreaterEqual(row_count, 10)
 
-        self.assertTrue(table.schema.equals(definition.to_schema()))
+        self.assertLessEqual(row_count, 17)
+        self.assertEqual(set(table), {column.name for column in definition.columns})
 
         key_counts = {}
 
         for holder_id, month in zip(
-            table.column("holder_id").to_pylist(),
-            table.column("month").to_pylist(),
+            table["holder_id"],
+            table["month"],
         ):
             key = (holder_id, month)
 
@@ -31,7 +32,7 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
 
         self.assertTrue(all(4 <= count <= 8 for count in key_counts.values()))
 
-        holder_ids = table.column("holder_id").to_pylist()
+        holder_ids = table["holder_id"]
 
         self.assertTrue(
             all(
@@ -46,12 +47,12 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
         self.assertTrue(
             all(
                 isinstance(value, datetime.datetime)
-                for value in table.column("date_time").to_pylist()
+                for value in table["date_time"]
             )
         )
 
         self.assertTrue(
-            any(value.hour != 0 for value in table.column("date_time").to_pylist())
+            any(value.hour != 0 for value in table["date_time"])
         )
 
     def test_aggregated_risk_declares_month_partition(self):
@@ -71,11 +72,11 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
             seed=11,
         )
 
-        self.assertEqual(set(table.column("month").to_pylist()), {202603})
+        self.assertEqual(set(table["month"]), {202603})
 
         self.assertTrue(
             all(
                 value.year == 2026 and value.month == 3
-                for value in table.column("date_time").to_pylist()
+                for value in table["date_time"]
             )
         )

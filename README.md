@@ -102,8 +102,7 @@ for query/discovery and Spark-based DMLs, respectively.
 |---|---|---|
 | Python | 3.12 | Application and benchmark runtime |
 | Apache Spark / Spark Connect | 4.1.1 | Batch ETL and table operations |
-| Apache Iceberg / PyIceberg | Spark runtime 1.11.0; PyIceberg 0.12.0 | Table storage, snapshots, filtering, and partition pruning |
-| PyArrow | 26.0.1 | Arrow tables and interoperability |
+| Apache Iceberg | Spark runtime 1.11.0 | Table storage, snapshots, filtering, and partition pruning |
 | DuckDB | 2.0.1 | SQL and parallel scan benchmark engine |
 | FastAPI / Uvicorn | 0.165.0 / 0.54.0 | HTTP API for registered tables and filtered lookups |
 
@@ -243,7 +242,7 @@ SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared la
 
 ```text
 s3://lakehouse/
-├── iceberg/                 # PyIceberg warehouse
+├── iceberg/                 # Iceberg warehouse
 │   └── curated/
 │       └── aggregated_risk/
 ```
@@ -283,7 +282,7 @@ the catalog-registered Iceberg table:
 
 | Notebook | What it covers |
 |---|---|
-| [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Compares Polars/PyIceberg and DuckDB reads of the current Iceberg table. |
+| [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 
 Both notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
@@ -292,18 +291,16 @@ to match the data you have loaded. Displayed elapsed times are useful for
 exploring the access paths, but are not a controlled
 benchmark: results depend on data size, cache state, and the environment.
 
-In the lookup recorded in `time_comparison_iceberg.ipynb`, Polars and DuckDB
-returned the same eight rows and had close median runtimes (30.39 ms and
-28.75 ms, respectively), with overlapping run ranges. These measurements do
-not establish a consistent performance winner. **DuckDB's smaller engine
-footprint and SQL-oriented interface are separate selection benefits**, not
-explanations for its runtime. PyArrow is still used by project catalog, schema,
-and data-generation paths; reducing or removing it is future work and is not
-part of the current engine choice.
+The root project's optional `notebooks` extra provides the notebook
+dependencies: `ipykernel`, `ipython`, `polars`, and `polars-iceberg`. From the
+repository root, install them along with the workspace packages using:
+
+```bash
+uv sync --all-packages --extra notebooks
+```
 
 Configure the S3 credentials and endpoint before running the notebooks; see
-[Docker and S3 setup](docs/docker-setup.md). The project dependencies can be
-installed with `uv sync --all-packages`.
+[Docker and S3 setup](docs/docker-setup.md).
 
 ## 6. Cheat sheet
 
@@ -312,6 +309,7 @@ installed with `uv sync --all-packages`.
 | Command | Purpose |
 |---|---|
 | `uv sync --all-packages` | Install all workspace packages and development tools. |
+| `uv sync --all-packages --extra notebooks` | Also install notebook dependencies. |
 
 
 ### 6.2 Starting the service 
@@ -355,9 +353,9 @@ All FastAPI REST endpoints are available here: [API documentation](http://localh
 | `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and the estimated maximum record payload size in bytes. |
 
 The reported record size sums the fixed-width type sizes and declared string
-lengths, assuming ASCII text; it does not include Arrow or storage-format
-overhead. Variable-width string and binary columns need a declared length for
-this estimate.
+lengths, assuming ASCII text; it does not include serialization or
+storage-format overhead. Variable-width string and binary columns need a
+declared length for this estimate.
 
 #### Queries
 

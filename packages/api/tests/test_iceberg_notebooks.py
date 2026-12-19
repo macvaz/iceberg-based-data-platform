@@ -67,6 +67,10 @@ class IcebergNotebookTests(unittest.TestCase):
                     "metadata_location",
                     "iceberg_scan",
                     "configure_duckdb_s3",
+                    "pyiceberg",
+                    "commons.iceberg",
+                    "load_table",
+                    "to_arrow_table",
                 ):
                     self.assertNotIn(legacy, source)
                 self.assertIn("duckdb_runner.connect()", source)
@@ -75,9 +79,6 @@ class IcebergNotebookTests(unittest.TestCase):
                     self.assertIn("duckdb_runner = DuckDBQuery()", source)
                     self.assertIn("duckdb_sql = (", source)
                     self.assertIn("connection.sql(duckdb_sql,", source)
-                if path.name == "prepare_parquet_datasets.ipynb":
-                    for legacy in ("pyiceberg", "commons.iceberg", "load_table"):
-                        self.assertNotIn(legacy, source)
                 for cell in cells:
                     self.assertIsNone(cell["execution_count"])
                     self.assertEqual(cell["outputs"], [])
@@ -101,7 +102,7 @@ class IcebergNotebookTests(unittest.TestCase):
                 self.execute_cell(cell, state)
 
             for variant in ("unordered", "ordered", "random"):
-                self.assertEqual(state[f"{variant}_result"].num_rows, 2)
+                self.assertEqual(len(state[f"{variant}_result"]), 2)
                 self.assertEqual(
                     self.connection.execute(
                         "SELECT count(*) FROM read_parquet(?)",

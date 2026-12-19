@@ -20,7 +20,7 @@ class DuckDBQuery:
 
     @staticmethod
     def _configure_s3(connection: Any) -> None:
-        """Configure object-store access without a PyIceberg catalog."""
+        """Configure object-store access for DuckDB."""
         storage = get_s3_storage_options()
         endpoint_url = storage["endpoint"]
         endpoint = endpoint_url.removeprefix("http://").removeprefix("https://")

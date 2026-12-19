@@ -37,26 +37,31 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             ):
                 replace(definition, format=table_format)
 
-    def test_aggregated_risk_schema_exposes_business_key(self):
+    def test_aggregated_risk_definition_exposes_business_key_and_domain(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
-        schema = definition.to_schema()
-
-        self.assertEqual(schema.metadata[b"business_key"], b"holder_id,month")
         self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
-            schema.field("holder_id").metadata[b"domain_expr"],
-            b"ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
+            definition.business_key,
+            ("holder_id", "month"),
+        )
+        self.assertEqual(
+            next(
+                column.domain_expr
+                for column in definition.columns
+                if column.name == "holder_id"
+            ),
+            "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
 
-    def test_arrow_schema_adapter_preserves_types_and_metadata(self):
-        import pyarrow as pa
-
+    def test_definition_preserves_project_types_and_column_metadata(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
-        schema = definition.to_schema()
-
-        self.assertIsInstance(schema, pa.Schema)
-        self.assertEqual(schema.field("month").type, pa.int32())
-        self.assertEqual(schema.field("date_time").type, pa.timestamp("us", tz="UTC"))
+        columns = {column.name: column for column in definition.columns}
+        self.assertEqual(columns["month"].dtype, types_module.int32())
+        self.assertEqual(
+            columns["date_time"].dtype,
+            types_module.timestamp("us", timezone="UTC"),
+        )
+        self.assertEqual(columns["holder_id"].dtype, types_module.string())
 
     def test_record_size_sums_column_widths(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
