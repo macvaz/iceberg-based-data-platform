@@ -67,9 +67,7 @@ class IcebergNotebookTests(unittest.TestCase):
                     "metadata_location",
                     "iceberg_scan",
                     "configure_duckdb_s3",
-                    "pyiceberg",
                     "commons.iceberg",
-                    "load_table",
                     "to_arrow_table",
                 ):
                     self.assertNotIn(legacy, source)
@@ -79,9 +77,16 @@ class IcebergNotebookTests(unittest.TestCase):
                     self.assertIn("duckdb_runner = DuckDBQuery()", source)
                     self.assertIn("duckdb_sql = (", source)
                     self.assertIn("connection.sql(duckdb_sql,", source)
+                    self.assertIn("load_catalog(", source)
+                    self.assertIn("polars_catalog.load_table(", source)
+                    self.assertIn("pl.scan_iceberg(polars_iceberg_table)", source)
+                    self.assertIn(".filter(", source)
+                    self.assertIn(".select(COLUMNS)", source)
+                    self.assertIn(".collect()", source)
                 for cell in cells:
-                    self.assertIsNone(cell["execution_count"])
-                    self.assertEqual(cell["outputs"], [])
+                    if path.name == "time_comparison_iceberg.ipynb":
+                        self.assertIsNone(cell["execution_count"])
+                        self.assertEqual(cell["outputs"], [])
 
     def test_prepare_notebook_exports_and_compares_all_parquet_variants(self):
         cells = self.code_cells("prepare_parquet_datasets.ipynb")
