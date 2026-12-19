@@ -106,6 +106,17 @@ for query/discovery and Spark-based DMLs, respectively.
 | DuckDB | 2.0.1 | SQL and parallel scan benchmark engine |
 | FastAPI / Uvicorn | 0.165.0 / 0.54.0 | HTTP API for registered tables and filtered lookups |
 
+### Interactive and exploration technologies
+
+| Technology | Version used | Purpose |
+|---|---|---|
+| Jupyter notebooks | `.ipynb` | Interactive examples and exploratory query benchmarks |
+| IPython / IPykernel | Pinned in `uv.lock` | Interactive Python environment and Jupyter kernel |
+| Polars / Polars-Iceberg | Pinned in `uv.lock` | Optional DataFrame and Iceberg exploration libraries |
+
+These dependencies are included in the root project's optional `notebooks`
+extra.
+
 ### Project management technologies
 
 | Technology | Version used | Purpose |
