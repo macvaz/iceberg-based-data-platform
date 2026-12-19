@@ -32,6 +32,30 @@ class ColumnDefinition:
     length: int | None = None
     domain: tuple[DomainValue, ...] = ()
     domain_expr: str = ""
+    min_value: int | None = None
+    max_value: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.min_value is None and self.max_value is None:
+            return
+        if self.dtype.kind != "integer" or self.dtype.bit_width != 32:
+            raise ValueError("min_value and max_value are only supported for int32")
+        for name, value in (
+            ("min_value", self.min_value),
+            ("max_value", self.max_value),
+        ):
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not -(2**31) <= value <= 2**31 - 1
+            ):
+                raise ValueError(f"{name} must be a valid int32 value")
+        if (
+            self.min_value is not None
+            and self.max_value is not None
+            and self.min_value > self.max_value
+        ):
+            raise ValueError("min_value cannot be greater than max_value")
 
     @property
     def codes(self) -> tuple[str, ...]:

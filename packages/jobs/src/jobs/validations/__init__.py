@@ -1,1 +1,1 @@
-"""Validation rules and formula definitions."""
+"""Validation formulas and their expressions."""

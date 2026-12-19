@@ -20,5 +20,4 @@ if [ "$cores" -lt 1 ]; then
     exit 1
 fi
 
-echo "Starting Spark Connect with local[$cores]"
-exec /opt/spark/sbin/start-connect-server.sh --wait --master "local[$cores]"
+exec /opt/spark/bin/spark-submit --master "local[$cores]" "$@"

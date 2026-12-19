@@ -22,7 +22,7 @@ business tables through two distinct paths:
   registered table definitions, filter rows by column values, choose returned
   columns, and bound the result size. The API reads Iceberg data from S3 and is
   read-only; it does not create tables or change their contents.
-* **Batch-oriented writes:** Spark Connect jobs use table metadata to create
+* **Batch-oriented writes:** PySpark jobs use table metadata to create
   and drop catalog tables, generate schema-valid data, and append to or
   overwrite tables (or write initial data to an empty table). Merge operations
   use each definition's business key to replace matching key groups and insert
@@ -38,8 +38,8 @@ than duplicating them across readers and writers.
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
 architecture, bringing up SeaweedFS for S3-compatible storage, the Iceberg REST
-catalog, the Spark Connect server, and the query API. Separate Dockerfiles build
-the query API and Spark images.
+catalog, a Spark container for `spark-submit` jobs, and the query API. Separate
+Dockerfiles build the query API and Spark images.
 
 
 ### 1.1 Project layout
@@ -58,7 +58,7 @@ The main source code, tests, and project configuration are organized as follows:
 │   ├── query-api/
 │   │   ├── Dockerfile           # Query API image
 │   ├── spark/
-│   │   ├── Dockerfile           # Spark Connect image
+│   │   ├── Dockerfile           # Spark submit image
 │   │   └── spark-defaults.conf
 │   └── s3.json                  # SeaweedFS S3 configuration
 ├── docs/                        # Architecture, setup, and usage guides
@@ -115,7 +115,7 @@ merging business tables.
 | Technology | Version used | Purpose |
 |---|---|---|
 | Python | 3.12 | Application and benchmark runtime |
-| Apache Spark / Spark Connect | 4.1.1 | Batch ETL and table operations |
+| Apache Spark / PySpark | 4.1.1 | Batch ETL and table operations |
 | Apache Iceberg | Spark runtime 1.11.0 | Table storage, snapshots, filtering, and partition pruning |
 | DuckDB | 2.0.1 | SQL and parallel scan benchmark engine |
 | FastAPI / Uvicorn | 0.165.0 / 0.54.0 | HTTP API for registered tables and filtered lookups |
@@ -144,7 +144,7 @@ extra.
 
 | Technology | Version used | Purpose |
 |---|---|---|
-| Docker | Not pinned | Container images for the query API and Spark Connect |
+| Docker | Not pinned | Container images for the query API and Spark jobs |
 | Docker Compose | Not pinned | Local orchestration of the API, Spark, catalog, and storage services |
 | Iceberg REST catalog | 1.10.1 | Metadata, namespace, table, and snapshot discovery layer |
 | SeaweedFS | `latest` (not pinned) | S3-compatible object-storage provider |
@@ -313,12 +313,20 @@ the catalog-registered Iceberg table:
 |---|---|
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
+| [`validation_results.ipynb`](notebooks/validation_results.ipynb) | Runs the existing `jobs` validation engine against the intra-module formula CSV and displays total, passed, and failed row counts for each rule. |
 
-Both notebooks use the `curated.aggregated_risk` catalog entry and S3-backed
-storage. Their sample month and holder ID are set in the cells, so adjust them
-to match the data you have loaded. Displayed elapsed times are useful for
-exploring the access paths, but are not a controlled
-benchmark: results depend on data size, cache state, and the environment.
+The query and Parquet notebooks use the `curated.aggregated_risk` catalog entry
+and S3-backed storage. Their sample month and holder ID are set in the cells,
+so adjust them to match the data you have loaded. Displayed elapsed times are
+useful for exploring the access paths, but are not a controlled benchmark:
+results depend on data size, cache state, and the environment.
+
+The validation notebook calls the existing `jobs` validation engine directly
+and configures a local Spark session with the Iceberg runtime jars. It requires
+Java 17 or newer and network access to Maven the first time Spark downloads
+those jars. Start the local catalog and S3 services first. The notebook reads
+catalog data without modifying tables; see [Docker and S3 setup](docs/docker-setup.md)
+for setup details.
 
 The root project's optional `notebooks` extra provides the notebook
 dependencies: `ipykernel`, `ipython`, `polars`, and `polars-iceberg`. From the
@@ -353,23 +361,20 @@ Complete serive is define in a docker compose
 
 ### 6.3 Running Spark jobs
 
-With the workspace dependencies installed and Spark Connect available at
-`SPARK_CONNECT_URL` (default `sc://localhost:15002`), use the ETL CLI to manage
-registered tables and generate synthetic data:
+With the workspace dependencies installed and the local Iceberg services
+running, use `uv` to run ETL and validation jobs:
 
 ```bash
 uv run --package jobs jobs create-table aggregated_risk --namespace curated
 uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
 uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
+uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
 ```
 
-The Spark Connect server runs in local mode. Set `SPARK_LOCAL_CORES` in the
-project `.env` file to control the number of local worker threads (for example,
-`SPARK_LOCAL_CORES=4`). It defaults to half of the CPUs visible to the container,
-rounded up, and must be a positive integer. Recreate the Spark service for a
-changed value to take effect. This setting limits parallelism; it does not set
-the JVM heap size or reduce the amount of data generated.
+These commands run Spark locally in the current environment. Configure the
+Spark/Iceberg runtime and catalog settings for that environment before running
+them.
 
 `--month` is required when generating data for a table partitioned by month.
 The generation command supports `append`, `overwrite`, and `create` write modes

@@ -1,1 +1,1 @@
-"""CSV formula definitions used by validation jobs."""
+"""CSV validation formulas used by validation jobs."""

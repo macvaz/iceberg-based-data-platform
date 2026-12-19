@@ -5,7 +5,15 @@ from jobs.cli import main
 
 
 class EtlCliTests(unittest.TestCase):
-    @patch("jobs.cli.SparkConnectCatalog")
+    @patch("jobs.cli.submit_validation")
+    def test_validation_subcommand_submits_formula_csv(self, submit_validation):
+        submit_validation.return_value = 0
+        result = main(["validation", "formulas.csv"])
+
+        self.assertEqual(result, 0)
+        submit_validation.assert_called_once_with(["formulas.csv"])
+
+    @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.get_table_definition")
     def test_create_table_resolves_definition_and_namespace(
         self, get_definition, catalog_type
@@ -22,7 +30,7 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
-    @patch("jobs.cli.SparkConnectCatalog")
+    @patch("jobs.cli.SparkCatalog")
     def test_drop_table_uses_default_namespace(self, catalog_type):
         result = main(["drop-table", "events"])
 

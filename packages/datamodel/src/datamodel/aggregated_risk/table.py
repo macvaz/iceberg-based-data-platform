@@ -19,7 +19,13 @@ AGGREGATED_RISK_TABLE = TableDefinition(
     business_key=(HOLDER_ID, MONTH),
     records_per_business_key=6,
     columns=(
-        ColumnDefinition(MONTH, int32()),
+        ColumnDefinition(
+            MONTH,
+            int32(),
+            desc="Reporting month in YYYYMM format.",
+            min_value=201001,
+            max_value=209912
+        ),
         ColumnDefinition(
             HOLDER_ID,
             string(),

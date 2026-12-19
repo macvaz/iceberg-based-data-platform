@@ -8,8 +8,9 @@ from collections.abc import Sequence
 from datamodel.aggregated_risk.constants import DEFAULT_MONTH
 from datamodel.registry import get_table_definition
 
-from jobs.catalog.catalog_management import SparkConnectCatalog
+from jobs.catalog.catalog_management import SparkCatalog
 from jobs.data_generator import generate_and_merge, generate_and_write
+from jobs.validations.engine.validation import submit as submit_validation
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,18 +56,25 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Partition month in YYYYMM format (defaults to {DEFAULT_MONTH}).",
     )
+
+    validation = commands.add_parser(
+        "validation", help="Execute formula validations from a CSV file."
+    )
+    validation.add_argument("formulas_csv", help="CSV file containing formulas.")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run an ETL table operation."""
     args = _parser().parse_args(argv)
+    if args.command == "validation":
+        return submit_validation([str(args.formulas_csv)])
     if args.command == "create-table":
         definition = get_table_definition(args.table_name)
-        location = SparkConnectCatalog().create_table(definition, args.namespace)
+        location = SparkCatalog().create_table(definition, args.namespace)
         print(f"Created {args.namespace}.{args.table_name} at {location}")
     elif args.command == "drop-table":
-        SparkConnectCatalog().drop_table(args.table_name, args.namespace)
+        SparkCatalog().drop_table(args.table_name, args.namespace)
         print(f"Dropped {args.namespace}.{args.table_name}")
     elif args.command == "merge":
         generate_and_merge(

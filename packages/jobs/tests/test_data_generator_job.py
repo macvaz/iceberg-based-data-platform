@@ -21,14 +21,10 @@ class DataGeneratorJobTests(unittest.TestCase):
             generate_and_write("aggregated_risk", row_count=10, month=202613)
 
     @patch("jobs.data_generator.job.generate_dataframe")
-    @patch("jobs.data_generator.job.SparkConnectCatalog")
-    @patch("jobs.data_generator.job.SparkSession")
-    def test_generates_and_writes_partitioned_data(
-        self, spark_session, catalog_type, generate_dataframe
-    ):
+    @patch("jobs.data_generator.job.SparkCatalog")
+    def test_generates_and_writes_partitioned_data(self, catalog_type, generate_dataframe):
         catalog = catalog_type.return_value
-        catalog.connect_url = "sc://spark:15002"
-        session = spark_session.builder.remote.return_value.getOrCreate.return_value
+        session = Mock()
         dataframe = Mock()
         generate_dataframe.return_value = dataframe
         catalog.write.return_value = "written"
@@ -40,9 +36,11 @@ class DataGeneratorJobTests(unittest.TestCase):
             mode="overwrite",
             seed=7,
             month=202603,
+            spark=session,
         )
 
         self.assertEqual(result, "written")
+        catalog_type.assert_called_once_with(session)
         generate_dataframe.assert_called_once()
         self.assertEqual(generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY))
         self.assertEqual(
@@ -56,23 +54,21 @@ class DataGeneratorJobTests(unittest.TestCase):
 
     @patch("jobs.data_generator.job.merge_dataframe")
     @patch("jobs.data_generator.job.generate_dataframe")
-    @patch("jobs.data_generator.job.SparkConnectCatalog")
-    @patch("jobs.data_generator.job.SparkSession")
+    @patch("jobs.data_generator.job.SparkCatalog")
     def test_generates_1000_rows_with_default_holder_and_merges(
-        self, spark_session, catalog_type, generate_dataframe, merge_dataframe
+        self, catalog_type, generate_dataframe, merge_dataframe
     ):
-        catalog = catalog_type.return_value
-        catalog.connect_url = "sc://spark:15002"
-        session = spark_session.builder.remote.return_value.getOrCreate.return_value
+        session = Mock()
         dataframe = Mock()
         generate_dataframe.return_value = dataframe
         with patch(
             "jobs.data_generator.job.get_table_definition",
             return_value=AGGREGATED_RISK_TABLE,
         ):
-            result = generate_and_merge("aggregated_risk", seed=11)
+            result = generate_and_merge("aggregated_risk", seed=11, spark=session)
 
         self.assertEqual(result, merge_dataframe.return_value)
+        catalog_type.assert_called_once_with(session)
         self.assertEqual(
             AGGREGATED_RISK_TABLE.business_key,
             (HOLDER_ID, MONTH),

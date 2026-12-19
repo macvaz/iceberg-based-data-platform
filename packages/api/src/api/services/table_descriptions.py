@@ -36,6 +36,8 @@ def _serialize_definition(definition: TableDefinition) -> str:
                     "nullable": column.nullable,
                     "desc": column.desc,
                     "length": column.length,
+                    "min_value": column.min_value,
+                    "max_value": column.max_value,
                     "domain": [
                         {"code": value.code, "description": value.description}
                         for value in column.domain
@@ -96,6 +98,8 @@ def _deserialize_definition(payload: str) -> TableDefinition:
                 nullable=column["nullable"],
                 desc=column["desc"],
                 length=column["length"],
+                min_value=column.get("min_value"),
+                max_value=column.get("max_value"),
                 domain=tuple(DomainValue(**value) for value in column["domain"]),
                 domain_expr=column["domain_expr"],
             )

@@ -7,7 +7,7 @@ docker compose -f docker/compose.yaml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
-The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the catalog/query API, and a Spark container for ETL workflows. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
+The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to 1.10.1, the latest published versioned image), the catalog/query API, and an idle Spark container for `spark-submit` ETL workflows. Compose does not create S3 buckets; use the host-side script to create or verify the shared lakehouse bucket.
 
 Open a Spark SQL session and check that the REST catalog is reachable:
 
@@ -20,6 +20,17 @@ At the `spark-sql` prompt, the `lake` catalog is available, for example:
 ```sql
 SHOW NAMESPACES IN lake;
 ```
+
+Run a packaged job in local Spark mode with the container's wrapper:
+
+```bash
+docker compose -f docker/compose.yaml exec spark \
+  /opt/spark/spark-submit-local.sh \
+  /app/packages/jobs/src/jobs/cli.py create-table aggregated_risk --namespace curated
+```
+
+Set `SPARK_LOCAL_CORES` in `.env` to control the local worker count. The wrapper
+defaults to half the CPUs visible to the container, rounded up.
 
 ## Host prerequisites
 

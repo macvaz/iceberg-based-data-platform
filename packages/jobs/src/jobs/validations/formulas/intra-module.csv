@@ -1,1 +1,14 @@
-VALIDATION_ID,MODULE_ID,FORMULA_DEFINITION
+VALIDATION_ID;MODULE_ID;EXPRESSION
+AR001;aggregated_risk;T(aggregated_risk).month BETWEEN 201001 AND 209912
+AR002;aggregated_risk;T(curated.aggregated_risk).product_type IN ('V19', 'V24', 'V27', 'V32', 'V51', 'V53', 'V54', 'V55', 'V62', 'V63', 'V67', 'V68')
+AR003;aggregated_risk;T(aggregated_risk).involvement_type IN ('T11', 'T19', 'T22')
+AR004;aggregated_risk;T(aggregated_risk).joint_collective IS NULL OR T(aggregated_risk).joint_collective IN ('T33', 'T34')
+AR005;aggregated_risk;T(aggregated_risk).num_participants IS NULL OR T(aggregated_risk).num_participants > 0
+AR006;aggregated_risk;T(aggregated_risk).currency IN ('EUR', 'GBP', 'SEK', 'DKK', 'NOK', 'USD', 'CAD', 'JPY', 'CHF', '999')
+AR007;aggregated_risk;T(aggregated_risk).residual_maturity IN ('L08', 'L09', 'L10', 'L06', 'L07')
+AR008;aggregated_risk;T(aggregated_risk).main_collateral_type IN ('G13', 'G19', 'G20', 'G21')
+AR009;aggregated_risk;T(aggregated_risk).collateral_coverage IS NULL OR T(aggregated_risk).collateral_coverage IN ('E14', 'E15')
+AR010;aggregated_risk;T(aggregated_risk).main_personal_guarantee IS NULL OR T(aggregated_risk).main_personal_guarantee IN ('G01', 'G10', 'G33', 'G22')
+AR011;aggregated_risk;T(aggregated_risk).personal_guarantee_coverage IS NULL OR T(aggregated_risk).personal_guarantee_coverage IN ('E14', 'E15')
+AR012;aggregated_risk;T(aggregated_risk).operation_status IS NULL OR T(aggregated_risk).operation_status IN ('I16', 'I17', 'I18', 'I19', 'I20', 'I21')
+AR013;aggregated_risk;WITH ar AS T(aggregated_risk) CHECK ar.d_drawn_total >= 0 AND ar.d_drawn_overdue >= 0 AND ar.d_drawn_default_interest >= 0 AND ar.d_undrawn >= 0 AND ar.i_drawn_total >= 0 AND ar.i_drawn_overdue >= 0 AND ar.i_drawn_default_interest >= 0 AND ar.i_undrawn >= 0

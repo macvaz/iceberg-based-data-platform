@@ -83,6 +83,28 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             column_definition("timestamp", types_module.timestamp("us")).size_bytes, 8
         )
 
+    def test_int32_column_accepts_optional_minimum_and_maximum(self):
+        column = definitions_module.ColumnDefinition(
+            "month", types_module.int32(), min_value=201001, max_value=999912
+        )
+
+        self.assertEqual(column.min_value, 201001)
+        self.assertEqual(column.max_value, 999912)
+
+    def test_int32_bounds_are_validated(self):
+        column_definition = definitions_module.ColumnDefinition
+
+        for bounds in (
+            {"min_value": True},
+            {"max_value": 2**31},
+            {"min_value": 3, "max_value": 2},
+        ):
+            with self.subTest(bounds=bounds), self.assertRaises(ValueError):
+                column_definition("value", types_module.int32(), **bounds)
+
+        with self.assertRaisesRegex(ValueError, "only supported for int32"):
+            column_definition("value", types_module.int64(), min_value=0)
+
     def test_variable_width_column_requires_a_declared_length(self):
         column = definitions_module.ColumnDefinition("text", types_module.string())
 

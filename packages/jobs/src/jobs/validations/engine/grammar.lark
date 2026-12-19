@@ -1,0 +1,62 @@
+start: aliased_expression
+     | expression
+
+aliased_expression: _WITH table_binding ("," table_binding)* _CHECK expression
+table_binding: IDENT _AS table_source
+table_source: "T" "(" table_reference ")"
+
+?expression: disjunction
+?disjunction: conjunction
+            | disjunction OR conjunction             -> or_expr
+?conjunction: negation
+            | conjunction AND negation               -> and_expr
+?negation: NOT negation                              -> not_expr
+         | predicate
+
+?predicate: value COMP_OP value                      -> comparison
+          | value IS NULL                            -> is_null
+          | value IS NOT NULL                        -> is_not_null
+          | value IN "(" [literal ("," literal)*] ")" -> in_list
+          | value NOT IN "(" [literal ("," literal)*] ")" -> not_in_list
+          | value BETWEEN value AND value            -> between
+          | value NOT BETWEEN value AND value        -> not_between
+          | value LIKE STRING                        -> like
+          | value NOT LIKE STRING                    -> not_like
+          | value
+
+?value: column_ref
+      | alias_ref
+      | literal
+      | "(" expression ")"
+
+column_ref: table_source "." IDENT
+alias_ref: IDENT "." IDENT
+table_reference: IDENT "." IDENT                    -> qualified_table
+               | IDENT                               -> unqualified_table
+
+?literal: STRING                                     -> string
+        | NUMBER                                     -> number
+        | TRUE                                       -> true
+        | FALSE                                      -> false
+        | NULL                                       -> null
+
+OR.2: /OR/i
+AND.2: /AND/i
+NOT.2: /NOT/i
+IN.2: /IN/i
+IS.2: /IS/i
+BETWEEN.2: /BETWEEN/i
+LIKE.2: /LIKE/i
+NULL.2: /NULL/i
+TRUE.2: /TRUE/i
+FALSE.2: /FALSE/i
+_WITH.2: /WITH/i
+_AS.2: /AS/i
+_CHECK.2: /CHECK/i
+COMP_OP: "=" | "<>" | "!=" | "<=" | ">=" | "<" | ">"
+IDENT: /[A-Za-z_][A-Za-z0-9_]*/
+NUMBER: /-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/
+STRING: /'(?:[^'\\]|\\.)*'/
+
+%import common.WS
+%ignore WS

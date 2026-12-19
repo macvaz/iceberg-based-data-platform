@@ -1,13 +1,11 @@
-"""Manage Iceberg tables through the configured Spark Connect catalog."""
+"""Manage Iceberg tables through a regular PySpark session."""
 
 from __future__ import annotations
-
-import os
 
 from commons.datamodel.definitions import TableDefinition
 from commons.datamodel.sql import create_table_ddl
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.connect.functions import lit
+from pyspark.sql.functions import lit
 
 SPARK_CATALOG = "lake"
 
@@ -28,21 +26,27 @@ def _qualified_table(namespace: str, table_name: str) -> str:
     )
 
 
-class SparkConnectTableNotFoundError(LookupError):
+class CatalogTableNotFoundError(LookupError):
     """Raised when a requested Spark catalog table does not exist."""
 
 
-class SparkConnectCatalog:
-    """Create, drop, and write Iceberg tables via Spark Connect."""
+class SparkCatalog:
+    """Create, drop, and write Iceberg tables using a Spark session."""
 
-    def __init__(self, connect_url: str | None = None) -> None:
-        self.connect_url = connect_url or os.getenv(
-            "SPARK_CONNECT_URL", "sc://localhost:15002"
-        )
+    def __init__(self, spark: SparkSession | None = None) -> None:
+        """Use an existing session, or lazily create a local Spark session."""
+        self._spark = spark
+
+    @property
+    def spark(self) -> SparkSession:
+        """Return this catalog's Spark session."""
+        if self._spark is None:
+            self._spark = SparkSession.builder.getOrCreate()
+        return self._spark
 
     def create_table(self, definition: TableDefinition, namespace: str) -> str:
         """Create a table from a definition and return its catalog location."""
-        spark = SparkSession.builder.remote(self.connect_url).getOrCreate()
+        spark = self.spark
         catalog = _quote_identifier(SPARK_CATALOG)
         qualified_namespace = ".".join(
             _quote_identifier(part) for part in namespace.split(".")
@@ -65,7 +69,7 @@ class SparkConnectCatalog:
 
     def drop_table(self, table_name: str, namespace: str) -> None:
         """Drop a table from the configured REST catalog."""
-        spark = SparkSession.builder.remote(self.connect_url).getOrCreate()
+        spark = self.spark
         qualified_table = _qualified_table(namespace, table_name)
         qualified_namespace = ".".join(
             _quote_identifier(part) for part in namespace.split(".")
@@ -74,7 +78,7 @@ class SparkConnectCatalog:
             f"SHOW TABLES IN `{SPARK_CATALOG}`.{qualified_namespace}"
         ).collect()
         if not any(row.asDict().get("tableName") == table_name for row in rows):
-            raise SparkConnectTableNotFoundError(
+            raise CatalogTableNotFoundError(
                 f"Catalog table not found: {namespace}.{table_name}"
             )
         spark.sql(f"DROP TABLE {qualified_table}")
@@ -90,7 +94,7 @@ class SparkConnectCatalog:
         if mode not in {"append", "overwrite", "create"}:
             raise ValueError(f"Unsupported write mode: {mode}")
 
-        spark = SparkSession.builder.remote(self.connect_url).getOrCreate()
+        spark = self.spark
         qualified_table = _qualified_table(namespace, table_name)
         if (
             mode == "create"
@@ -110,4 +114,4 @@ class SparkConnectCatalog:
             dataframe.writeTo(qualified_table).append()
 
 
-__all__ = ("SparkConnectCatalog", "SparkConnectTableNotFoundError")
+__all__ = ("CatalogTableNotFoundError", "SparkCatalog")
