@@ -4,6 +4,10 @@ import unittest
 
 from commons.data_generator import generate_table
 from datamodel.registry import get_table_definition
+from datamodel.tables.aggregated_risk.constants import (
+    FECHA_HORA,
+    IDENTIFICADOR_TITULAR,
+)
 
 
 class RegisteredTableDataGeneratorTests(unittest.TestCase):
@@ -13,7 +17,7 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
 
         table = generate_table(definition, row_count=10, seed=11)
 
-        row_count = len(table["holder_id"])
+        row_count = len(table[IDENTIFICADOR_TITULAR])
 
         self.assertGreaterEqual(row_count, 10)
 
@@ -22,17 +26,17 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
 
         key_counts = {}
 
-        for holder_id, month in zip(
-            table["holder_id"],
-            table["month"],
+        for titular, fproceso in zip(
+            table[IDENTIFICADOR_TITULAR],
+            table["fproceso"],
         ):
-            key = (holder_id, month)
+            key = (titular, fproceso)
 
             key_counts[key] = key_counts.get(key, 0) + 1
 
         self.assertTrue(all(4 <= count <= 8 for count in key_counts.values()))
 
-        holder_ids = table["holder_id"]
+        holder_ids = table[IDENTIFICADOR_TITULAR]
 
         self.assertTrue(
             all(
@@ -47,36 +51,36 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
         self.assertTrue(
             all(
                 isinstance(value, datetime.datetime)
-                for value in table["date_time"]
+                for value in table[FECHA_HORA]
             )
         )
 
         self.assertTrue(
-            any(value.hour != 0 for value in table["date_time"])
+            any(value.hour != 0 for value in table[FECHA_HORA])
         )
 
-    def test_aggregated_risk_declares_month_partition(self):
+    def test_aggregated_risk_declares_fproceso_partition(self):
 
         definition = get_table_definition("aggregated_risk")
 
-        self.assertEqual(definition.partition_columns, ("month",))
+        self.assertEqual(definition.partition_columns, ("fproceso",))
 
-    def test_partitioned_defaults_keep_month_and_date_time_consistent(self):
+    def test_partitioned_defaults_keep_fproceso_and_timestamp_consistent(self):
 
         definition = get_table_definition("aggregated_risk")
 
         table = generate_table(
             definition,
-            field_values={"month": (202603,)},
+            field_values={"fproceso": (202603,)},
             row_count=20,
             seed=11,
         )
 
-        self.assertEqual(set(table["month"]), {202603})
+        self.assertEqual(set(table["fproceso"]), {202603})
 
         self.assertTrue(
             all(
                 value.year == 2026 and value.month == 3
-                for value in table["date_time"]
+                for value in table[FECHA_HORA]
             )
         )

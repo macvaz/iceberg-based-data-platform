@@ -90,7 +90,7 @@ def _default_domain(
             prefix = column.name[: max(1, (column.length or 32) - 6)]
             values = [f"{prefix}_{index:05d}" for index in range(count)]
         elif dtype.kind == "integer":
-            if column.name == "month":
+            if column.name == "fproceso":
                 values = [
                     rng.randint(2000, 2026) * 100 + rng.randint(1, 12)
                     for _ in range(count)
@@ -104,12 +104,12 @@ def _default_domain(
         elif dtype.kind == "boolean":
             values = [False, True]
         elif dtype.kind in ("date", "timestamp"):
-            month_values = fixed_values.get("month")
-            if column.name == "date_time" and month_values:
-                month_value = next(iter(month_values))
-                year, month_number = divmod(int(month_value), 100)
+            fproceso_values = fixed_values.get("fproceso")
+            if column.name == "fecha_hora" and fproceso_values:
+                fproceso_value = next(iter(fproceso_values))
+                year, month_number = divmod(int(fproceso_value), 100)
                 if year < 1 or not 1 <= month_number <= 12:
-                    raise ValueError("month values must be in YYYYMM format")
+                    raise ValueError("fproceso values must be in YYYYMM format")
                 days_in_month = calendar.monthrange(year, month_number)[1]
                 if dtype.kind == "timestamp":
                     values = [

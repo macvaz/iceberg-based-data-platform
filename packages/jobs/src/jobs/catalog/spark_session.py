@@ -11,7 +11,8 @@ ICEBERG_VERSION = "1.11.0"
 SPARK_CATALOG = "lake"
 ICEBERG_PACKAGES = (
     f"org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:{ICEBERG_VERSION},"
-    f"org.apache.iceberg:iceberg-aws-bundle:{ICEBERG_VERSION}"
+    f"org.apache.iceberg:iceberg-aws-bundle:{ICEBERG_VERSION},"
+    "org.apache.hadoop:hadoop-aws:3.4.2"
 )
 
 

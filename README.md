@@ -176,7 +176,7 @@ generation and table creation; the API uses registered definitions for table
 discovery and query validation.
 
 For example, the `aggregated_risk` definition declares its business key and
-month partition, along with column metadata. Column types use the project's
+fproceso partition, along with column metadata. Column types use the project's
 backend-independent type constructors:
 
 ```python
@@ -189,7 +189,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
         "CIR aggregated risk report: one row per holder, data date and combination "
         "of the dimension columns. Amounts in thousand EUR."
     ),
-    business_key=("holder_id", "month"),
+    business_key=("holder_id", "fproceso"),
     columns=(
         ColumnDefinition(
             "holder_id",
@@ -198,11 +198,11 @@ AGGREGATED_RISK_TABLE = TableDefinition(
             domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         ),
         ColumnDefinition("date_time", timestamp("us", timezone="UTC")),
-        ColumnDefinition("month", int32()),
+        ColumnDefinition("fproceso", int32()),
         ColumnDefinition("risk_type", string(), length=32),
         # The full definition also declares dimension and amount columns.
     ),
-    partition_columns=("month",),
+    partition_columns=("fproceso",),
 )
 ```
 
@@ -341,7 +341,7 @@ the catalog-registered Iceberg table:
 |---|---|
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
-| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/month-level rule violations. |
+| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/fproceso-level rule violations. |
 | [`validation_comet_benchmark.ipynb`](notebooks/validation_comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
 
 The query and Parquet notebooks use the `curated.aggregated_risk` catalog entry
@@ -363,7 +363,7 @@ The full validation workload was benchmarked with the default
 `intra-module.csv` (13 rules) using `run_formulas()`. Each measured run reads
 the source Iceberg data, evaluates the rules, and waits for the overwrite of
 `lake.curated.validation_results` to complete. Each run produced 79
-holder/month result rows.
+holder/fproceso result rows.
 
 | Spark mode | Run 1 | Run 2 | Run 3 | Mean |
 |---|---:|---:|---:|---:|
@@ -442,8 +442,12 @@ running, use `uv` to run ETL and validation jobs:
 
 ```bash
 uv run --package jobs jobs create-table aggregated_risk --namespace curated
-uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --month 202603 --seed 7
-uv run --package jobs jobs merge aggregated_risk --month 202603 --seed 7
+uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
+uv run --package jobs jobs generate-fixed-width module-i.txt \
+  --detail-count DI002=1000000 \
+  --detail-count DI003=1000000 \
+  --seed 7
+uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
 ```
@@ -452,11 +456,17 @@ These commands run Spark locally in the current environment. Configure the
 Spark/Iceberg runtime and catalog settings for that environment before running
 them.
 
-`--month` is required when generating data for a table partitioned by month.
+`--fproceso` is required when generating data for a table partitioned by fproceso.
 The generation command supports `append`, `overwrite`, and `create` write modes
 (`append` is the default).
 The `merge` command generates 1,000 rows (including the default holder) and
 merges them into the registered table using its business key.
+`generate-fixed-width` builds CRG Module I records from the file-field
+definition in `datamodel.files.crg.module_i` and writes them under the bucket's
+`staging/` prefix. This example generates 1,000,000 records each for DI002 and
+DI003, plus the header and trailer; other detail types are omitted. It does not
+require a registered table; set `ICEBERG_CATALOG_BUCKET` and the Spark
+Connect/catalog settings for the environment.
 
 ### 6.4 Using REST endpoints
 

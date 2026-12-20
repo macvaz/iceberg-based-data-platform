@@ -1,40 +1,44 @@
 # ---------------------------------------------------------------------------
 # Column names
 # ---------------------------------------------------------------------------
-HOLDER_ID = "holder_id"
-DATE_TIME = "date_time"
-MONTH = "month"
-RISK_TYPE = "risk_type"
-PRODUCT_TYPE = "product_type"
-INVOLVEMENT_TYPE = "involvement_type"
-JOINT_COLLECTIVE = "joint_collective"
-NUM_PARTICIPANTS = "num_participants"
-CURRENCY = "currency"
-RESIDUAL_MATURITY = "residual_maturity"
-MAIN_COLLATERAL_TYPE = "main_collateral_type"
-COLLATERAL_COVERAGE = "collateral_coverage"
-MAIN_PERSONAL_GUARANTEE = "main_personal_guarantee"
-PERSONAL_GUARANTEE_COVERAGE = "personal_guarantee_coverage"
-OPERATION_STATUS = "operation_status"
-DIR_DRAWN_TOTAL = "d_drawn_total"
-DIR_DRAWN_OVERDUE = "d_drawn_overdue"
-DIR_DRAWN_DEFAULT_INTEREST = "d_drawn_default_interest"
-DIR_UNDRAWN = "d_undrawn"
-IDIR_DRAWN_TOTAL = "i_drawn_total"
-IDIR_DRAWN_OVERDUE = "i_drawn_overdue"
-IDIR_DRAWN_DEFAULT_INTEREST = "i_drawn_default_interest"
-IDIR_UNDRAWN = "i_undrawn"
-DISCLOSURE_SUSPENDED_ART66 = "disclosure_suspended_art66"
-IDENTIFICATION_ERROR = "identification_error"
+IDENTIFICADOR_TITULAR = "codigo_titular"
+FECHA_HORA = "fecha_hora"
+FPROCESO = "fproceso"
+TIPO_RIESGO = "tipo_riesgo"
+TIPO_PRODUCTO = "tipo_producto"
+NATURALEZA_INTERVENCION = "naturaleza_intervencion"
+RELACION_SOLIDARIA_COLECTIVA = "relacion_solidaria_colectiva"
+NUMERO_PARTICIPANTES = "numero_participantes"
+MONEDA = "moneda"
+PLAZO_RESIDUAL = "plazo_residual"
+TIPO_GARANTIA_REAL_PRINCIPAL = "tipo_garantia_real_principal"
+COBERTURA_GARANTIA_REAL = "cobertura_garantia_real"
+TIPO_GARANTIA_PERSONAL_PRINCIPAL = "tipo_garantia_personal_principal"
+COBERTURA_GARANTIA_PERSONAL = "cobertura_garantia_personal"
+SITUACION_OPERACION = "situacion_operacion"
+RIESGO_DIRECTO_DISPUESTO_TOTAL = "riesgo_directo_dispuesto_total"
+RIESGO_DIRECTO_DISPUESTO_VENCIDO = "riesgo_directo_dispuesto_vencido"
+RIESGO_DIRECTO_INTERESES_DEMORA_DISPUESTO = (
+    "riesgo_directo_intereses_demora_dispuesto"
+)
+RIESGO_DIRECTO_NO_DISPUESTO = "riesgo_directo_no_dispuesto"
+RIESGO_INDIRECTO_DISPUESTO_TOTAL = "riesgo_indirecto_dispuesto_total"
+RIESGO_INDIRECTO_DISPUESTO_VENCIDO = "riesgo_indirecto_dispuesto_vencido"
+RIESGO_INDIRECTO_INTERESES_DEMORA_DISPUESTO = (
+    "riesgo_indirecto_intereses_demora_dispuesto"
+)
+RIESGO_INDIRECTO_NO_DISPUESTO = "riesgo_indirecto_no_dispuesto"
+INFORMACION_SUSPENDIDA_ART66 = "informacion_suspendida_art66"
+ERROR_IDENTIFICACION = "error_identificacion"
 
 # ---------------------------------------------------------------------------
 # Table-wise literals
 # ---------------------------------------------------------------------------
 TABLE_NAME = "aggregated_risk"
-DEFAULT_MONTH = 202603
+DEFAULT_FPROCESO = 202603
 DEFAULT_HOLDER_ID = "ESO12600332"
-DEFAULT_FILTER_COLUMNS = f"{MONTH},{HOLDER_ID}"
-DEFAULT_FILTER_VALUES = f"{DEFAULT_MONTH},{DEFAULT_HOLDER_ID}"
+DEFAULT_FILTER_COLUMNS = f"{FPROCESO},{IDENTIFICADOR_TITULAR}"
+DEFAULT_FILTER_VALUES = f"{DEFAULT_FPROCESO},{DEFAULT_HOLDER_ID}"
 TABLE_DESC = (
     "CIR aggregated risk report: one row per holder, data date and combination "
     "of the dimension columns. Amounts in thousand EUR."

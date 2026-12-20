@@ -3,7 +3,11 @@ from unittest.mock import Mock
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string
-from datamodel.tables.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
+from datamodel.tables.aggregated_risk.constants import (
+    FPROCESO,
+    IDENTIFICADOR_TITULAR,
+    TIPO_PRODUCTO,
+)
 from jobs.etls.merge import build_merge_sql, merge_dataframe
 
 
@@ -12,11 +16,11 @@ class MergeTests(unittest.TestCase):
         self.definition = TableDefinition(
             name="aggregated_risk",
             columns=(
-                ColumnDefinition(HOLDER_ID, string()),
-                ColumnDefinition(PRODUCT_TYPE, string()),
-                ColumnDefinition(MONTH, int32()),
+                ColumnDefinition(IDENTIFICADOR_TITULAR, string()),
+                ColumnDefinition(TIPO_PRODUCTO, string()),
+                ColumnDefinition(FPROCESO, int32()),
             ),
-            business_key=(HOLDER_ID, MONTH),
+            business_key=(IDENTIFICADOR_TITULAR, FPROCESO),
         )
 
     def test_build_merge_sql_uses_key_and_definition_columns(self):
@@ -24,26 +28,26 @@ class MergeTests(unittest.TestCase):
 
         self.assertIn("MERGE INTO `lake`.`curated`.`aggregated_risk`", statement)
         self.assertIn(
-            f"ON `target`.`{HOLDER_ID}` = `source`.`{HOLDER_ID}` "
-            f"AND `target`.`{MONTH}` = `source`.`{MONTH}`",
+            f"ON `target`.`{IDENTIFICADOR_TITULAR}` = `source`.`{IDENTIFICADOR_TITULAR}` "
+            f"AND `target`.`{FPROCESO}` = `source`.`{FPROCESO}`",
             statement,
         )
         self.assertIn(
-            f"WHEN MATCHED THEN UPDATE SET `target`.`{PRODUCT_TYPE}` = "
-            f"`source`.`{PRODUCT_TYPE}`",
+            f"WHEN MATCHED THEN UPDATE SET `target`.`{TIPO_PRODUCTO}` = "
+            f"`source`.`{TIPO_PRODUCTO}`",
             statement,
         )
         self.assertIn(
-            f"INSERT (`{HOLDER_ID}`, `{PRODUCT_TYPE}`, `{MONTH}`) "
-            f"VALUES (`source`.`{HOLDER_ID}`, `source`.`{PRODUCT_TYPE}`, "
-            f"`source`.`{MONTH}`)",
+            f"INSERT (`{IDENTIFICADOR_TITULAR}`, `{TIPO_PRODUCTO}`, `{FPROCESO}`) "
+            f"VALUES (`source`.`{IDENTIFICADOR_TITULAR}`, `source`.`{TIPO_PRODUCTO}`, "
+            f"`source`.`{FPROCESO}`)",
             statement,
         )
 
     def test_build_merge_sql_requires_business_key(self):
         definition = TableDefinition(
             name="events",
-            columns=(ColumnDefinition(HOLDER_ID, string()),),
+            columns=(ColumnDefinition(IDENTIFICADOR_TITULAR, string()),),
         )
 
         with self.assertRaisesRegex(ValueError, "business key"):
@@ -51,7 +55,7 @@ class MergeTests(unittest.TestCase):
 
     def test_merge_registers_source_runs_sql_and_drops_temp_view(self):
         dataframe = Mock()
-        dataframe.columns = [HOLDER_ID, PRODUCT_TYPE, MONTH]
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
         dataframe.localCheckpoint.return_value = dataframe
 
         matching_rows = Mock()
@@ -98,12 +102,12 @@ class MergeTests(unittest.TestCase):
         self.assertIn("write.merge.mode' = 'merge-on-read'", mode_statement)
         self.assertIn("write.delete.mode' = 'merge-on-read'", mode_statement)
         self.assertIn(
-            f"INNER JOIN (SELECT DISTINCT `{HOLDER_ID}`, `{MONTH}`",
+            f"INNER JOIN (SELECT DISTINCT `{IDENTIFICADOR_TITULAR}`, `{FPROCESO}`",
             matching_statement,
         )
         self.assertIn("MERGE INTO `lake`.`curated`.`aggregated_risk`", delete_statement)
         self.assertIn(
-            f"USING (SELECT DISTINCT `{HOLDER_ID}`, `{MONTH}` FROM",
+            f"USING (SELECT DISTINCT `{IDENTIFICADOR_TITULAR}`, `{FPROCESO}` FROM",
             delete_statement,
         )
         self.assertIn("WHEN MATCHED THEN DELETE", delete_statement)
@@ -111,7 +115,7 @@ class MergeTests(unittest.TestCase):
             "INSERT INTO `lake`.`curated`.`aggregated_risk`", insert_statement
         )
         self.assertIn(
-            f"SELECT `{HOLDER_ID}`, `{PRODUCT_TYPE}`, `{MONTH}` FROM",
+            f"SELECT `{IDENTIFICADOR_TITULAR}`, `{TIPO_PRODUCTO}`, `{FPROCESO}` FROM",
             insert_statement,
         )
         dataframe.sparkSession.catalog.dropTempView.assert_called_once_with(
@@ -125,7 +129,7 @@ class MergeTests(unittest.TestCase):
 
     def test_merge_without_matching_target_rows_inserts_source_without_delete_file(self):
         dataframe = Mock()
-        dataframe.columns = [HOLDER_ID, PRODUCT_TYPE, MONTH]
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
         dataframe.localCheckpoint.return_value = dataframe
         no_matching_rows = Mock()
         no_matching_rows.collect.return_value = []
@@ -146,13 +150,13 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(dataframe.sparkSession.sql.call_count, 4)
         insert_statement = dataframe.sparkSession.sql.call_args_list[-1].args[0]
         self.assertIn(
-            f"SELECT `{HOLDER_ID}`, `{PRODUCT_TYPE}`, `{MONTH}` FROM",
+            f"SELECT `{IDENTIFICADOR_TITULAR}`, `{TIPO_PRODUCTO}`, `{FPROCESO}` FROM",
             insert_statement,
         )
 
     def test_merge_raises_after_insert_if_matched_rows_have_no_delete_file(self):
         dataframe = Mock()
-        dataframe.columns = [HOLDER_ID, PRODUCT_TYPE, MONTH]
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
         dataframe.localCheckpoint.return_value = dataframe
         matching_rows = Mock()
         matching_rows.collect.return_value = [Mock()]
@@ -185,7 +189,7 @@ class MergeTests(unittest.TestCase):
 
     def test_merge_rejects_missing_dataframe_columns(self):
         dataframe = Mock()
-        dataframe.columns = [HOLDER_ID]
+        dataframe.columns = [IDENTIFICADOR_TITULAR]
 
         with self.assertRaisesRegex(ValueError, "missing table columns"):
             merge_dataframe(dataframe, self.definition)

@@ -18,6 +18,8 @@ class FileField:
     field_format: str
     start_position: int
     length: int
+    domain: tuple[DomainValue, ...] = ()
+    domain_expr: str = ""
 
     @property
     def end_position(self) -> int:

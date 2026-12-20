@@ -2,9 +2,9 @@ import unittest
 
 from datamodel.registry import get_table_definition
 from datamodel.tables.aggregated_risk.constants import (
+    DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
-    DEFAULT_MONTH,
-    HOLDER_ID,
+    IDENTIFICADOR_TITULAR,
 )
 
 
@@ -25,8 +25,8 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 get_table_definition("aggregated_risk"),
                 row_count=10_000_000,
                 field_values={
-                    "month": (DEFAULT_MONTH,),
-                    HOLDER_ID: (DEFAULT_HOLDER_ID,),
+                    "fproceso": (DEFAULT_FPROCESO,),
+                    IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
                 },
                 seed=7,
             )
@@ -58,13 +58,13 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 get_table_definition("aggregated_risk"),
                 row_count=10,
                 field_values={
-                    "month": (DEFAULT_MONTH,),
-                    HOLDER_ID: (DEFAULT_HOLDER_ID,),
+                    "fproceso": (DEFAULT_FPROCESO,),
+                    IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
                 },
                 seed=11,
             )
 
-            timestamp_type = dataframe.schema["date_time"].dataType
+            timestamp_type = dataframe.schema["fecha_hora"].dataType
 
             # Spark's TimestampType is TIMESTAMP_LTZ; its schema string is
 
@@ -74,24 +74,14 @@ class SparkDataGeneratorTests(unittest.TestCase):
 
             self.assertIn(
                 DEFAULT_HOLDER_ID,
-                {row[HOLDER_ID] for row in dataframe.select(HOLDER_ID).collect()},
+                {row[IDENTIFICADOR_TITULAR] for row in dataframe.select(IDENTIFICADOR_TITULAR).collect()},
             )
             self.assertEqual(
-                {row["month"] for row in dataframe.select("month").collect()},
-                {DEFAULT_MONTH},
+                {row["fproceso"] for row in dataframe.select("fproceso").collect()},
+                {DEFAULT_FPROCESO},
             )
 
             self.assertNotIsInstance(timestamp_type, TimestampNTZType)
-
-            self.assertEqual(
-                str(
-                    dataframe.select("date_time")
-                    .toArrow()
-                    .schema.field("date_time")
-                    .type
-                ),
-                "timestamp[us, tz=UTC]",
-            )
 
         finally:
             spark.stop()

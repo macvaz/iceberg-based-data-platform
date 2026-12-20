@@ -55,7 +55,7 @@ def generate_dataframe(
     key_domains: dict[str, list[Any]] = {}
     key_capacities: dict[str, int] = {}
     expression_keys: dict[str, tuple[list[Any], str]] = {}
-    synthetic_month_keys: set[str] = set()
+    synthetic_fproceso_keys: set[str] = set()
     if records_per_key is not None and definition.business_key and row_count:
         min_records = records_per_key - 2
         max_records = records_per_key + 2
@@ -86,9 +86,9 @@ def generate_dataframe(
                 fixed_domain is None
                 and not column.domain
                 and column.dtype.kind == "integer"
-                and column.name == "month"
+                and column.name == "fproceso"
             ):
-                synthetic_month_keys.add(name)
+                synthetic_fproceso_keys.add(name)
                 key_capacities[name] = group_count
                 continue
             declared_domain = helpers.column_domain(
@@ -132,14 +132,17 @@ def generate_dataframe(
         # Keep the complete schema while ensuring Spark still owns the plan.
         base = spark.range(0)
 
-    has_month_column = "month" in columns_by_name
+    has_fproceso_column = "fproceso" in columns_by_name
     generation_order = list(definition.columns)
-    if has_month_column:
-        generation_order.sort(key=lambda column: column.name != "month")
+    if has_fproceso_column:
+        generation_order.sort(key=lambda column: column.name != "fproceso")
     for index, column in enumerate(generation_order):
         sql_type = type_to_spark_type(column.dtype, column.name)
         domain = fixed_values.get(column.name)
-        is_dynamic_key = column.name in expression_keys or column.name in synthetic_month_keys
+        is_dynamic_key = (
+            column.name in expression_keys
+            or column.name in synthetic_fproceso_keys
+        )
         if domain is None and not is_dynamic_key:
             domain = helpers.column_domain(
                 column,
@@ -181,7 +184,7 @@ def generate_dataframe(
                     value = helpers.expression_domain_value(
                         expression, selected_index, seed
                     )
-            elif column.name in synthetic_month_keys:
+            elif column.name in synthetic_fproceso_keys:
                 value = (
                     (F.floor(selected_index / F.lit(12)) + F.lit(2000)) * 100
                     + F.pmod(selected_index, F.lit(12))
@@ -211,7 +214,7 @@ def generate_dataframe(
                 column,
                 row_count,
                 None if seed is None else seed + index,
-                has_month_column,
+                has_fproceso_column,
             )
         base = base.withColumn(column.name, value.cast(sql_type))
 

@@ -70,6 +70,7 @@ services:
       - ../.env
     environment:
       PYTHONPATH: "/app/packages/jobs/src:/app/packages/commons/src:/app/packages/datamodel/src"
+      AWS_ENDPOINT_URL_S3: "http://seaweedfs:8333"
     command: ["/opt/spark/start-connect-server.sh"]
     volumes:
       - ../packages:/app/packages:ro

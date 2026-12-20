@@ -2,23 +2,23 @@ import unittest
 from unittest.mock import Mock, patch
 
 from datamodel.tables.aggregated_risk.constants import (
+    DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
-    DEFAULT_MONTH,
-    HOLDER_ID,
-    MONTH,
+    FPROCESO,
+    IDENTIFICADOR_TITULAR,
 )
 from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from jobs.data_generator import generate_and_merge, generate_and_write
 
 
 class DataGeneratorJobTests(unittest.TestCase):
-    def test_partitioned_table_requires_month(self):
-        with self.assertRaisesRegex(ValueError, "month value is required"):
+    def test_partitioned_table_requires_fproceso(self):
+        with self.assertRaisesRegex(ValueError, "fproceso value is required"):
             generate_and_write("aggregated_risk", row_count=10)
 
-    def test_partitioned_table_validates_month_format(self):
+    def test_partitioned_table_validates_fproceso_format(self):
         with self.assertRaisesRegex(ValueError, "YYYYMM"):
-            generate_and_write("aggregated_risk", row_count=10, month=202613)
+            generate_and_write("aggregated_risk", row_count=10, fproceso=202613)
 
     @patch("jobs.data_generator.job.generate_dataframe")
     @patch("jobs.data_generator.job.SparkCatalog")
@@ -35,7 +35,7 @@ class DataGeneratorJobTests(unittest.TestCase):
             namespace="curated",
             mode="overwrite",
             seed=7,
-            month=202603,
+            fproceso=202603,
             spark=session,
         )
 
@@ -45,7 +45,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         self.assertEqual(generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY))
         self.assertEqual(
             generate_dataframe.call_args.kwargs["field_values"],
-            {"month": (202603,), HOLDER_ID: (DEFAULT_HOLDER_ID,)},
+            {"fproceso": (202603,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)},
         )
         self.assertEqual(generate_dataframe.call_args.kwargs["seed"], 7)
         catalog.write.assert_called_once_with(
@@ -71,13 +71,13 @@ class DataGeneratorJobTests(unittest.TestCase):
         catalog_type.assert_called_once_with(session)
         self.assertEqual(
             AGGREGATED_RISK_TABLE.business_key,
-            (HOLDER_ID, MONTH),
+            (IDENTIFICADOR_TITULAR, FPROCESO),
         )
         generate_dataframe.assert_called_once_with(
             session,
             AGGREGATED_RISK_TABLE,
             row_count=1000,
-            field_values={MONTH: (DEFAULT_MONTH,), HOLDER_ID: (DEFAULT_HOLDER_ID,)},
+            field_values={FPROCESO: (DEFAULT_FPROCESO,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)},
             seed=11,
         )
         merge_dataframe.assert_called_once_with(

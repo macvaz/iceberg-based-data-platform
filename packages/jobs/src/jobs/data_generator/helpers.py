@@ -43,7 +43,7 @@ def synthetic_key_domain(column: ColumnDefinition, count: int) -> list[Any]:
             values = [value[-column.length :] for value in values]
         return values
     if dtype.kind == "integer":
-        if column.name == "month":
+        if column.name == "fproceso":
             return [
                 (2000 + index // 12) * 100 + (index % 12) + 1 for index in range(count)
             ]
@@ -202,7 +202,7 @@ def random_value(
     column: ColumnDefinition,
     row_count: int,
     seed: int | None,
-    has_month_column: bool,
+    has_fproceso_column: bool,
 ) -> Any:
     random_value = F.rand(seed)
     dtype = column.dtype
@@ -213,7 +213,7 @@ def random_value(
             F.lpad((F.floor(random_value * 100_000)).cast("string"), 5, "0"),
         )
     elif dtype.kind == "integer":
-        if column.name == "month":
+        if column.name == "fproceso":
             value = (
                 (F.floor(random_value * 27) + 2000) * 100
                 + F.floor(F.rand(None if seed is None else seed + 1) * 12)
@@ -226,10 +226,10 @@ def random_value(
     elif dtype.kind == "boolean":
         value = random_value >= F.lit(0.5)
     elif dtype.kind in ("timestamp", "date"):
-        if column.name == "date_time" and has_month_column:
-            month = F.col("month").cast("int")
-            year = F.floor(month / 100).cast("int")
-            month_number = F.pmod(month, F.lit(100)).cast("int")
+        if column.name == "fecha_hora" and has_fproceso_column:
+            fproceso = F.col("fproceso").cast("int")
+            year = F.floor(fproceso / 100).cast("int")
+            month_number = F.pmod(fproceso, F.lit(100)).cast("int")
             first_day = F.make_date(year, month_number, F.lit(1))
             days = F.dayofmonth(F.last_day(first_day))
             date_value = F.date_add(

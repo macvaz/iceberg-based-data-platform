@@ -36,7 +36,7 @@ dependency.
 
 The `validation` command takes a semicolon-delimited formula CSV, evaluates the
 rules against their referenced Spark/Iceberg tables, and replaces
-`curated.validation_results` with one row per failing `(month, holder_id)`.
+`curated.validation_results` with one row per failing `(fproceso, holder_id)`.
 Each row contains the IDs of the rules violated by that holder in that month.
 Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
@@ -48,7 +48,7 @@ uv run --package jobs jobs validation \
 
 The CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each expression
 is a row-level predicate: rows where it evaluates to false or null contribute
-their validation ID to the holder/month result. The job writes the grouped
+their validation ID to the holder/fproceso result. The job writes the grouped
 results to Iceberg and does not return detailed result rows to its caller.
 Tables are read from the configured `lake` Iceberg catalog; unqualified table
 references use the `curated` namespace.

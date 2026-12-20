@@ -89,7 +89,7 @@ class IcebergApiTests(unittest.TestCase):
             try:
                 query.query(
                     table_name="aggregated_risk",
-                    column_values={"month": 202603},
+                    column_values={"fproceso": 202603},
                     fields=None,
                     limit=None,
                 )
@@ -128,7 +128,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("aggregated_risk", {"month": 202603}, None, None)
+                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -147,7 +147,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("aggregated_risk", {"month": 202603}, None, None)
+                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -167,9 +167,9 @@ class IcebergApiTests(unittest.TestCase):
             side_effect=[failed_connection, connection],
         ):
             with self.assertRaisesRegex(RuntimeError, "REST"):
-                query.query("aggregated_risk", {"month": 202603}, None, None)
+                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
             try:
-                query.query("aggregated_risk", {"month": 202603}, None, None)
+                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -180,7 +180,7 @@ class IcebergApiTests(unittest.TestCase):
     def test_query_routes_to_duckdb_and_returns_format_specific_filter(self):
         definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
         native_rows = [(202603, "US123456789")]
-        native_columns = ["month", "holder_id"]
+        native_columns = ["fproceso", "holder_id"]
         with (
             patch.object(
                 queries_module, "require_table_definition", return_value=definition
@@ -192,18 +192,18 @@ class IcebergApiTests(unittest.TestCase):
             ) as duckdb_query,
         ):
             response = queries_module.execute_query(
-                "aggregated_risk", ["month"], ["202603"], None, 20, "custom"
+                "aggregated_risk", ["fproceso"], ["202603"], None, 20, "custom"
             )
 
         duckdb_query.assert_called_once_with(
             table_name="aggregated_risk",
             namespace="custom",
-            column_values={"month": 202603},
+            column_values={"fproceso": 202603},
             fields=None,
             limit=20,
         )
-        self.assertEqual(response.iceberg_filter, "month == 202603")
-        self.assertEqual(response.rows, [{"month": 202603, "holder_id": "US123456789"}])
+        self.assertEqual(response.iceberg_filter, "fproceso == 202603")
+        self.assertEqual(response.rows, [{"fproceso": 202603, "holder_id": "US123456789"}])
 
     def test_query_rejects_unregistered_table(self):
         with (
@@ -216,7 +216,7 @@ class IcebergApiTests(unittest.TestCase):
             self.assertRaises(HTTPException) as raised,
         ):
             queries_module.execute_query(
-                "aggregated_risk", ["month"], ["202603"], None, 20
+                "aggregated_risk", ["fproceso"], ["202603"], None, 20
             )
 
         self.assertEqual(raised.exception.status_code, 404)
@@ -234,7 +234,7 @@ class IcebergApiTests(unittest.TestCase):
                 self.assertRaises(HTTPException) as raised,
             ):
                 queries_module.execute_query(
-                    "aggregated_risk", ["month"], ["202603"], ["unknown"], 20
+                    "aggregated_risk", ["fproceso"], ["202603"], ["unknown"], 20
                 )
 
             self.assertEqual(raised.exception.status_code, 422)

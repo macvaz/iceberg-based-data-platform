@@ -1,4 +1,4 @@
-"""Manage Iceberg tables through a regular PySpark session."""
+"""Manage Iceberg tables through a Spark Connect session."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from commons.datamodel.sql import create_table_ddl
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import lit
 
-from jobs.catalog.spark_session import create_spark_session
+from jobs.catalog.spark_session import create_spark_connect_session
 
 SPARK_CATALOG = "lake"
 
@@ -36,14 +36,14 @@ class SparkCatalog:
     """Create, drop, and write Iceberg tables using a Spark session."""
 
     def __init__(self, spark: SparkSession | None = None) -> None:
-        """Use an existing session, or lazily create a local Spark session."""
+        """Use an existing session, or lazily connect to the Spark server."""
         self._spark = spark
 
     @property
     def spark(self) -> SparkSession:
         """Return this catalog's Spark session."""
         if self._spark is None:
-            self._spark = create_spark_session()
+            self._spark = create_spark_connect_session()
         return self._spark
 
     def create_table(self, definition: TableDefinition, namespace: str) -> str:

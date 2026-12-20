@@ -10,11 +10,11 @@ class IcebergSqlTests(unittest.TestCase):
         definition = TableDefinition(
             name="event`log",
             columns=(
-                ColumnDefinition("month", int32()),
+                ColumnDefinition("fproceso", int32()),
                 ColumnDefinition("event_time", timestamp("us", timezone="UTC")),
                 ColumnDefinition("event_name", string(), nullable=True),
             ),
-            partition_columns=("month",),
+            partition_columns=("fproceso",),
         )
 
         ddl = create_table_ddl(definition, "curated.analytics", catalog="lake")
@@ -22,8 +22,8 @@ class IcebergSqlTests(unittest.TestCase):
         self.assertEqual(
             ddl,
             "CREATE TABLE IF NOT EXISTS `lake`.`curated`.`analytics`.`event``log` "
-            "(`month` INT NOT NULL, `event_time` TIMESTAMP_LTZ NOT NULL, "
-            "`event_name` STRING) USING iceberg PARTITIONED BY (`month`)",
+            "(`fproceso` INT NOT NULL, `event_time` TIMESTAMP_LTZ NOT NULL, "
+            "`event_name` STRING) USING iceberg PARTITIONED BY (`fproceso`)",
         )
 
     def test_create_table_ddl_supports_custom_catalog(self):
@@ -42,7 +42,7 @@ class IcebergSqlTests(unittest.TestCase):
         definition = TableDefinition(
             name="validation_results",
             columns=(
-                ColumnDefinition("month", int32()),
+                ColumnDefinition("fproceso", int32()),
                 ColumnDefinition("holder_id", string()),
                 ColumnDefinition("violated_validations", array(string())),
             ),
@@ -51,7 +51,7 @@ class IcebergSqlTests(unittest.TestCase):
         self.assertEqual(
             create_table_ddl(definition, "curated", catalog="lake"),
             "CREATE TABLE IF NOT EXISTS `lake`.`curated`.`validation_results` "
-            "(`month` INT NOT NULL, `holder_id` STRING NOT NULL, "
+            "(`fproceso` INT NOT NULL, `holder_id` STRING NOT NULL, "
             "`violated_validations` ARRAY<STRING> NOT NULL) USING iceberg",
         )
 

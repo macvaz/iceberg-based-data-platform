@@ -51,7 +51,7 @@ class EtlCliTests(unittest.TestCase):
                 "overwrite",
                 "--seed",
                 "7",
-                "--month",
+                "--fproceso",
                 "202603",
             ]
         )
@@ -62,21 +62,19 @@ class EtlCliTests(unittest.TestCase):
             namespace="curated",
             mode="overwrite",
             seed=7,
-            month=202603,
+            fproceso=202603,
         )
 
-    @patch("jobs.cli.upload_fixed_width_file_to_staging")
     @patch("jobs.cli.generate_fixed_width_file")
-    def test_generate_fixed_width_passes_counts_seed_and_path(
-        self, generate_file, upload_file
+    def test_generate_fixed_width_passes_counts_seed_and_output_name(
+        self, generate_file
     ):
-        generate_file.return_value = 5
-        upload_file.return_value = "s3://lakehouse/staging/module-i.txt"
+        generate_file.return_value = "s3://lakehouse/staging/module-i.txt"
 
         result = main(
             [
                 "generate-fixed-width",
-                "/tmp/module-i.txt",
+                "module-i.txt",
                 "--detail-count",
                 "DI001=3",
                 "--detail-count",
@@ -88,14 +86,13 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         generate_file.assert_called_once_with(
-            "/tmp/module-i.txt",
+            "module-i.txt",
             detail_counts={"DI001": 3, "DI003": 1},
             seed=7,
         )
-        upload_file.assert_called_once_with("/tmp/module-i.txt")
 
     @patch("jobs.cli.generate_and_merge")
-    def test_merge_generates_rows_with_default_month(self, generate_and_merge):
+    def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):
         result = main(["merge", "aggregated_risk", "--seed", "7"])
 
         self.assertEqual(result, 0)
@@ -103,18 +100,18 @@ class EtlCliTests(unittest.TestCase):
             "aggregated_risk",
             namespace="curated",
             seed=7,
-            month=None,
+            fproceso=None,
         )
 
     @patch("jobs.cli.generate_and_merge")
-    def test_merge_accepts_namespace_and_month(self, generate_and_merge):
+    def test_merge_accepts_namespace_and_fproceso(self, generate_and_merge):
         result = main(
             [
                 "merge",
                 "aggregated_risk",
                 "--namespace",
                 "analytics",
-                "--month",
+                "--fproceso",
                 "202604",
             ]
         )
@@ -124,7 +121,7 @@ class EtlCliTests(unittest.TestCase):
             "aggregated_risk",
             namespace="analytics",
             seed=None,
-            month=202604,
+            fproceso=202604,
         )
 
 

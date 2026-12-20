@@ -150,7 +150,7 @@ def _expression_column(expression: str) -> tuple[str, str, Column]:
 def run_validation(
     spark: SparkSession, validation_id: str, expression: str
 ) -> DataFrame:
-    """Return the holder/month rows that violate one rule."""
+    """Return the holder/fproceso rows that violate one rule."""
     return _run_rules(spark, [(validation_id, expression)])
 
 
@@ -187,7 +187,7 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
         )
         failures.append(
             dataframe.where(any_violation).select(
-                col(_quote_identifier("month")).cast("int").alias("month"),
+                col(_quote_identifier("fproceso")).cast("int").alias("fproceso"),
                 col(_quote_identifier("holder_id")).alias("holder_id"),
                 violated_validations.alias("violated_validations"),
             )
@@ -197,7 +197,7 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
     for failure_frame in failures[1:]:
         combined = combined.unionByName(failure_frame)
 
-    return combined.groupBy("month", "holder_id").agg(
+    return combined.groupBy("fproceso", "holder_id").agg(
         array_distinct(flatten(collect_list("violated_validations"))).alias(
             "violated_validations"
         )
@@ -248,13 +248,13 @@ def _argument_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run validations and store holder/month violations in Iceberg."""
+    """Run validations and store holder/fproceso violations in Iceberg."""
     args = _argument_parser().parse_args(argv)
     spark = create_spark_session()
     try:
         spark.addTag("validations")
         run_formulas(spark, args.formulas_csv)
-        print("Stored holder/month validation violations in curated.validation_results")
+        print("Stored holder/fproceso validation violations in curated.validation_results")
         return 0
     finally:
         spark.stop()

@@ -27,7 +27,7 @@ class IcebergNotebookTests(unittest.TestCase):
                 (202603, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
                 (202603, 'US768685479', TIMESTAMP '2026-03-03', 'P3', 200),
                 (202602, 'US768685479', TIMESTAMP '2026-02-01', 'P4', 300)
-            ) AS data(month, holder_id, date_time, product_type, d_drawn_total)
+            ) AS data(fproceso, holder_id, date_time, product_type, d_drawn_total)
             """
         )
         self.enterContext(
@@ -83,7 +83,10 @@ class IcebergNotebookTests(unittest.TestCase):
                         source,
                     )
                     self.assertNotIn('BENCHMARK_MODE = "baseline"', source)
-                else:
+                elif path.name in {
+                    "prepare_parquet_datasets.ipynb",
+                    "time_comparison_iceberg.ipynb",
+                }:
                     self.assertIn("duckdb_runner.connect()", source)
                     self.assertIn("duckdb_runner.close()", source)
                 if path.name == "time_comparison_iceberg.ipynb":
@@ -105,7 +108,7 @@ class IcebergNotebookTests(unittest.TestCase):
         cells = self.code_cells("prepare_parquet_datasets.ipynb")
         state = {}
         self.execute_cell(cells[0], state)
-        self.assertEqual(state["MONTH_VALUE"], 202603)
+        self.assertEqual(state["FPROCESO_VALUE"], 202603)
         self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],

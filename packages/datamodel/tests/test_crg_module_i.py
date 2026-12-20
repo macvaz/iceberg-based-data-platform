@@ -4,6 +4,8 @@ from collections import defaultdict
 from commons.datamodel.pic import mainframe_type_to_data_type
 from commons.datamodel.tables_from_file import tables_from_file
 from datamodel.files.crg.module_i import MODULE_I_FIELDS
+from datamodel.tables.aggregated_risk.constants import IDENTIFICADOR_TITULAR
+from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 
 class FileDefinitionTests(unittest.TestCase):
@@ -48,6 +50,31 @@ class FileDefinitionTests(unittest.TestCase):
         self.assertEqual(
             {field.record_type for field in MODULE_I_FIELDS},
             {"DI000", "DIB01", "DI001", "DI002", "DI003", "ZI990"},
+        )
+
+    def test_file_field_domains_match_aggregated_risk_domains(self):
+        table_columns = {
+            column.name: column for column in AGGREGATED_RISK_TABLE.columns
+        }
+        domain_fields = [field for field in MODULE_I_FIELDS if field.domain]
+        expression_fields = [field for field in MODULE_I_FIELDS if field.domain_expr]
+
+        self.assertTrue(domain_fields)
+        self.assertTrue(
+            any(not field.domain and not field.domain_expr for field in MODULE_I_FIELDS)
+        )
+        for field in domain_fields:
+            with self.subTest(field=field.field_name):
+                self.assertIn(
+                    field.domain, [column.domain for column in table_columns.values()]
+                )
+        self.assertEqual(len(expression_fields), 2)
+        self.assertTrue(
+            all(
+                field.domain_expr
+                == table_columns[IDENTIFICADOR_TITULAR].domain_expr
+                for field in expression_fields
+            )
         )
 
     def test_each_record_has_contiguous_fields_through_character_500(self):

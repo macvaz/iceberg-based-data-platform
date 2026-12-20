@@ -37,6 +37,7 @@ class TablesFromFileTests(unittest.TestCase):
         )
         self.assertEqual(tables[0].columns[0].desc, "")
         self.assertNotIn("None", repr(tables[0]))
+        self.assertEqual(FileField("A001", "1", "code", "X(04)", 1, 4).domain, ())
 
 
 if __name__ == "__main__":

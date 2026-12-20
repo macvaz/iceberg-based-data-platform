@@ -46,13 +46,13 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
             definition.business_key,
-            ("holder_id", "month"),
+            ("codigo_titular", "fproceso"),
         )
         self.assertEqual(
             next(
                 column.domain_expr
                 for column in definition.columns
-                if column.name == "holder_id"
+                if column.name == "codigo_titular"
             ),
             "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
@@ -60,12 +60,14 @@ class DatamodelDefinitionsTests(unittest.TestCase):
     def test_definition_preserves_project_types_and_column_metadata(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
         columns = {column.name: column for column in definition.columns}
-        self.assertEqual(columns["month"].dtype, types_module.int32())
+        self.assertEqual(columns["fproceso"].dtype, types_module.int32())
         self.assertEqual(
-            columns["date_time"].dtype,
+            columns["fecha_hora"].dtype,
             types_module.timestamp("us", timezone="UTC"),
         )
-        self.assertEqual(columns["holder_id"].dtype, types_module.string())
+        self.assertEqual(columns["codigo_titular"].dtype, types_module.string())
+        self.assertEqual(columns["tipo_producto"].name, "tipo_producto")
+        self.assertFalse(hasattr(columns["tipo_producto"], "label"))
 
     def test_record_size_sums_column_widths(self):
         definition = datamodel_module.get_table_definition("aggregated_risk")
@@ -89,7 +91,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
     def test_int32_column_accepts_optional_minimum_and_maximum(self):
         column = definitions_module.ColumnDefinition(
-            "month", types_module.int32(), min_value=201001, max_value=999912
+            "fproceso", types_module.int32(), min_value=201001, max_value=999912
         )
 
         self.assertEqual(column.min_value, 201001)
@@ -120,10 +122,10 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         self.assertEqual(
             [column.name for column in definition.columns],
-            ["month", "holder_id", "violated_validations"],
+            ["fproceso", "holder_id", "violated_validations"],
         )
-        self.assertEqual(definition.business_key, ("month", "holder_id"))
-        self.assertEqual(definition.partition_columns, ("month",))
+        self.assertEqual(definition.business_key, ("fproceso", "holder_id"))
+        self.assertEqual(definition.partition_columns, ("fproceso",))
         self.assertEqual(
             definition.columns[2].dtype,
             types_module.array(types_module.string()),

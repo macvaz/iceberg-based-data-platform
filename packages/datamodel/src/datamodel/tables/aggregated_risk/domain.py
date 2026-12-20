@@ -4,129 +4,160 @@ from commons.datamodel.definitions import DomainValue
 
 V = DomainValue
 
+IDENTIFICADOR_TITULAR_DOMAIN_EXPR = "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
+
 # Tipo de producto/operación
-PRODUCT_TYPE_VALUES = (
-    V("V19", "Securities lent: the reporting institution transfers full ownership of securities to the "
-             "borrower, who commits to return securities of the same class without any outlay other than fees."),
-    V("V24", "Trade credit with recourse: credit granted against collection rights (bills or other documents) "
-             "arising from deferred payment on sales of goods or services, where the assignor keeps substantially "
-             "all risks and rewards, or where, if neither transferred nor retained, the institution does not "
-             "control the cash flows. Direct risk is attributed to the assignor."),
-    V("V27", "Trade credit without recourse: same basis as V24, but the assignor transfers substantially all "
-             "risks and rewards to the institution, or, if neither transferred nor retained, the institution "
-             "gains control of the cash flows. Direct risk is attributed to the party obliged to pay the "
-             "collection rights."),
-    V("V32", "Financial credit: loan that is not trade credit, finance lease or reverse repo, in any form: "
-             "credit accounts, overdrafts, credit cards, financial bills, reverse mortgages, pension or "
-             "payroll advances, etc."),
-    V("V51", "Finance lease (lessee): the lessee acquires substantially all risks and rewards of ownership of "
-             "the leased asset; includes the lessee's instalments and the residual value of the contract."),
-    V("V53", "Reverse repurchase agreement (temporary acquisition of assets): financing granted to the "
-             "direct-risk holder in exchange for securities or gold acquired under a repurchase agreement "
-             "with non-optional resale, or received under a securities loan."),
-    V("V54", "Debt securities: bond or other negotiable security that creates or acknowledges a debt for "
-             "its issuer, in certificates or book entries."),
-    V("V55", "Financial guarantees: operation guaranteeing a debt of the direct-risk holder."),
-    V("V62", "Forward deposits: the institution commits to give the direct-risk holder, on a given date, "
-             "a loan or deposit at a specified interest rate and term."),
-    V("V63", "Non-financial guarantees and bonds provided: any guarantee or bond other than financial "
-             "guarantees in which the institution assumes the risk of default by the direct-risk holder, "
-             "such as bid bonds, performance bonds and other technical, import or export guarantees."),
-    V("V67", "Irrevocable documentary credits: irrevocable commitment to pay a debt of the direct-risk "
-             "holder against delivery of documents."),
-    V("V68", "Undrawn amount in other commitments: undrawn amount in the direct-risk holder's multipurpose "
-             "global risk policies, guarantee lines, documentary credit lines and credit by drawdowns."),
+TIPO_DE_PRODUCTO_VALORES = (
+    V("V19", "Valores prestados: operación en la que la entidad declarante cede al prestatario la plena "
+             "titularidad de unos valores con el compromiso de devolver otros de la misma clase que los "
+             "recibidos sin efectuar ningún desembolso, salvo el pago de comisiones."),
+    V("V24", "Crédito comercial con recurso: crédito concedido sobre la base de derechos de cobro (efectos u "
+             "otros documentos), que surgen al aplazar el cobro de operaciones de compraventa de bienes o "
+             "prestación de servicios, en las que el cedente de los derechos de cobro retiene sustancialmente "
+             "todos los riesgos y beneficios, con independencia de cómo se denomine la operación en el "
+             "contrato, o cuando, sin transferirlos ni retenerlos sustancialmente, la entidad declarante no "
+             "adquiere el control de sus flujos de efectivo; el riesgo directo se atribuye al cedente de los "
+             "derechos de cobro."),
+    V("V27", "Crédito comercial sin recurso: crédito concedido sobre la base de derechos de cobro (efectos u "
+             "otros documentos), que surge al aplazar el cobro de operaciones de compraventa de bienes o "
+             "prestación de servicios, en las que el cedente de los derechos de cobro transfiere "
+             "sustancialmente todos los riesgos y beneficios a la entidad declarante, o cuando, sin "
+             "transferirlos ni retenerlos sustancialmente, esta adquiere el control de sus flujos de "
+             "efectivo; el riesgo directo se imputa al obligado al pago de los derechos de cobro."),
+    V("V32", "Crédito financiero: préstamo que no tiene la naturaleza de crédito comercial, arrendamiento "
+             "financiero o pacto de recompra inversa, cualquiera que sea la forma en la que se instrumente, "
+             "como cuentas de crédito, excedidos de cuentas de crédito, descubiertos, tarjetas de crédito, "
+             "efectos financieros, hipotecas inversas, anticipos de pensión o nómina, etc.)."),
+    V("V51", "Arrendamiento financiero para el arrendatario: operación en la que el arrendatario adquiere "
+             "sustancialmente todos los riesgos y beneficios inherentes a la propiedad del activo arrendado; "
+             "este concepto comprende las cuotas que ha de pagar el arrendatario y el valor residual del "
+             "contrato."),
+    V("V53", "Pacto de retrocesión inversa (o adquisición temporal de activos): operación de financiación "
+             "concedida al titular del riesgo directo a cambio de valores u oro adquiridos mediante un pacto "
+             "de recompra con retrocesión no opcional o recibidos en un contrato de préstamo de valores."),
+    V("V54", "Valores representativos de deuda: obligación u otro valor negociable que cree o reconozca una "
+             "deuda para su emisor y se instrumente en títulos o en anotaciones en cuenta."),
+    V("V55", "Avales financieros: operación en la que se garantiza una deuda del titular del riesgo directo."),
+    V("V62", "Depósitos a futuro: operación en la que la entidad se compromete a dar al titular del riesgo "
+             "directo en una determinada fecha un préstamo, o a efectuar un depósito, a un tipo de interés y "
+             "plazo especificados."),
+    V("V63", "Avales y cauciones no financieros prestados: toda clase de garantía o fianza distinta de las "
+             "garantías financieras en las que la entidad declarante asume el riesgo de incumplimiento por el "
+             "titular del riesgo directo, como las fianzas dadas para asegurar la participación en subastas "
+             "y concursos, o el buen fin de una obra u operación, así como cualquier otra clase de aval "
+             "técnico, de importación o exportación, etc."),
+    V("V67", "Créditos documentarios irrevocables: compromiso irrevocable de pago de una deuda del titular "
+             "del riesgo directo adquirido contra entrega de documentos."),
+    V("V68", "Disponible en otros compromisos: disponible a nombre del titular del riesgo directo en pólizas "
+             "de riesgo global-multiuso, líneas de avales, líneas de créditos documentarios y crédito por "
+             "disposiciones."),
 )
 
 # Naturaleza de la intervención en la operación
-INVOLVEMENT_TYPE_VALUES = (
-    V("T11", "Direct-risk holder: the report holder is the primary obligor of the loan, the issuer of the "
-             "debt securities, the person on whose operations a financial guarantee or other guarantee/bond "
-             "was granted, or the counterparty in the remaining commitments and securities loans."),
-    V("T19", "Guarantor: the report holder has guaranteed, stood surety for or counter-guaranteed an "
-             "operation, unless it consists of financial or commercial bills."),
-    V("T22", "Commitment of signature on bills: the report holder, without being a direct-risk holder, has "
-             "committed its signature on the financial or commercial bills through which the operation "
-             "is instrumented."),
+NATURALEZA_INTERVENCION_VALORES = (
+    V("T11", "Titular de riesgo directo: el titular del informe es el primer obligado al pago del préstamo, "
+             "el emisor de los valores representativos de deuda, la persona sobre cuyas operaciones se ha "
+             "concedido una garantía financiera u otro tipo de aval o caución o la contraparte de los "
+             "restantes compromisos y de los préstamos de valores."),
+    V("T19", "Garante: el titular del informe ha avalado, afianzado o contraavalado una operación, salvo que "
+             "esta consista en efectos financieros o comerciales."),
+    V("T22", "Compromiso de firma de efectos: el titular del informe, sin ser un titular de riesgo directo, "
+             "ha comprometido su firma en los efectos financieros o comerciales en los que se instrumente "
+             "la operación."),
 )
 
 # Solidario/colectivo
-JOINT_COLLECTIVE_VALUES = (
-    V("T33", "Joint and several (solidario): the holder is jointly liable for the operation with other "
-             "persons. The report also states the number of joint participants."),
-    V("T34", "Collective (colectivo): the holder is collectively liable. In operations with general or "
-             "limited partnerships, EIGs and EEIGs, the partners and members are also reportable as "
-             "collective holders. The report also states the number of collective participants."),
+RELACION_SOLIDARIA_COLECTIVA_VALORES = (
+    V("T33", "Solidario: el titular del informe responde solidariamente de la operación con otras personas. "
+             "Debajo de esta información, en el informe se indica el número de partícipes solidarios en la "
+             "operación."),
+    V("T34", "Colectivo: el titular del informe responde colectivamente. En los riesgos con sociedades "
+             "colectivas o comanditarias, agrupaciones de interés económico (AIE) y agrupaciones europeas "
+             "de interés económico (AEIE), además de las sociedades y agrupaciones, también son declarables "
+             "como titulares colectivos cada uno de los socios colectivos de las sociedades y de los "
+             "integrantes de las agrupaciones. Debajo de esta información, en el informe se indica el número "
+             "de partícipes colectivos en la operación."),
 )
 
 # Moneda
-CURRENCIES_VALUES = (
+MONEDAS_VALORES = (
     V("EUR", "Euro"),
-    V("GBP", "Pound sterling"),
-    V("SEK", "Swedish krona"),
-    V("DKK", "Danish krone"),
-    V("NOK", "Norwegian krone"),
-    V("USD", "US dollar"),
-    V("CAD", "Canadian dollar"),
-    V("JPY", "Japanese yen"),
-    V("CHF", "Swiss franc"),
-    V("999", "Other currencies"),
+    V("GBP", "Libra esterlina"),
+    V("SEK", "Corona sueca"),
+    V("DKK", "Corona danesa"),
+    V("NOK", "Corona noruega"),
+    V("USD", "Dólar USA"),
+    V("CAD", "Dólar canadiense"),
+    V("JPY", "Yen japonés"),
+    V("CHF", "Franco suizo"),
+    V("999", "Otras monedas"),
 )
 
 # Plazo residual
-RESIDUAL_MATURITY_VALUES = (
-    V("L08", "Up to three months"),
-    V("L09", "More than three months and up to one year"),
-    V("L10", "More than one year and up to five years"),
-    V("L06", "More than five years"),
-    V("L07", "Undetermined maturity"),
+PLAZO_RESIDUAL_VALORES = (
+    V("L08", "Hasta tres meses."),
+    V("L09", "Más de tres meses y hasta un año."),
+    V("L10", "Más de un año y hasta cinco años."),
+    V("L06", "Más de cinco años."),
+    V("L07", "Vencimiento indeterminado."),
 )
 
 # Tipo de garantía real principal
-MAIN_COLLATERAL_TYPE_VALUES = (
-    V("G13", "Pledge / financial assets: operation with collateral where the assets received are debt "
-             "instruments, equity instruments or other financial assets."),
-    V("G19", "No collateral: operation with no real guarantee."),
-    V("G20", "Real estate mortgage: operation secured by an ordinary or maximum-amount mortgage on "
-             "real estate assets."),
-    V("G21", "Other collateral: operation with a real guarantee other than the above, such as "
-             "registration in the Register of Instalment Sales of Movable Goods or a ship mortgage."),
+TIPO_GARANTIA_REAL_PRINCIPAL_VALORES = (
+    V("G13", "Garantía pignoraticia/activos financieros: operación con garantía real en la que los activos "
+             "recibidos en garantía son instrumentos de deuda, de patrimonio u otros activos financieros."),
+    V("G19", "Sin garantía real: operación que no cuenta con garantía real."),
+    V("G20", "Hipoteca inmobiliaria: operación con garantía hipotecaria, ordinaria o de máximo, sobre "
+             "activos inmobiliarios."),
+    V("G21", "Resto de garantías reales: operación con una garantía real distinta de las descritas "
+             "anteriormente, como inscripción en el Registro de Ventas a Plazo de Bienes Muebles o "
+             "hipoteca naval."),
 )
 
 # Tipo de garantía personal principal (additional to that of the direct-risk holders)
-MAIN_PERSONAL_GUARANTEE_VALUES = (
-    V("G01", "Public administrations guarantee: operation guaranteed or re-guaranteed by a public "
-             "administration."),
-    V("G10", "Other personal guarantees: operation guaranteed by a person other than the direct-risk "
-             "holders and other than those covered by the remaining values."),
-    V("G33", "Guarantee by an institution reporting to the CIR."),
-    V("G22", "CESCE or public companies whose main activity is credit insurance or guarantee."),
+TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES = (
+    V("G01", "Garantía de Administraciones Públicas: operación garantizada o reafianzada por una "
+             "administración pública."),
+    V("G10", "Resto de garantías personales: operación garantizada por una persona diferente de los "
+             "titulares del riesgo directo, distinta de las mencionadas en otros valores."),
+    V("G33", "Garantía de entidad declarante a la CIR."),
+    V("G22", "Garantía CESCE o de empresas públicas cuya actividad principal sea el aseguramiento o aval "
+             "de crédito."),
 )
 
 # Cobertura de garantía real principal / garantía personal principal
-GUARANTEE_COVERAGE_VALUES = (
-    V("E14", "Full: the guarantee covers the entire drawn and undrawn risk."),
-    V("E15", "Partial: the guarantee covers only part of the drawn and undrawn risk."),
+COBERTURA_GARANTIA_VALORES = (
+    V("E14", "Total: la garantía cubre la totalidad del riesgo dispuesto y disponible."),
+    V("E15", "Parcial: la garantía cubre solo parte del riesgo dispuesto y disponible."),
 )
 
 # Situación de la operación
-OPERATION_STATUS_VALUES = (
-    V("I16", "Operation restructured under Royal Decree-law 6/2012: not classified as written off or in a "
-             "creditors' agreement, restructured or reunified under RDL 6/2012, and (i) with amounts unpaid "
-             "before the restructuring still pending collection, and (ii) since then with no unpaid amounts "
-             "or unpaid amounts pending collection aged 90 days or less."),
-    V("I17", "Refinancing operation, refinanced or restructured for other reasons: not classified as written "
-             "off or in a creditors' agreement, used in a refinancing or refinanced/restructured (except under "
-             "RDL 6/2012), and (i) with amounts unpaid before the restructuring still pending collection, and "
-             "(ii) since then with no unpaid amounts or unpaid amounts pending collection aged 90 days or less."),
-    V("I18", "Operation included in a creditors' agreement: operation arising from a creditors' agreement "
-             "where, after court approval, the debtor is meeting the agreed payments or has later defaults "
-             "aged 90 days or less."),
-    V("I19", "Other situations with default between more than 90 days and up to four years: operation not "
-             "covered by other values, with unpaid or defaulted amounts, where between more than 90 days and "
-             "four years have passed since the first default."),
-    V("I20", "Other situations with default of more than four years: operation not covered by other values, "
-             "with unpaid or defaulted amounts, where more than four years have passed since the first default."),
-    V("I21", "Operation written off (en suspenso): operation accounted for as failed because of the "
-             "client's insolvency, provided it has unpaid or defaulted amounts older than 90 days."),
+SITUACION_OPERACION_VALORES = (
+    V("I16", "Operación reestructurada al amparo del Real Decreto-ley 6/2012: operación que, no estando "
+             "clasificada como en suspenso o convenio de acreedores, ha sido reestructurada o reunificada al "
+             "amparo del Real Decreto-ley 6/2012 y, además: i) tiene importes impagados antes de la "
+             "reestructuración o reunificación pendientes de cobro a la fecha a la que se refieren los datos, "
+             "y ii) con posterioridad a la reestructuración o reunificación, no tiene importes impagados, o "
+             "los importes impagados pendientes de cobro tienen una antigüedad igual o inferior a 90 días."),
+    V("I17", "Operación de refinanciación, refinanciada o reestructurada por otros motivos: operación que, "
+             "no estando clasificada como en suspenso o convenio de acreedores, se ha utilizado en una "
+             "refinanciación, o ha sido refinanciada o reestructurada (excepto que esté amparada en el Real "
+             "Decreto-ley 6/2012), y, además: i) tiene importes impagados antes de la reestructuración o "
+             "reunificación pendientes de cobro a la fecha a la que se refieren los datos, y ii) con "
+             "posterioridad a la refinanciación o reestructuración, no tiene importes impagados, o los "
+             "importes impagados pendientes de cobro tienen una antigüedad igual o inferior a 90 días."),
+    V("I18", "Operación incluida en convenio de acreedores: operación procedente de un convenio de "
+             "acreedores, siempre que, después de la aprobación judicial del convenio, el deudor esté "
+             "cumpliendo con los pagos pactados o tenga incumplimientos posteriores con una antigüedad igual "
+             "o inferior a 90 días."),
+    V("I19", "Otras situaciones con incumplimiento entre más de 90 días y hasta cuatro años: operación no "
+             "incluida en otros valores con importes impagados o incumplidos, siempre que desde el primer "
+             "incumplimiento hasta la fecha a que se refieren los datos hayan transcurrido entre más de 90 "
+             "días y hasta cuatro años."),
+    V("I20", "Otras situaciones con incumplimiento de más de cuatro años: operación no incluida en otros "
+             "valores con importes impagados o incumplidos, siempre que desde el primer incumplimiento hasta "
+             "la fecha a que se refieren los datos hayan transcurrido más de cuatro años."),
+    V("I21", "Operación en suspenso: operación calificada contablemente como fallida por razón de la "
+             "insolvencia del cliente, siempre que tenga importes impagados o incumplidos con más de 90 días "
+             "de antigüedad."),
 )

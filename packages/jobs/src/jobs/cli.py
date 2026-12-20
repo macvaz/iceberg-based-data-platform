@@ -6,14 +6,13 @@ import argparse
 from collections.abc import Sequence
 
 from datamodel.registry import get_table_definition
-from datamodel.tables.aggregated_risk.constants import DEFAULT_MONTH
+from datamodel.tables.aggregated_risk.constants import DEFAULT_FPROCESO
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.data_generator import (
     generate_and_merge,
     generate_and_write,
     generate_fixed_width_file,
-    upload_fixed_width_file_to_staging,
 )
 from jobs.validations.engine.validation import submit as submit_validation
 
@@ -44,16 +43,19 @@ def _parser() -> argparse.ArgumentParser:
     )
     generate.add_argument("--seed", type=int)
     generate.add_argument(
-        "--month",
+        "--fproceso",
         type=int,
-        help="Partition month in YYYYMM format (required for month-partitioned tables).",
+        help="Partition fproceso in YYYYMM format (required for fproceso-partitioned tables).",
     )
 
     fixed_width = commands.add_parser(
         "generate-fixed-width",
         help="Generate a fixed-width CRG Module I text file.",
     )
-    fixed_width.add_argument("output_path", help="Path to the generated text file.")
+    fixed_width.add_argument(
+        "output_name",
+        help="Filename for the generated text under the bucket's staging prefix.",
+    )
     fixed_width.add_argument(
         "--detail-count",
         action="append",
@@ -73,10 +75,10 @@ def _parser() -> argparse.ArgumentParser:
     merge.add_argument("--namespace", default="curated")
     merge.add_argument("--seed", type=int)
     merge.add_argument(
-        "--month",
+        "--fproceso",
         type=int,
         default=None,
-        help=f"Partition month in YYYYMM format (defaults to {DEFAULT_MONTH}).",
+        help=f"Partition fproceso in YYYYMM format (defaults to {DEFAULT_FPROCESO}).",
     )
 
     validation = commands.add_parser(
@@ -105,16 +107,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if record_type in detail_counts:
                 raise SystemExit(f"Duplicate --detail-count for {record_type}")
             detail_counts[record_type] = count
-        written = generate_fixed_width_file(
-            args.output_path,
+        destination = generate_fixed_width_file(
+            args.output_name,
             detail_counts=detail_counts if args.detail_count else None,
             seed=args.seed,
         )
-        destination = upload_fixed_width_file_to_staging(args.output_path)
-        print(
-            f"Wrote {written} fixed-width records to {args.output_path} "
-            f"and uploaded to {destination}"
-        )
+        print(f"Wrote fixed-width records to {destination}")
     elif args.command == "create-table":
         definition = get_table_definition(args.table_name)
         location = SparkCatalog().create_table(definition, args.namespace)
@@ -127,7 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.table_name,
             namespace=args.namespace,
             seed=args.seed,
-            month=args.month,
+            fproceso=args.fproceso,
         )
         print(
             f"Merged 1,000 generated rows into {args.namespace}.{args.table_name}"
@@ -139,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             namespace=args.namespace,
             mode=args.mode,
             seed=args.seed,
-            month=args.month,
+            fproceso=args.fproceso,
         )
         print(
             f"Wrote {args.row_count} generated rows to "

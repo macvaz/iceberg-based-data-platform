@@ -17,9 +17,9 @@ FORMULAS_PATH = (
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_ar001_uses_aggregated_risk_month_bounds(self):
-        month = next(
-            column for column in AGGREGATED_RISK_TABLE.columns if column.name == "month"
+    def test_ar001_uses_aggregated_risk_fproceso_bounds(self):
+        fproceso = next(
+            column for column in AGGREGATED_RISK_TABLE.columns if column.name == "fproceso"
         )
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = {
@@ -27,40 +27,40 @@ class ExpressionParserTests(unittest.TestCase):
                 for rule in csv.DictReader(rules_file, delimiter=";")
             }
 
-        self.assertIsNotNone(month.min_value)
-        self.assertIsNotNone(month.max_value)
+        self.assertIsNotNone(fproceso.min_value)
+        self.assertIsNotNone(fproceso.max_value)
         self.assertEqual(
             rules["AR001"]["EXPRESSION"],
-            f"T(aggregated_risk).month BETWEEN {month.min_value} AND {month.max_value}",
+            f"T(aggregated_risk).fproceso BETWEEN {fproceso.min_value} AND {fproceso.max_value}",
         )
 
     def test_table_reference_defaults_to_curated_schema(self):
-        parsed = parse_expression("T(aggregated_risk).month >= 202601")
+        parsed = parse_expression("T(aggregated_risk).fproceso >= 202601")
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("curated", "aggregated_risk", "month")],
+            [ColumnReference("curated", "aggregated_risk", "fproceso")],
         )
 
     def test_table_reference_accepts_explicit_schema(self):
-        parsed = parse_expression("T(staging.aggregated_risk).month = 202601")
+        parsed = parse_expression("T(staging.aggregated_risk).fproceso = 202601")
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("staging", "aggregated_risk", "month")],
+            [ColumnReference("staging", "aggregated_risk", "fproceso")],
         )
 
     def test_table_alias_resolves_to_normalized_column_reference(self):
         parsed = parse_expression(
-            "WITH ar AS T(aggregated_risk) CHECK ar.month >= 202601"
+            "WITH ar AS T(aggregated_risk) CHECK ar.fproceso >= 202601"
         )
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("curated", "aggregated_risk", "month")],
+            [ColumnReference("curated", "aggregated_risk", "fproceso")],
         )
 
     def test_multiple_table_aliases_support_explicit_schemas(self):
@@ -81,17 +81,17 @@ class ExpressionParserTests(unittest.TestCase):
 
     def test_table_alias_must_be_declared_exactly_once(self):
         with self.assertRaisesRegex(ValueError, "Unknown table alias"):
-            parse_expression("WITH ar AS T(aggregated_risk) CHECK other.month >= 202601")
+            parse_expression("WITH ar AS T(aggregated_risk) CHECK other.fproceso >= 202601")
 
         with self.assertRaisesRegex(ValueError, "Duplicate table alias"):
             parse_expression(
                 "WITH ar AS T(aggregated_risk), ar AS T(staging.aggregated_risk) "
-                "CHECK ar.month >= 202601"
+                "CHECK ar.fproceso >= 202601"
             )
 
     def test_rejects_malformed_expression(self):
         with self.assertRaises(UnexpectedInput):
-            parse_expression("T(aggregated_risk).month =")
+            parse_expression("T(aggregated_risk).fproceso =")
 
     def test_intra_module_rules_reference_defined_aggregated_risk_columns(self):
         column_names = {column.name for column in AGGREGATED_RISK_TABLE.columns}

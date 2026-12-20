@@ -184,12 +184,14 @@ s3://lakehouse/staging/parquet/aggregated_risk.parquet
 
 The Parquet upload is optional; the primary aggregated-risk workflow writes Iceberg data through `generate_and_write`.
 
-Generate a CRG Module I fixed-width file and upload it to the same staging prefix:
+Generate a CRG Module I fixed-width file directly in the same staging prefix
+with Spark:
 
 ```bash
 uv run --package jobs jobs generate-fixed-width module-i.txt --seed 7
 ```
 
-The command keeps a local copy at `module-i.txt` and uploads it to
-`s3://${ICEBERG_CATALOG_BUCKET}/staging/module-i.txt`. Use repeatable
-`--detail-count RECORD_TYPE=COUNT` options to select detail records.
+The command writes a Spark part file under
+`s3://${ICEBERG_CATALOG_BUCKET}/staging/module-i.txt/`; it does not create a
+local copy. Use repeatable `--detail-count RECORD_TYPE=COUNT` options to select
+detail records.

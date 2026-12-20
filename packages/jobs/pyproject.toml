@@ -4,11 +4,10 @@ version = "0.1.0"
 description = "Spark ETL and synthetic data generation utilities"
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.35",
     "commons",
     "datamodel",
     "lark>=1.2.2",
-    "pyspark==4.1.1",
+    "pyspark[connect]==4.1.1",
 ]
 
 [project.scripts]

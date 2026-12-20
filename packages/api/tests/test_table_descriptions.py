@@ -47,6 +47,7 @@ class TableDescriptionStoreTests(unittest.TestCase):
         self.assertIsInstance(array_type, dict)
         self.assertEqual(array_type["kind"], "array")
         self.assertEqual(array_type["element_type"]["kind"], "string")
+        self.assertNotIn("label", serialized["columns"][0])
         self.assertEqual(restored, definition)
 
     def test_deserialization_accepts_legacy_type_strings(self):
@@ -64,6 +65,7 @@ class TableDescriptionStoreTests(unittest.TestCase):
                     "nullable": False,
                     "desc": "",
                     "length": None,
+                    "label": "Legacy label",
                     "domain": [],
                     "domain_expr": "",
                 },
@@ -86,6 +88,7 @@ class TableDescriptionStoreTests(unittest.TestCase):
             restored.columns[1].dtype,
             DataType("timestamp", unit="us", timezone="UTC"),
         )
+        self.assertFalse(hasattr(restored.columns[0], "label"))
 
 
 if __name__ == "__main__":

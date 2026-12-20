@@ -5,13 +5,13 @@ from commons.datamodel.types import array, int32, string
 
 VALIDATION_RESULTS_TABLE = TableDefinition(
     name="validation_results",
-    description="Validation failures by reporting month and holder.",
-    business_key=("month", "holder_id"),
+    description="Validation failures by reporting fproceso and holder.",
+    business_key=("fproceso", "holder_id"),
     columns=(
         ColumnDefinition(
-            "month",
+            "fproceso",
             int32(),
-            desc="Reporting month in YYYYMM format.",
+            desc="Reporting fproceso in YYYYMM format.",
             min_value=201001,
             max_value=209912,
         ),
@@ -19,8 +19,8 @@ VALIDATION_RESULTS_TABLE = TableDefinition(
         ColumnDefinition(
             "violated_validations",
             array(string()),
-            desc="Validation rules violated for this holder and month.",
+            desc="Validation rules violated for this holder and fproceso.",
         ),
     ),
-    partition_columns=("month",),
+    partition_columns=("fproceso",),
 )

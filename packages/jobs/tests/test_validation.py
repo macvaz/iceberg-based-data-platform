@@ -43,10 +43,10 @@ class ValidationRunnerTests(unittest.TestCase):
                 (202402, "holder-2", None),
                 (202403, "holder-3", 20),
             ],
-            ["month", "holder_id", "amount"],
+            ["fproceso", "holder_id", "amount"],
         )
 
-    def test_returns_holder_and_month_for_a_violating_rule(self):
+    def test_returns_holder_and_fproceso_for_a_violating_rule(self):
         with patch.object(self.spark, "table", return_value=self.dataframe) as table:
             result = run_validation(self.spark, "RULE-1", "T(orders).amount > 0")
 
@@ -55,13 +55,13 @@ class ValidationRunnerTests(unittest.TestCase):
         self.assertEqual(
             [(field.name, field.dataType) for field in result.schema.fields],
             [
-                ("month", IntegerType()),
+                ("fproceso", IntegerType()),
                 ("holder_id", StringType()),
                 ("violated_validations", ArrayType(StringType(), containsNull=True)),
             ],
         )
         self.assertEqual(
-            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
             {
                 (202401, "holder-1"): ["RULE-1"],
                 (202402, "holder-2"): ["RULE-1"],
@@ -81,7 +81,7 @@ class ValidationRunnerTests(unittest.TestCase):
         rows = result.collect()
         table.assert_called_once_with("`lake`.`curated`.`orders`")
         self.assertEqual(
-            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
             {
                 (202401, "holder-1"): ["RULE-1"],
                 (202402, "holder-2"): ["RULE-1", "RULE-2"],
@@ -123,7 +123,7 @@ class ValidationRunnerTests(unittest.TestCase):
         table.assert_called_once_with("`lake`.`curated`.`orders`")
         store_results.assert_called_once()
         self.assertEqual(
-            {(row.month, row.holder_id): row.violated_validations for row in rows},
+            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
             {
                 (202401, "holder-1"): ["R1"],
                 (202402, "holder-2"): ["R1", "R2"],

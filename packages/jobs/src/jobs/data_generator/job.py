@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datamodel.registry import get_table_definition
 from datamodel.tables.aggregated_risk.constants import (
+    DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
-    DEFAULT_MONTH,
-    HOLDER_ID,
+    IDENTIFICADOR_TITULAR,
 )
 from pyspark.sql import SparkSession
 
@@ -23,7 +23,7 @@ def generate_and_write(
     namespace: str = "curated",
     mode: str = "append",
     seed: int | None = None,
-    month: int | None = None,
+    fproceso: int | None = None,
     spark: SparkSession | None = None,
 ) -> object:
     """Generate and write a registered table using Spark.
@@ -32,21 +32,21 @@ def generate_and_write(
     """
     definition = get_table_definition(table_name)
     if definition.partition_columns:
-        if definition.partition_columns != ("month",):
+        if definition.partition_columns != ("fproceso",):
             raise ValueError(
-                "Synthetic generation currently supports only a single 'month' partition"
+                "Synthetic generation currently supports only a single 'fproceso' partition"
             )
-        if month is None:
+        if fproceso is None:
             raise ValueError(
-                "A month value is required for the partitioned aggregated_risk table"
+                "A fproceso value is required for the partitioned aggregated_risk table"
             )
-        year, month_number = divmod(month, 100)
+        year, month_number = divmod(fproceso, 100)
         if year < 1 or not 1 <= month_number <= 12:
-            raise ValueError("month must be in YYYYMM format")
-        field_values = {"month": (month,), HOLDER_ID: (DEFAULT_HOLDER_ID,)}
+            raise ValueError("fproceso must be in YYYYMM format")
+        field_values = {"fproceso": (fproceso,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)}
     else:
-        if month is not None:
-            raise ValueError("month can only be used with a month-partitioned table")
+        if fproceso is not None:
+            raise ValueError("fproceso can only be used with a fproceso-partitioned table")
         field_values = {}
 
     catalog = SparkCatalog(spark)
@@ -64,7 +64,7 @@ def generate_and_merge(
     table_name: str,
     namespace: str = "curated",
     seed: int | None = None,
-    month: int | None = None,
+    fproceso: int | None = None,
     spark: SparkSession | None = None,
 ) -> object:
     """Generate and merge 1,000 rows, optionally using an existing session."""
@@ -73,20 +73,20 @@ def generate_and_merge(
     field_values = {}
 
     if definition.partition_columns:
-        if definition.partition_columns != ("month",):
+        if definition.partition_columns != ("fproceso",):
             raise ValueError(
-                "Synthetic generation currently supports only a single 'month' partition"
+                "Synthetic generation currently supports only a single 'fproceso' partition"
             )
-        month = DEFAULT_MONTH if month is None else month
-        year, month_number = divmod(month, 100)
+        fproceso = DEFAULT_FPROCESO if fproceso is None else fproceso
+        year, month_number = divmod(fproceso, 100)
         if year < 1 or not 1 <= month_number <= 12:
-            raise ValueError("month must be in YYYYMM format")
-        field_values["month"] = (month,)
-    elif month is not None:
-        raise ValueError("month can only be used with a month-partitioned table")
+            raise ValueError("fproceso must be in YYYYMM format")
+        field_values["fproceso"] = (fproceso,)
+    elif fproceso is not None:
+        raise ValueError("fproceso can only be used with a fproceso-partitioned table")
 
-    if HOLDER_ID in column_names:
-        field_values[HOLDER_ID] = (DEFAULT_HOLDER_ID,)
+    if IDENTIFICADOR_TITULAR in column_names:
+        field_values[IDENTIFICADOR_TITULAR] = (DEFAULT_HOLDER_ID,)
 
     catalog = SparkCatalog(spark)
     dataframe = generate_dataframe(

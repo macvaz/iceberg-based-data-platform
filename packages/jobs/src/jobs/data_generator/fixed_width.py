@@ -6,53 +6,66 @@ import random
 import string
 from collections.abc import Iterator, Mapping
 from os import PathLike
-from pathlib import Path
 
-import boto3
-from commons.data_generator import write_fixed_width_file
-from commons.env import get_s3_storage_options, required_env
+from commons.data_generator import format_fixed_width_record
+from commons.env import required_env
 from datamodel.files.crg.module_i import (
     MODULE_I_DETAIL_RECORD_TYPES,
     MODULE_I_FIELDS,
     MODULE_I_HEADER_RECORD_TYPE,
     MODULE_I_TRAILER_RECORD_TYPE,
 )
+from pyspark.sql import SparkSession
+
+from jobs.catalog.spark_session import create_spark_connect_session
+from jobs.data_generator.helpers import expression_values
 
 _ALPHANUMERIC = string.ascii_uppercase + string.digits
 
 
 def generate_fixed_width_file(
-    path: str | PathLike[str],
+    output_name: str | PathLike[str],
     *,
     detail_counts: Mapping[str, int] | None = None,
     seed: int | None = None,
-) -> int:
-    """Write a Module I file with one header, details, and one trailer.
+    spark: SparkSession | None = None,
+) -> str:
+    """Generate Module I records and write them to the staging S3 prefix.
 
     By default, one of each detail record is generated. When ``detail_counts``
-    is provided, omitted detail types have a count of zero.
+    is provided, omitted detail types have a count of zero. Spark writes a
+    single part file under ``staging/<output name>/``.
     """
+    filename = str(output_name)
+    if not filename or filename in {".", ".."} or "/" in filename or "\\" in filename:
+        raise ValueError("output_name must be a filename, not a path")
+
     counts = _validated_detail_counts(detail_counts)
     rng = random.Random(seed)
-    records = _module_i_records(counts, rng)
-    return write_fixed_width_file(path, MODULE_I_FIELDS, records)
-
-
-def upload_fixed_width_file_to_staging(path: str | PathLike[str]) -> str:
-    """Upload a generated file to the configured lake bucket's staging prefix."""
+    records = [
+        (
+            sequence,
+            format_fixed_width_record(
+                MODULE_I_FIELDS,
+                record_type,
+                _random_record_values(record_type, rng),
+            ),
+        )
+        for sequence, record_type in enumerate(_module_i_records(counts))
+    ]
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
-    storage_options = get_s3_storage_options()
-    client = boto3.client(
-        "s3",
-        endpoint_url=storage_options["endpoint"],
-        aws_access_key_id=storage_options["aws_access_key_id"],
-        aws_secret_access_key=storage_options["aws_secret_access_key"],
-        region_name=storage_options["region"],
+    session = spark or create_spark_connect_session(app_name="fixed-width-generator")
+
+    destination = f"s3a://{bucket}/staging/{filename}"
+    (
+        session.createDataFrame(records, schema=("sequence", "value"))
+        .orderBy("sequence")
+        .coalesce(1)
+        .select("value")
+        .write.mode("overwrite")
+        .text(destination)
     )
-    source = Path(path)
-    key = f"staging/{source.name}"
-    client.upload_file(str(source), bucket, key)
-    return f"s3://{bucket}/{key}"
+    return f"s3://{bucket}/staging/{filename}"
 
 
 def _validated_detail_counts(
@@ -76,17 +89,13 @@ def _validated_detail_counts(
 
 
 def _module_i_records(
-    detail_counts: Mapping[str, int], rng: random.Random
-) -> Iterator[tuple[str, dict[str, str]]]:
-    yield MODULE_I_HEADER_RECORD_TYPE, _random_record_values(
-        MODULE_I_HEADER_RECORD_TYPE, rng
-    )
+    detail_counts: Mapping[str, int],
+) -> Iterator[str]:
+    yield MODULE_I_HEADER_RECORD_TYPE
     for record_type in MODULE_I_DETAIL_RECORD_TYPES:
         for _ in range(detail_counts[record_type]):
-            yield record_type, _random_record_values(record_type, rng)
-    yield MODULE_I_TRAILER_RECORD_TYPE, _random_record_values(
-        MODULE_I_TRAILER_RECORD_TYPE, rng
-    )
+            yield record_type
+    yield MODULE_I_TRAILER_RECORD_TYPE
 
 
 def _random_record_values(record_type: str, rng: random.Random) -> dict[str, str]:
@@ -97,6 +106,16 @@ def _random_record_values(record_type: str, rng: random.Random) -> dict[str, str
             value = record_type
         elif field.field_name.startswith("reservado"):
             value = ""
+        elif field.domain:
+            value = rng.choice(
+                tuple(domain_value.code for domain_value in field.domain)
+            )
+        elif field.domain_expr:
+            value = expression_values(
+                field.domain_expr,
+                count=1,
+                seed=rng.getrandbits(32),
+            )[0]
         elif field.field_format.startswith("9"):
             value = "".join(rng.choices(string.digits, k=field.length))
         else:
@@ -105,7 +124,4 @@ def _random_record_values(record_type: str, rng: random.Random) -> dict[str, str
     return values
 
 
-__all__ = (
-    "generate_fixed_width_file",
-    "upload_fixed_width_file_to_staging",
-)
+__all__ = ("generate_fixed_width_file",)

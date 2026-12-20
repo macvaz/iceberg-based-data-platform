@@ -27,6 +27,22 @@ set -- \
     --master "local[$cores]" \
     --driver-memory "$driver_memory"
 
+if [ -n "${AWS_ENDPOINT_URL_S3:-}" ]; then
+    set -- "$@" \
+        --conf "spark.hadoop.fs.s3a.endpoint=$AWS_ENDPOINT_URL_S3" \
+        --conf "spark.hadoop.fs.s3a.path.style.access=true" \
+        --conf "spark.hadoop.fs.s3a.connection.ssl.enabled=$(case "$AWS_ENDPOINT_URL_S3" in https://*) echo true ;; *) echo false ;; esac)"
+fi
+if [ -n "${AWS_ACCESS_KEY_ID:-}" ]; then
+    set -- "$@" --conf "spark.hadoop.fs.s3a.access.key=$AWS_ACCESS_KEY_ID"
+fi
+if [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+    set -- "$@" --conf "spark.hadoop.fs.s3a.secret.key=$AWS_SECRET_ACCESS_KEY"
+fi
+if [ -n "${AWS_REGION:-}" ]; then
+    set -- "$@" --conf "spark.hadoop.fs.s3a.endpoint.region=$AWS_REGION"
+fi
+
 case "$benchmark_mode" in
     default)
         ;;

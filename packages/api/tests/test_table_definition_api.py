@@ -37,7 +37,7 @@ class CatalogApiTests(unittest.TestCase):
             parameter["name"]: parameter["schema"].get("default")
             for parameter in paths["/tables/query"]["get"]["parameters"]
         }
-        self.assertEqual(query_defaults["filter_columns"], "month,holder_id")
+        self.assertEqual(query_defaults["filter_columns"], "fproceso,codigo_titular")
         self.assertEqual(query_defaults["values"], "202603,ESO12600332")
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
@@ -52,33 +52,37 @@ class CatalogApiTests(unittest.TestCase):
         response = catalog_module.table_definition("aggregated_risk")
 
         self.assertEqual(response["format"], "iceberg")
-        self.assertEqual(response["business_key"], ["holder_id", "month"])
-        self.assertEqual(response["partition_columns"], ["month"])
+        self.assertEqual(response["business_key"], ["codigo_titular", "fproceso"])
+        self.assertEqual(response["partition_columns"], ["fproceso"])
         self.assertEqual(response["record_size_bytes"], 121)
-        holder_id = next(
-            column for column in response["columns"] if column["name"] == "holder_id"
+        codigo_titular = next(
+            column
+            for column in response["columns"]
+            if column["name"] == "codigo_titular"
         )
         self.assertEqual(
-            holder_id["domain_expr"], "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
+            codigo_titular["domain_expr"],
+            "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
         product_type = next(
-            column for column in response["columns"] if column["name"] == "product_type"
+            column for column in response["columns"] if column["name"] == "tipo_producto"
         )
         self.assertIsInstance(product_type["domain"], str)
         self.assertTrue(product_type["domain"])
+        self.assertNotIn("label", product_type)
         self.assertNotIn("description", product_type["domain"])
-        month = next(
-            column for column in response["columns"] if column["name"] == "month"
+        fproceso = next(
+            column for column in response["columns"] if column["name"] == "fproceso"
         )
-        self.assertNotIn("domain", month)
-        self.assertNotIn("length", month)
+        self.assertNotIn("domain", fproceso)
+        self.assertNotIn("length", fproceso)
 
     def test_validation_results_definition_exposes_array_column(self):
         response = catalog_module.table_definition("validation_results")
 
         self.assertEqual(
             [column["name"] for column in response["columns"]],
-            ["month", "holder_id", "violated_validations"],
+            ["fproceso", "holder_id", "violated_validations"],
         )
         violated_validations = response["columns"][2]
         self.assertEqual(violated_validations["type"], "array<string>")
