@@ -2,7 +2,8 @@ import csv
 import unittest
 from pathlib import Path
 
-from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.di002 import DI002
+from datamodel.tables.di003 import DI003
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 from lark.exceptions import UnexpectedInput
 
@@ -17,21 +18,28 @@ FORMULAS_PATH = (
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_ar001_uses_aggregated_risk_fproceso_bounds(self):
-        fproceso = next(
-            column for column in AGGREGATED_RISK_TABLE.columns if column.name == "fproceso"
-        )
+    def test_ar001_uses_staging_process_bounds(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
-            rules = {
-                rule["VALIDATION_ID"]: rule
+            rules = [
+                rule
                 for rule in csv.DictReader(rules_file, delimiter=";")
-            }
+                if rule["VALIDATION_ID"] == "AR001"
+            ]
 
-        self.assertIsNotNone(fproceso.min_value)
-        self.assertIsNotNone(fproceso.max_value)
         self.assertEqual(
-            rules["AR001"]["EXPRESSION"],
-            f"T(aggregated_risk).fproceso BETWEEN {fproceso.min_value} AND {fproceso.max_value}",
+            rules,
+            [
+                {
+                    "VALIDATION_ID": "AR001",
+                    "MODULE_ID": "I",
+                    "EXPRESSION": "T(DI002).proceso BETWEEN 201001 AND 209912",
+                },
+                {
+                    "VALIDATION_ID": "AR001",
+                    "MODULE_ID": "I",
+                    "EXPRESSION": "T(DI003).proceso BETWEEN 201001 AND 209912",
+                },
+            ],
         )
 
     def test_table_reference_defaults_to_curated_schema(self):
@@ -93,22 +101,30 @@ class ExpressionParserTests(unittest.TestCase):
         with self.assertRaises(UnexpectedInput):
             parse_expression("T(aggregated_risk).fproceso =")
 
-    def test_intra_module_rules_reference_defined_aggregated_risk_columns(self):
-        column_names = {column.name for column in AGGREGATED_RISK_TABLE.columns}
+    def test_intra_module_rules_only_reference_defined_staging_columns(self):
+        tables = {"DI002": DI002, "DI003": DI003}
 
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
         self.assertGreater(len(rules), 0)
+        self.assertEqual(
+            {rule["VALIDATION_ID"] for rule in rules}, {"AR001", "AR013"}
+        )
         for rule in rules:
             with self.subTest(validation_id=rule["VALIDATION_ID"]):
-                self.assertEqual(rule["MODULE_ID"], AGGREGATED_RISK_TABLE.name)
+                self.assertEqual(rule["MODULE_ID"], "I")
                 parsed = parse_expression(rule["EXPRESSION"])
-                references = parsed.scan_values(
-                    lambda value: isinstance(value, ColumnReference)
+                references = list(
+                    parsed.scan_values(
+                        lambda value: isinstance(value, ColumnReference)
+                    )
                 )
+                self.assertEqual(len({reference.table for reference in references}), 1)
+                table = tables[references[0].table]
+                column_names = {column.name for column in table.columns}
                 for reference in references:
-                    self.assertEqual(reference.table, AGGREGATED_RISK_TABLE.name)
+                    self.assertEqual(reference.table, table.name)
                     self.assertIn(reference.attribute, column_names)
 
 

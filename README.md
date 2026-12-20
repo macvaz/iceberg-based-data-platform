@@ -446,6 +446,7 @@ running, use `uv` to run ETL and validation jobs:
 uv run --package jobs jobs create-table aggregated_risk --namespace curated
 uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
 uv run --package jobs jobs generate-fixed-width --entity 1234 --module I --records 1000000 --seed 7
+uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/1234/modulo_i.txt --module I
 uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
@@ -470,6 +471,12 @@ generates 1,000,000 records of each, plus the header and trailer; other detail
 types default to zero. It does not require a registered table; set
 `ICEBERG_CATALOG_BUCKET` and the Spark Connect/catalog settings for the
 environment.
+`ingest <source> --module I` reads a CRG Module I fixed-width text file and
+loads its records into the corresponding `DI00X` tables in the `curated`
+namespace. Module I is currently the only supported module; `--module I` is
+optional because it is the default. Use `--namespace` to select another
+namespace and `--mode` to choose `append` (default), `overwrite`, or `create`.
+The legacy `ingest-module-i <source>` command remains available as an alias.
 
 ### 6.4 Using REST endpoints
 

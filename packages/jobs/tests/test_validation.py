@@ -43,7 +43,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 (202402, "holder-2", None),
                 (202403, "holder-3", 20),
             ],
-            ["fproceso", "holder_id", "amount"],
+            ["fproceso", "codigo_titular", "amount"],
         )
 
     def test_returns_holder_and_fproceso_for_a_violating_rule(self):
@@ -56,16 +56,43 @@ class ValidationRunnerTests(unittest.TestCase):
             [(field.name, field.dataType) for field in result.schema.fields],
             [
                 ("fproceso", IntegerType()),
-                ("holder_id", StringType()),
-                ("violated_validations", ArrayType(StringType(), containsNull=True)),
+                ("codigo_titular", StringType()),
+                (
+                    "validaciones_incumplidas",
+                    ArrayType(StringType(), containsNull=True),
+                ),
             ],
         )
         self.assertEqual(
-            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in rows
+            },
             {
                 (202401, "holder-1"): ["RULE-1"],
                 (202402, "holder-2"): ["RULE-1"],
             },
+        )
+
+    def test_maps_staging_process_and_holder_columns_to_result_key(self):
+        dataframe = self.spark.createDataFrame(
+            [
+                (202401, "holder-1", -1),
+                (202402, "holder-2", 1),
+            ],
+            ["proceso", "codigo_titular_riesgo", "amount"],
+        )
+        with patch.object(self.spark, "table", return_value=dataframe):
+            result = run_validation(
+                self.spark, "RULE-1", "T(DI002).amount > 0"
+            )
+
+        self.assertEqual(
+            [
+                (row.fproceso, row.codigo_titular, row.validaciones_incumplidas)
+                for row in result.collect()
+            ],
+            [(202401, "holder-1", ["RULE-1"])],
         )
 
     def test_evaluates_multiple_rules_with_one_source_table_read(self):
@@ -81,7 +108,10 @@ class ValidationRunnerTests(unittest.TestCase):
         rows = result.collect()
         table.assert_called_once_with("`lake`.`curated`.`orders`")
         self.assertEqual(
-            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in rows
+            },
             {
                 (202401, "holder-1"): ["RULE-1"],
                 (202402, "holder-2"): ["RULE-1", "RULE-2"],
@@ -123,7 +153,10 @@ class ValidationRunnerTests(unittest.TestCase):
         table.assert_called_once_with("`lake`.`curated`.`orders`")
         store_results.assert_called_once()
         self.assertEqual(
-            {(row.fproceso, row.holder_id): row.violated_validations for row in rows},
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in rows
+            },
             {
                 (202401, "holder-1"): ["R1"],
                 (202402, "holder-2"): ["R1", "R2"],

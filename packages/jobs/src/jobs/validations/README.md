@@ -36,7 +36,8 @@ dependency.
 
 The `validation` command takes a semicolon-delimited formula CSV, evaluates the
 rules against their referenced Spark/Iceberg tables, and replaces
-`curated.validation_results` with one row per failing `(fproceso, holder_id)`.
+`curated.validation_results` with one row per failing
+`(fproceso, codigo_titular)`.
 Each row contains the IDs of the rules violated by that holder in that month.
 Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
@@ -52,6 +53,14 @@ their validation ID to the holder/fproceso result. The job writes the grouped
 results to Iceberg and does not return detailed result rows to its caller.
 Tables are read from the configured `lake` Iceberg catalog; unqualified table
 references use the `curated` namespace.
+The intra-module formulas target only `DI002` and `DI003`: AR001 checks their
+`proceso` values, and AR013 checks the direct-risk amounts in `DI002` and
+indirect-risk amounts in `DI003`. Both tables' `proceso` and
+`codigo_titular_riesgo` fields are written as `fproceso` and `codigo_titular`
+in the results. Rules whose fields are not present in either staging table are
+omitted. A validation ID may appear on multiple source tables to express one
+rule across both record types. Their `MODULE_ID` is `I`; the register type is
+specified by the table referenced in the expression.
 For local runs, set `SPARK_LOCAL_CORES` to limit Spark's worker threads (for
 example, `SPARK_LOCAL_CORES=2`); `SPARK_MASTER`, when set, takes precedence and
 is passed directly to `spark-submit`.

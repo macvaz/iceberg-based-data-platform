@@ -22,11 +22,22 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             [
                 "aggregated_risk",
                 "validation_results",
+                "DIB01",
+                "DI001",
+                "DI002",
+                "DI003",
+                "ZI990",
             ],
         )
         self.assertTrue(
             all(definition.format == "iceberg" for definition in definitions)
         )
+
+    def test_di_and_zi_definitions_are_registered(self):
+        for name in ("DIB01", "DI001", "DI002", "DI003", "ZI990"):
+            with self.subTest(name=name):
+                definition = datamodel_module.get_table_definition(name)
+                self.assertEqual(definition.name, name)
 
     def test_table_format_defaults_to_iceberg(self):
         definition = definitions_module.TableDefinition(name="example", columns=())
@@ -122,9 +133,9 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         self.assertEqual(
             [column.name for column in definition.columns],
-            ["fproceso", "holder_id", "violated_validations"],
+            ["fproceso", "codigo_titular", "validaciones_incumplidas"],
         )
-        self.assertEqual(definition.business_key, ("fproceso", "holder_id"))
+        self.assertEqual(definition.business_key, ("fproceso", "codigo_titular"))
         self.assertEqual(definition.partition_columns, ("fproceso",))
         self.assertEqual(
             definition.columns[2].dtype,

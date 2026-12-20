@@ -93,6 +93,43 @@ class EtlCliTests(unittest.TestCase):
             seed=7,
         )
 
+    @patch("jobs.cli.ingest_module_i")
+    def test_ingest_passes_module_source_namespace_and_mode(self, ingest):
+        ingest.return_value = {"DI002": 3, "ZI990": 1}
+
+        result = main(
+            [
+                "ingest",
+                "s3://bucket/module_i.txt",
+                "--module",
+                "I",
+                "--namespace",
+                "analytics",
+                "--mode",
+                "overwrite",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        ingest.assert_called_once_with(
+            "s3://bucket/module_i.txt",
+            namespace="analytics",
+            mode="overwrite",
+        )
+
+    @patch("jobs.cli.ingest_module_i")
+    def test_ingest_module_i_legacy_alias_is_supported(self, ingest):
+        ingest.return_value = {"DI002": 3}
+
+        result = main(["ingest-module-i", "module_i.txt"])
+
+        self.assertEqual(result, 0)
+        ingest.assert_called_once_with(
+            "module_i.txt",
+            namespace="curated",
+            mode="append",
+        )
+
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):
         result = main(["merge", "aggregated_risk", "--seed", "7"])

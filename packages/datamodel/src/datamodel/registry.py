@@ -3,11 +3,21 @@
 from commons.datamodel.definitions import TableDefinition
 
 from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.di001 import DI001
+from datamodel.tables.di002 import DI002
+from datamodel.tables.di003 import DI003
+from datamodel.tables.dib01 import DIB01
 from datamodel.tables.validation_results.table import VALIDATION_RESULTS_TABLE
+from datamodel.tables.zi990 import ZI990
 
 TABLE_DEFINITIONS = (
     AGGREGATED_RISK_TABLE,
     VALIDATION_RESULTS_TABLE,
+    DIB01,
+    DI001,
+    DI002,
+    DI003,
+    ZI990,
 )
 
 

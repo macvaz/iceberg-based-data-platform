@@ -166,6 +166,20 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
     failures = []
     for (schema, table), rules in rules_by_table.items():
         dataframe = spark.table(_table_identifier(schema, table))
+        process_column = (
+            "fproceso" if "fproceso" in dataframe.columns else "proceso"
+        )
+        holder_column = (
+            "codigo_titular"
+            if "codigo_titular" in dataframe.columns
+            else "codigo_titular_riesgo"
+        )
+        for column in (process_column, holder_column):
+            if column not in dataframe.columns:
+                raise ValueError(
+                    f"Validation source {schema}.{table} must contain "
+                    f"'{column}' to identify the reporting period and holder"
+                )
         violation_conditions = [
             ~coalesce(predicate, lit(False)) for _, predicate in rules
         ]
@@ -187,9 +201,9 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
         )
         failures.append(
             dataframe.where(any_violation).select(
-                col(_quote_identifier("fproceso")).cast("int").alias("fproceso"),
-                col(_quote_identifier("holder_id")).alias("holder_id"),
-                violated_validations.alias("violated_validations"),
+                col(_quote_identifier(process_column)).cast("int").alias("fproceso"),
+                col(_quote_identifier(holder_column)).alias("codigo_titular"),
+                violated_validations.alias("validaciones_incumplidas"),
             )
         )
 
@@ -197,9 +211,9 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
     for failure_frame in failures[1:]:
         combined = combined.unionByName(failure_frame)
 
-    return combined.groupBy("fproceso", "holder_id").agg(
-        array_distinct(flatten(collect_list("violated_validations"))).alias(
-            "violated_validations"
+    return combined.groupBy("fproceso", "codigo_titular").agg(
+        array_distinct(flatten(collect_list("validaciones_incumplidas"))).alias(
+            "validaciones_incumplidas"
         )
     )
 

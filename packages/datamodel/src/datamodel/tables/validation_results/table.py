@@ -6,7 +6,7 @@ from commons.datamodel.types import array, int32, string
 VALIDATION_RESULTS_TABLE = TableDefinition(
     name="validation_results",
     description="Validation failures by reporting fproceso and holder.",
-    business_key=("fproceso", "holder_id"),
+    business_key=("fproceso", "codigo_titular"),
     columns=(
         ColumnDefinition(
             "fproceso",
@@ -15,9 +15,9 @@ VALIDATION_RESULTS_TABLE = TableDefinition(
             min_value=201001,
             max_value=209912,
         ),
-        ColumnDefinition("holder_id", string()),
+        ColumnDefinition("codigo_titular", string()),
         ColumnDefinition(
-            "violated_validations",
+            "validaciones_incumplidas",
             array(string()),
             desc="Validation rules violated for this holder and fproceso.",
         ),
