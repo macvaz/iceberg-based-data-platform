@@ -2,6 +2,8 @@ import csv
 import unittest
 from pathlib import Path
 
+from datamodel.files.crg.module_i import MODULE_I_FIELDS
+from datamodel.tables.di001 import DI001
 from datamodel.tables.di002 import DI002
 from datamodel.tables.di003 import DI003
 from jobs.validations.engine.parser import ColumnReference, parse_expression
@@ -102,15 +104,29 @@ class ExpressionParserTests(unittest.TestCase):
             parse_expression("T(aggregated_risk).fproceso =")
 
     def test_intra_module_rules_only_reference_defined_staging_columns(self):
-        tables = {"DI002": DI002, "DI003": DI003}
-
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
         self.assertGreater(len(rules), 0)
         self.assertEqual(
-            {rule["VALIDATION_ID"] for rule in rules}, {"AR001", "AR013"}
+            {rule["VALIDATION_ID"] for rule in rules},
+            {
+                "AR001",
+                "AR002",
+                "AR003",
+                "AR006",
+                "AR007",
+                "AR008",
+                "AR009",
+                "AR010",
+                "AR011",
+                "AR012",
+                "AR013",
+                "AR014",
+            },
         )
+        referenced_fields = set()
+        tables = {"DI001": DI001, "DI002": DI002, "DI003": DI003}
         for rule in rules:
             with self.subTest(validation_id=rule["VALIDATION_ID"]):
                 self.assertEqual(rule["MODULE_ID"], "I")
@@ -126,6 +142,14 @@ class ExpressionParserTests(unittest.TestCase):
                 for reference in references:
                     self.assertEqual(reference.table, table.name)
                     self.assertIn(reference.attribute, column_names)
+                    referenced_fields.add((reference.table, reference.attribute))
+
+        domain_fields = {
+            (field.record_type, field.field_name)
+            for field in MODULE_I_FIELDS
+            if field.domain or field.domain_expr
+        }
+        self.assertEqual(domain_fields - referenced_fields, set())
 
 
 if __name__ == "__main__":

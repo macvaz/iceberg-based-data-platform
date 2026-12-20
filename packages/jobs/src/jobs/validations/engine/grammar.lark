@@ -19,9 +19,10 @@ table_source: "T" "(" table_reference ")"
           | value IN "(" [literal ("," literal)*] ")" -> in_list
           | value NOT IN "(" [literal ("," literal)*] ")" -> not_in_list
           | value BETWEEN value AND value            -> between
-          | value NOT BETWEEN value AND value        -> not_between
-          | value LIKE STRING                        -> like
-          | value NOT LIKE STRING                    -> not_like
+           | value NOT BETWEEN value AND value        -> not_between
+           | value LIKE STRING                        -> like
+           | value NOT LIKE STRING                    -> not_like
+           | value RLIKE STRING                       -> rlike
           | value
 
 ?value: column_ref
@@ -47,6 +48,7 @@ IN.2: /IN/i
 IS.2: /IS/i
 BETWEEN.2: /BETWEEN/i
 LIKE.2: /LIKE/i
+RLIKE.2: /RLIKE/i
 NULL.2: /NULL/i
 TRUE.2: /TRUE/i
 FALSE.2: /FALSE/i

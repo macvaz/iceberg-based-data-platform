@@ -95,6 +95,93 @@ class ValidationRunnerTests(unittest.TestCase):
             [(202401, "holder-1", ["RULE-1"])],
         )
 
+    def test_attributes_di001_operation_failures_to_related_holders(self):
+        di001 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-invalid", "ZZ"),
+                ("ENT1", 202401, "op-valid", "V19"),
+                ("ENT1", 202401, "op-unlinked", "ZZ"),
+            ],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "tipo_producto",
+            ],
+        )
+        di002 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-invalid", "holder-1"),
+                ("ENT1", 202401, "op-invalid", "holder-2"),
+                ("ENT1", 202401, "op-valid", "holder-3"),
+            ],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "codigo_titular_riesgo",
+            ],
+        )
+        di003 = self.spark.createDataFrame(
+            [("ENT1", 202401, "op-invalid", "holder-2")],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "codigo_titular_riesgo",
+            ],
+        )
+        tables = {
+            "`lake`.`curated`.`DI001`": di001,
+            "`lake`.`curated`.`DI002`": di002,
+            "`lake`.`curated`.`DI003`": di003,
+        }
+        with patch.object(
+            self.spark, "table", side_effect=lambda identifier: tables[identifier]
+        ):
+            result = run_validation(
+                self.spark,
+                "AR002",
+                "T(DI001).tipo_producto IN ('V19', 'V24')",
+            )
+
+        self.assertEqual(
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in result.collect()
+            },
+            {
+                (202401, "holder-1"): ["AR002"],
+                (202401, "holder-2"): ["AR002"],
+            },
+        )
+
+    def test_rlike_validates_identifier_domain_patterns(self):
+        dataframe = self.spark.createDataFrame(
+            [
+                (202401, "ES12345678A"),
+                (202402, "ESA12345678"),
+                (202403, "US123456789"),
+                (202404, "US12345678A"),
+            ],
+            ["proceso", "codigo_titular_riesgo"],
+        )
+        with patch.object(self.spark, "table", return_value=dataframe):
+            result = run_validation(
+                self.spark,
+                "AR014",
+                "T(DI002).codigo_titular_riesgo RLIKE "
+                "'^(ES[0-9]{8}[A-Z]|ES[A-Z][0-9]{8}|US[0-9]{9})$'",
+            )
+
+        self.assertEqual(
+            [
+                (row.fproceso, row.codigo_titular, row.validaciones_incumplidas)
+                for row in result.collect()
+            ],
+            [(202404, "US12345678A", ["AR014"])],
+        )
+
     def test_evaluates_multiple_rules_with_one_source_table_read(self):
         with patch.object(self.spark, "table", return_value=self.dataframe) as table:
             result = _run_rules(

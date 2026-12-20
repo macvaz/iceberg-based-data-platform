@@ -121,9 +121,13 @@ def _compile(node: object) -> Column | object:
             return ~result if name == "not_between" else result
         if name in {"like", "not_like"}:
             value = _as_column(_compile(children[0]))
-            pattern = _compile(children[1])
+            pattern = _literal(Tree("string", [tokens[-1]]))
             result = value.like(str(pattern))
             return ~result if name == "not_like" else result
+        if name == "rlike":
+            value = _as_column(_compile(children[0]))
+            pattern = _literal(Tree("string", [tokens[-1]]))
+            return value.rlike(str(pattern))
         raise ValueError(f"Unsupported expression node: {name}")
     return node
 
@@ -174,12 +178,6 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
             if "codigo_titular" in dataframe.columns
             else "codigo_titular_riesgo"
         )
-        for column in (process_column, holder_column):
-            if column not in dataframe.columns:
-                raise ValueError(
-                    f"Validation source {schema}.{table} must contain "
-                    f"'{column}' to identify the reporting period and holder"
-                )
         violation_conditions = [
             ~coalesce(predicate, lit(False)) for _, predicate in rules
         ]
@@ -199,13 +197,98 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
             concat(*violation_arrays),
             lambda validation_id: validation_id.isNotNull(),
         )
-        failures.append(
-            dataframe.where(any_violation).select(
-                col(_quote_identifier(process_column)).cast("int").alias("fproceso"),
-                col(_quote_identifier(holder_column)).alias("codigo_titular"),
-                violated_validations.alias("validaciones_incumplidas"),
+
+        if holder_column in dataframe.columns:
+            for column in (process_column, holder_column):
+                if column not in dataframe.columns:
+                    raise ValueError(
+                        f"Validation source {schema}.{table} must contain "
+                        f"'{column}' to identify the reporting period and holder"
+                    )
+            failures.append(
+                dataframe.where(any_violation).select(
+                    col(_quote_identifier(process_column))
+                    .cast("int")
+                    .alias("fproceso"),
+                    col(_quote_identifier(holder_column)).alias("codigo_titular"),
+                    violated_validations.alias("validaciones_incumplidas"),
+                )
             )
+            continue
+
+        if table != "DI001":
+            raise ValueError(
+                f"Validation source {schema}.{table} must contain "
+                f"'{holder_column}' to identify the holder"
+            )
+
+        operation_source_columns = (
+            "codigo_entidad",
+            process_column,
+            "codigo_operacion",
         )
+        for column in operation_source_columns:
+            if column not in dataframe.columns:
+                raise ValueError(
+                    f"Validation source {schema}.{table} must contain "
+                    f"'{column}' to attribute operation-level failures to holders"
+                )
+        join_columns = ("codigo_entidad", "proceso", "codigo_operacion")
+        operation_failures = dataframe.where(any_violation).select(
+            *[
+                col(_quote_identifier(source_column)).alias(target_column)
+                for source_column, target_column in zip(
+                    operation_source_columns, join_columns, strict=True
+                )
+            ],
+            col(_quote_identifier(process_column)).cast("int").alias("fproceso"),
+            violated_validations.alias("validaciones_incumplidas"),
+        )
+        for holder_table in ("DI002", "DI003"):
+            holder_dataframe = spark.table(
+                _table_identifier(schema, holder_table)
+            )
+            holder_column = "codigo_titular_riesgo"
+            holder_process_column = (
+                "fproceso"
+                if "fproceso" in holder_dataframe.columns
+                else "proceso"
+            )
+            holder_join_columns = (
+                "codigo_entidad",
+                holder_process_column,
+                "codigo_operacion",
+            )
+            missing_columns = [
+                column
+                for column in (*holder_join_columns, holder_column)
+                if column not in holder_dataframe.columns
+            ]
+            if missing_columns:
+                raise ValueError(
+                    f"Validation source {schema}.{holder_table} must contain "
+                    f"{', '.join(repr(column) for column in missing_columns)} "
+                    "to attribute DI001 failures to holders"
+                )
+            holder_keys = holder_dataframe.select(
+                *[
+                    col(_quote_identifier(source_column)).alias(target_column)
+                    for source_column, target_column in zip(
+                        holder_join_columns, join_columns, strict=True
+                    )
+                ],
+                col(_quote_identifier(holder_column)).alias("codigo_titular"),
+            )
+            failures.append(
+                operation_failures.join(
+                    holder_keys, on=list(join_columns), how="inner"
+                )
+                .select(
+                    col("fproceso"),
+                    col("codigo_titular"),
+                    col("validaciones_incumplidas"),
+                )
+            )
 
     combined = failures[0]
     for failure_frame in failures[1:]:
