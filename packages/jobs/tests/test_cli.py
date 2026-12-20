@@ -66,19 +66,20 @@ class EtlCliTests(unittest.TestCase):
         )
 
     @patch("jobs.cli.generate_fixed_width_file")
-    def test_generate_fixed_width_passes_counts_seed_and_output_name(
-        self, generate_file
-    ):
-        generate_file.return_value = "s3://lakehouse/staging/module-i.txt"
+    def test_generate_fixed_width_passes_inputs_record_count_and_seed(self, generate_file):
+        generate_file.return_value = (
+            "s3://lakehouse/staging/input/entidad/1234/modulo_i.txt"
+        )
 
         result = main(
             [
                 "generate-fixed-width",
-                "module-i.txt",
-                "--detail-count",
-                "DI001=3",
-                "--detail-count",
-                "DI003=1",
+                "--entity",
+                "1234",
+                "--module",
+                "I",
+                "--records",
+                "10",
                 "--seed",
                 "7",
             ]
@@ -86,8 +87,9 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         generate_file.assert_called_once_with(
-            "module-i.txt",
-            detail_counts={"DI001": 3, "DI003": 1},
+            "I",
+            entity="1234",
+            risk_records=10,
             seed=7,
         )
 

@@ -443,10 +443,7 @@ running, use `uv` to run ETL and validation jobs:
 ```bash
 uv run --package jobs jobs create-table aggregated_risk --namespace curated
 uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
-uv run --package jobs jobs generate-fixed-width module-i.txt \
-  --detail-count DI002=1000000 \
-  --detail-count DI003=1000000 \
-  --seed 7
+uv run --package jobs jobs generate-fixed-width --entity 1234 --module I --records 1000000 --seed 7
 uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
@@ -463,10 +460,14 @@ The `merge` command generates 1,000 rows (including the default holder) and
 merges them into the registered table using its business key.
 `generate-fixed-width` builds CRG Module I records from the file-field
 definition in `datamodel.files.crg.module_i` and writes them under the bucket's
-`staging/` prefix. This example generates 1,000,000 records each for DI002 and
-DI003, plus the header and trailer; other detail types are omitted. It does not
-require a registered table; set `ICEBERG_CATALOG_BUCKET` and the Spark
-Connect/catalog settings for the environment.
+`staging/` prefix. `--entity` supplies the DI000 entity code and `--module`
+sets the module identifier. For example, `--entity 1234` and `--module I` produce
+`staging/input/entidad/1234/modulo_i.txt`.
+`--records` sets the count for both DI002 and DI003. The example
+generates 1,000,000 records of each, plus the header and trailer; other detail
+types default to zero. It does not require a registered table; set
+`ICEBERG_CATALOG_BUCKET` and the Spark Connect/catalog settings for the
+environment.
 
 ### 6.4 Using REST endpoints
 

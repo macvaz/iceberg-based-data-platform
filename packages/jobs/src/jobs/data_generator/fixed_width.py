@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import random
+import secrets
 import string
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from os import PathLike
 
-from commons.data_generator import format_fixed_width_record
 from commons.env import required_env
 from datamodel.files.crg.module_i import (
     MODULE_I_DETAIL_RECORD_TYPES,
@@ -15,113 +14,227 @@ from datamodel.files.crg.module_i import (
     MODULE_I_HEADER_RECORD_TYPE,
     MODULE_I_TRAILER_RECORD_TYPE,
 )
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 
 from jobs.catalog.spark_session import create_spark_connect_session
-from jobs.data_generator.helpers import expression_values
+from jobs.data_generator.helpers import expression_domain_value
 
 _ALPHANUMERIC = string.ascii_uppercase + string.digits
+_MAX_SPARK_SEED = (1 << 63) - 1
 
 
 def generate_fixed_width_file(
-    output_name: str | PathLike[str],
+    module_name: str | PathLike[str],
     *,
+    entity: str,
+    risk_records: int | None = None,
     detail_counts: Mapping[str, int] | None = None,
     seed: int | None = None,
     spark: SparkSession | None = None,
 ) -> str:
     """Generate Module I records and write them to the staging S3 prefix.
 
-    By default, one of each detail record is generated. When ``detail_counts``
-    is provided, omitted detail types have a count of zero. Spark writes a
-    single part file under ``staging/<output name>/``.
+    ``risk_records`` is the shared count for DI002 and DI003. By default, one
+    of each detail record is generated; when either count option is supplied,
+    omitted optional detail types have a count of zero. Spark writes a single
+    part file under
+    ``staging/input/entidad/<entity>/modulo_<module>.txt/``.
     """
-    filename = str(output_name)
-    if not filename or filename in {".", ".."} or "/" in filename or "\\" in filename:
-        raise ValueError("output_name must be a filename, not a path")
+    module_name = str(module_name)
+    if (
+        not module_name.strip()
+        or module_name in {".", ".."}
+        or "/" in module_name
+        or "\\" in module_name
+    ):
+        raise ValueError("module_name must be a name, not a path")
+    if not isinstance(entity, str) or not entity.strip() or len(entity) > 4:
+        raise ValueError("entity must contain 1 to 4 characters")
+    module_label = (
+        module_name[:-4] if module_name.lower().endswith(".txt") else module_name
+    )
+    if module_label.lower().startswith("module-"):
+        module_label = module_label[len("module-") :]
+    elif module_label.lower().startswith("modulo_"):
+        module_label = module_label[len("modulo_") :]
+    filename = f"modulo_{module_label.lower()}.txt"
 
-    counts = _validated_detail_counts(detail_counts)
-    rng = random.Random(seed)
-    records = [
-        (
-            sequence,
-            format_fixed_width_record(
-                MODULE_I_FIELDS,
-                record_type,
-                _random_record_values(record_type, rng),
-            ),
-        )
-        for sequence, record_type in enumerate(_module_i_records(counts))
-    ]
+    counts = _validated_detail_counts(detail_counts, risk_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
+    destination = f"s3a://{bucket}/staging/input/entidad/{entity}/{filename}"
 
-    destination = f"s3a://{bucket}/staging/{filename}"
     (
-        session.createDataFrame(records, schema=("sequence", "value"))
+        _module_i_dataframe(session, counts, seed, entity)
         .orderBy("sequence")
         .coalesce(1)
         .select("value")
         .write.mode("overwrite")
         .text(destination)
     )
-    return f"s3://{bucket}/staging/{filename}"
+    return f"s3://{bucket}/staging/input/entidad/{entity}/{filename}"
 
 
 def _validated_detail_counts(
     detail_counts: Mapping[str, int] | None,
+    risk_records: int | None,
 ) -> dict[str, int]:
-    if detail_counts is None:
-        return {record_type: 1 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+    default_count = 1 if detail_counts is None and risk_records is None else 0
+    counts = {
+        record_type: default_count for record_type in MODULE_I_DETAIL_RECORD_TYPES
+    }
 
+    detail_counts = detail_counts or {}
     unknown = set(detail_counts) - set(MODULE_I_DETAIL_RECORD_TYPES)
     if unknown:
         raise ValueError(
             "Unknown Module I detail record types: " + ", ".join(sorted(unknown))
         )
-
-    counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+    risk_types = {"DI002", "DI003"}
+    separate_risk_counts = set(detail_counts) & risk_types
+    if separate_risk_counts:
+        raise ValueError(
+            "Use risk_records for both DI002 and DI003; do not set them separately"
+        )
     for record_type, count in detail_counts.items():
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError(f"Count for {record_type} must be a non-negative integer")
         counts[record_type] = count
+    if risk_records is not None:
+        if (
+            isinstance(risk_records, bool)
+            or not isinstance(risk_records, int)
+            or risk_records < 0
+        ):
+            raise ValueError("risk_records must be a non-negative integer")
+        counts["DI002"] = counts["DI003"] = risk_records
     return counts
 
 
-def _module_i_records(
+def _module_i_dataframe(
+    spark: SparkSession,
     detail_counts: Mapping[str, int],
-) -> Iterator[str]:
-    yield MODULE_I_HEADER_RECORD_TYPE
+    seed: int | None,
+    entity: str,
+) -> DataFrame:
+    """Build ordered record lines as Spark expressions, without driver rows."""
+    sequence_start = 1
+    record_type_ranges: list[tuple[str, int, int]] = []
     for record_type in MODULE_I_DETAIL_RECORD_TYPES:
-        for _ in range(detail_counts[record_type]):
-            yield record_type
-    yield MODULE_I_TRAILER_RECORD_TYPE
+        sequence_end = sequence_start + detail_counts.get(record_type, 0)
+        record_type_ranges.append((record_type, sequence_start, sequence_end))
+        sequence_start = sequence_end
+    trailer_sequence = sequence_start
+    total_records = trailer_sequence + 1
 
+    # Spark hash expressions take a signed 64-bit seed. A fresh seed keeps
+    # unseeded runs distinct while an explicit seed remains repeatable.
+    spark_seed = (
+        secrets.randbelow(_MAX_SPARK_SEED) if seed is None else seed % _MAX_SPARK_SEED
+    )
+    records = spark.range(total_records).withColumn(
+        "record_type",
+        _record_type_expression(record_type_ranges, trailer_sequence),
+    )
 
-def _random_record_values(record_type: str, rng: random.Random) -> dict[str, str]:
-    fields = [field for field in MODULE_I_FIELDS if field.record_type == record_type]
-    values = {}
-    for field in fields:
-        if field.field_name == "tipo_registro":
-            value = record_type
-        elif field.field_name.startswith("reservado"):
-            value = ""
-        elif field.domain:
-            value = rng.choice(
-                tuple(domain_value.code for domain_value in field.domain)
+    line_by_type = None
+    record_types = (
+        MODULE_I_HEADER_RECORD_TYPE,
+        *MODULE_I_DETAIL_RECORD_TYPES,
+        MODULE_I_TRAILER_RECORD_TYPE,
+    )
+    for record_index, record_type in enumerate(record_types):
+        fields = sorted(
+            (field for field in MODULE_I_FIELDS if field.record_type == record_type),
+            key=lambda field: field.start_position,
+        )
+        line = F.concat(
+            *(
+                _field_expression(
+                    field, record_index * 100 + index, spark_seed, entity
+                )
+                for index, field in enumerate(fields)
             )
-        elif field.domain_expr:
-            value = expression_values(
-                field.domain_expr,
-                count=1,
-                seed=rng.getrandbits(32),
-            )[0]
-        elif field.field_format.startswith("9"):
-            value = "".join(rng.choices(string.digits, k=field.length))
-        else:
-            value = "".join(rng.choices(_ALPHANUMERIC, k=field.length))
-        values[field.field_name] = value
-    return values
+        )
+        branch = F.when(F.col("record_type") == record_type, line)
+        line_by_type = (
+            branch
+            if line_by_type is None
+            else line_by_type.when(F.col("record_type") == record_type, line)
+        )
+
+    return records.select(
+        F.col("id").alias("sequence"),
+        line_by_type.otherwise(F.lit("")).alias("value"),
+    )
+
+
+def _record_type_expression(
+    detail_ranges: list[tuple[str, int, int]],
+    trailer_sequence: int,
+):
+    expression = F.when(F.col("id") == 0, F.lit(MODULE_I_HEADER_RECORD_TYPE))
+    for record_type, start, end in detail_ranges:
+        if start < end:
+            expression = expression.when(
+                (F.col("id") >= start) & (F.col("id") < end),
+                F.lit(record_type),
+            )
+    return expression.otherwise(F.lit(MODULE_I_TRAILER_RECORD_TYPE))
+
+
+def _field_expression(field, field_index: int, seed: int, entity: str):
+    if field.field_name == "tipo_registro":
+        return F.lit(field.record_type)
+    if field.field_name == "codigo_entidad":
+        return F.rpad(F.lit(entity), field.length, " ")
+    if field.field_name.startswith("reservado"):
+        return F.lit(" " * field.length)
+
+    random_index = F.xxhash64(
+        F.col("id"),
+        F.lit(seed),
+        F.lit(field_index),
+    )
+    if field.domain:
+        domain = tuple(value.code for value in field.domain)
+        value = F.element_at(
+            F.array(*(F.lit(item) for item in domain)),
+            (F.pmod(random_index, F.lit(len(domain))) + 1).cast("int"),
+        )
+        return F.rpad(value, field.length, " ")
+    if field.domain_expr:
+        value = expression_domain_value(field.domain_expr, random_index, seed)
+        return F.rpad(value, field.length, " ")
+    if field.field_format.startswith("9"):
+        return F.lpad(
+            F.pmod(random_index, F.lit(10**field.length)).cast("string"),
+            field.length,
+            "0",
+        )
+
+    return F.concat(
+        *(
+            F.substring(
+                F.lit(_ALPHANUMERIC),
+                (
+                    F.pmod(
+                        F.xxhash64(
+                            F.col("id"),
+                            F.lit(seed),
+                            F.lit(field_index),
+                            F.lit(position),
+                        ),
+                        F.lit(len(_ALPHANUMERIC)),
+                    )
+                    + 1
+                ).cast("int"),
+                1,
+            )
+            for position in range(field.length)
+        )
+    )
 
 
 __all__ = ("generate_fixed_width_file",)

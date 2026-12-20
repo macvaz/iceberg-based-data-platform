@@ -53,18 +53,24 @@ def _parser() -> argparse.ArgumentParser:
         help="Generate a fixed-width CRG Module I text file.",
     )
     fixed_width.add_argument(
-        "output_name",
-        help="Filename for the generated text under the bucket's staging prefix.",
+        "--entity",
+        required=True,
+        help="Entity code written in the DI000 header.",
     )
     fixed_width.add_argument(
-        "--detail-count",
-        action="append",
-        default=[],
-        metavar="RECORD_TYPE=COUNT",
+        "--module",
+        required=True,
         help=(
-            "Number of records for a detail type (DIB01, DI001, DI002, DI003). "
-            "May be repeated; unspecified types default to zero when any are given."
+            "Module identifier used under staging/input/entidad/<entity>/ "
+            "(for example, I becomes modulo_i.txt)."
         ),
+    )
+    fixed_width.add_argument(
+        "--records",
+        type=int,
+        required=True,
+        metavar="COUNT",
+        help="Number of records to generate for each of DI002 and DI003.",
     )
     fixed_width.add_argument("--seed", type=int)
 
@@ -94,22 +100,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "validation":
         return submit_validation([str(args.formulas_csv)])
     if args.command == "generate-fixed-width":
-        detail_counts = {}
-        for specification in args.detail_count:
-            try:
-                record_type, raw_count = specification.split("=", 1)
-                count = int(raw_count)
-            except ValueError as error:
-                raise SystemExit(
-                    f"Invalid --detail-count {specification!r}; "
-                    "expected RECORD_TYPE=COUNT"
-                ) from error
-            if record_type in detail_counts:
-                raise SystemExit(f"Duplicate --detail-count for {record_type}")
-            detail_counts[record_type] = count
         destination = generate_fixed_width_file(
-            args.output_name,
-            detail_counts=detail_counts if args.detail_count else None,
+            args.module,
+            entity=args.entity,
+            risk_records=args.records,
             seed=args.seed,
         )
         print(f"Wrote fixed-width records to {destination}")
