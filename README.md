@@ -54,7 +54,7 @@ rules in the data model instead of duplicating them in individual operations:
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
 architecture, bringing up SeaweedFS for S3-compatible storage, the Iceberg REST
-catalog, a Spark container for `spark-submit` jobs, and the query API. Separate
+catalog, a Spark container for running data-processing jobs and the query API. Separate
 Dockerfiles build the query API and Spark images.
 
 
@@ -377,13 +377,20 @@ warm-up before the three measured runs. Both modes used Spark 4.1.1 / Scala
 2.13.17, `local[6]`, a 4 GiB driver heap, and 1 GiB off-heap memory; the
 baseline also had off-heap enabled so the resource settings matched.
 
-Comet was enabled with `spark.plugins=org.apache.spark.CometPlugin`,
-`spark.comet.enabled=true`, `spark.comet.exec.enabled=true`, and
-`spark.shuffle.manager=org.apache.spark.sql.comet.execution.shuffle.CometShuffleManager`.
-Off-heap memory was enabled with `spark.memory.offHeap.enabled=true` and
-`spark.memory.offHeap.size=1g`. The Spark image includes Comet, but it is
-disabled by default; these are benchmark-only settings. The optimization under
-test is Comet's native query execution and shuffle manager; off-heap memory is
+Comet was enabled with this config:
+
+```bash
+spark.plugins=org.apache.spark.CometPlugin
+spark.comet.enabled=true
+spark.comet.exec.enabled=true
+spark.shuffle.manager=org.apache.spark.sql.comet.execution.shuffle.CometShuffleManager
+spark.memory.offHeap.enabled=true
+spark.memory.offHeap.size=1g
+```
+
+The Spark image includes Comet, but it is disabled by default; these are 
+benchmark-only settings. The optimization under test is Comet's native query 
+execution and shuffle manager; off-heap memory is
 held constant between modes rather than counted as a Comet-specific gain. See
 [Docker and S3 setup](docs/docker-setup.md#docker-and-s3-setup) for the opt-in
 Spark configuration.
