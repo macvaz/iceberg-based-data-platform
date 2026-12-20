@@ -334,11 +334,13 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 
 ## 5. Notebooks
 
-These notebooks provide hands-on examples of querying and preparing data from
-the catalog-registered Iceberg table:
+These notebooks provide hands-on examples of defining tables from CRG file
+layouts, querying and preparing data from the catalog-registered Iceberg table,
+and validating data:
 
 | Notebook | What it covers |
 |---|---|
+| [`from_module_to_tables.ipynb`](notebooks/from_module_to_tables.ipynb) | Derives five Module I detail-table definitions from the CRG file layout, carries DI000 declaration context into each table, and illustrates recommended business keys. |
 | [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/fproceso-level rule violations. |
