@@ -2,10 +2,13 @@
 
 from commons.datamodel.definitions import TableDefinition
 
-from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
-from datamodel.validation_results.table import VALIDATION_RESULTS_TABLE
+from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.validation_results.table import VALIDATION_RESULTS_TABLE
 
-TABLE_DEFINITIONS = (AGGREGATED_RISK_TABLE, VALIDATION_RESULTS_TABLE)
+TABLE_DEFINITIONS = (
+    AGGREGATED_RISK_TABLE,
+    VALIDATION_RESULTS_TABLE,
+)
 
 
 def get_table_definition(name: str) -> TableDefinition:

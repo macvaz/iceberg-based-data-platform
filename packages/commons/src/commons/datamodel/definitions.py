@@ -1,11 +1,27 @@
-"""Reusable table, column, and data-domain definitions."""
+"""Reusable table, column, data-domain, and file-field definitions."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Literal
 
 from .types import DataType
+
+
+@dataclass(frozen=True, slots=True)
+class FileField:
+    """One field in a fixed-width file record."""
+
+    record_type: str
+    field_number: str
+    field_name: str
+    field_format: str
+    start_position: int
+    length: int
+
+    @property
+    def end_position(self) -> int:
+        return self.start_position + self.length - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +50,9 @@ class ColumnDefinition:
     domain_expr: str = ""
     min_value: int | None = None
     max_value: int | None = None
+
+    def __repr__(self) -> str:
+        return _repr_without_none(self)
 
     def __post_init__(self) -> None:
         if self.min_value is None and self.max_value is None:
@@ -94,6 +113,7 @@ class ColumnDefinition:
                 return v.description
         raise KeyError(f"{self.name}: unknown code {code!r}")
 
+
 @dataclass(frozen=True, slots=True)
 class TableDefinition:
     """Named table definition, key columns, and identity partitions."""
@@ -105,6 +125,9 @@ class TableDefinition:
     partition_columns: tuple[str, ...] = ()
     records_per_business_key: int | None = None
     format: Literal["iceberg"] = "iceberg"
+
+    def __repr__(self) -> str:
+        return _repr_without_none(self)
 
     def __post_init__(self) -> None:
         if self.format != "iceberg":
@@ -142,8 +165,18 @@ class TableDefinition:
         return sum(column.size_bytes for column in self.columns)
 
 
+def _repr_without_none(instance: object) -> str:
+    values = (
+        f"{field.name}={value!r}"
+        for field in fields(instance)
+        if (value := getattr(instance, field.name)) is not None
+    )
+    return f"{type(instance).__name__}({', '.join(values)})"
+
+
 __all__ = (
     "ColumnDefinition",
     "DomainValue",
+    "FileField",
     "TableDefinition",
 )

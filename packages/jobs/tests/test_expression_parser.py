@@ -2,7 +2,7 @@ import csv
 import unittest
 from pathlib import Path
 
-from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 from lark.exceptions import UnexpectedInput
 

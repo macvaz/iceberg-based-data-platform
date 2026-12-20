@@ -1,11 +1,11 @@
 import unittest
 
-from datamodel.aggregated_risk.constants import (
+from datamodel.registry import get_table_definition
+from datamodel.tables.aggregated_risk.constants import (
     DEFAULT_HOLDER_ID,
     DEFAULT_MONTH,
     HOLDER_ID,
 )
-from datamodel.registry import get_table_definition
 
 
 class SparkDataGeneratorTests(unittest.TestCase):

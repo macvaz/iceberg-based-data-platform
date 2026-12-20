@@ -1,13 +1,13 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from datamodel.aggregated_risk.constants import (
+from datamodel.tables.aggregated_risk.constants import (
     DEFAULT_HOLDER_ID,
     DEFAULT_MONTH,
     HOLDER_ID,
     MONTH,
 )
-from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 from jobs.data_generator import generate_and_merge, generate_and_write
 
 

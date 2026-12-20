@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 import duckdb
-from datamodel.aggregated_risk.constants import (
+from datamodel.tables.aggregated_risk.constants import (
     DEFAULT_FILTER_COLUMNS,
     DEFAULT_FILTER_VALUES,
 )

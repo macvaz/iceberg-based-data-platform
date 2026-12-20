@@ -5,11 +5,16 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
-from datamodel.aggregated_risk.constants import DEFAULT_MONTH
 from datamodel.registry import get_table_definition
+from datamodel.tables.aggregated_risk.constants import DEFAULT_MONTH
 
 from jobs.catalog.catalog_management import SparkCatalog
-from jobs.data_generator import generate_and_merge, generate_and_write
+from jobs.data_generator import (
+    generate_and_merge,
+    generate_and_write,
+    generate_fixed_width_file,
+    upload_fixed_width_file_to_staging,
+)
 from jobs.validations.engine.validation import submit as submit_validation
 
 
@@ -44,6 +49,23 @@ def _parser() -> argparse.ArgumentParser:
         help="Partition month in YYYYMM format (required for month-partitioned tables).",
     )
 
+    fixed_width = commands.add_parser(
+        "generate-fixed-width",
+        help="Generate a fixed-width CRG Module I text file.",
+    )
+    fixed_width.add_argument("output_path", help="Path to the generated text file.")
+    fixed_width.add_argument(
+        "--detail-count",
+        action="append",
+        default=[],
+        metavar="RECORD_TYPE=COUNT",
+        help=(
+            "Number of records for a detail type (DIB01, DI001, DI002, DI003). "
+            "May be repeated; unspecified types default to zero when any are given."
+        ),
+    )
+    fixed_width.add_argument("--seed", type=int)
+
     merge = commands.add_parser(
         "merge", help="Generate 1,000 synthetic rows and merge them into a table."
     )
@@ -69,7 +91,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "validation":
         return submit_validation([str(args.formulas_csv)])
-    if args.command == "create-table":
+    if args.command == "generate-fixed-width":
+        detail_counts = {}
+        for specification in args.detail_count:
+            try:
+                record_type, raw_count = specification.split("=", 1)
+                count = int(raw_count)
+            except ValueError as error:
+                raise SystemExit(
+                    f"Invalid --detail-count {specification!r}; "
+                    "expected RECORD_TYPE=COUNT"
+                ) from error
+            if record_type in detail_counts:
+                raise SystemExit(f"Duplicate --detail-count for {record_type}")
+            detail_counts[record_type] = count
+        written = generate_fixed_width_file(
+            args.output_path,
+            detail_counts=detail_counts if args.detail_count else None,
+            seed=args.seed,
+        )
+        destination = upload_fixed_width_file_to_staging(args.output_path)
+        print(
+            f"Wrote {written} fixed-width records to {args.output_path} "
+            f"and uploaded to {destination}"
+        )
+    elif args.command == "create-table":
         definition = get_table_definition(args.table_name)
         location = SparkCatalog().create_table(definition, args.namespace)
         print(f"Created {args.namespace}.{args.table_name} at {location}")

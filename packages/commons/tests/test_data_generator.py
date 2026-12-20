@@ -3,12 +3,43 @@ import re
 import unittest
 from enum import Enum
 
-from commons.data_generator import generate_table, iter_generate_batches
-from commons.datamodel.definitions import ColumnDefinition, DomainValue, TableDefinition
+from commons.data_generator import (
+    format_fixed_width_record,
+    generate_table,
+    iter_generate_batches,
+)
+from commons.datamodel.definitions import (
+    ColumnDefinition,
+    DomainValue,
+    FileField,
+    TableDefinition,
+)
 from commons.datamodel.types import date, int64, string
 
 
 class DataGeneratorTests(unittest.TestCase):
+    def test_formats_fixed_width_fields_by_pic_type_and_position(self):
+        fields = (
+            FileField("R", "2", "amount", "9(3)", 4, 3),
+            FileField("R", "1", "name", "X(3)", 1, 3),
+        )
+
+        record = format_fixed_width_record(
+            fields, "R", {"name": "AB", "amount": "7"}
+        )
+
+        self.assertEqual(record, "AB 007")
+        self.assertEqual(len(record), 6)
+
+    def test_fixed_width_formatter_rejects_invalid_values(self):
+        fields = (FileField("R", "1", "amount", "9(2)", 1, 2),)
+
+        with self.assertRaisesRegex(ValueError, "must be digits"):
+            format_fixed_width_record(fields, "R", {"amount": "1A"})
+
+        with self.assertRaisesRegex(ValueError, "missing values"):
+            format_fixed_width_record(fields, "R", {})
+
     def test_iter_generate_batches_yields_bounded_batches_with_complete_rows(self):
         definition = TableDefinition(
             name="example",

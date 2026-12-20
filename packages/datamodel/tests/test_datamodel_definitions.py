@@ -19,7 +19,10 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         self.assertEqual(
             [definition.name for definition in definitions],
-            ["aggregated_risk", "validation_results"],
+            [
+                "aggregated_risk",
+                "validation_results",
+            ],
         )
         self.assertTrue(
             all(definition.format == "iceberg" for definition in definitions)

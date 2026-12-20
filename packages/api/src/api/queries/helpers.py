@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from datamodel.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
 
 
 def _parse_value(raw_value: str) -> object:

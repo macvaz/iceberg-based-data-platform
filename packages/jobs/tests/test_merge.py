@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string
-from datamodel.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
+from datamodel.tables.aggregated_risk.constants import HOLDER_ID, MONTH, PRODUCT_TYPE
 from jobs.etls.merge import build_merge_sql, merge_dataframe
 
 

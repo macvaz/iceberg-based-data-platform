@@ -1,0 +1,34 @@
+from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.types import int8, int32, int64, string
+
+DI002 = TableDefinition(
+    name='DI002',
+    columns=(
+        ColumnDefinition('codigo_entidad', string(), length=4),
+        ColumnDefinition('proceso', int32(), length=6),
+        ColumnDefinition('codigo_operacion', string(), length=60),
+        ColumnDefinition('codigo_titular_riesgo', string(), length=11),
+        ColumnDefinition('tipo_registro', string(), length=5),
+        ColumnDefinition('tipo_declaracion', string(), length=1),
+        ColumnDefinition('reservado_corr', string(), length=11),
+        ColumnDefinition('tipo_intervencion', string(), length=3),
+        ColumnDefinition('directo_dispuesto_total', int64(), length=12),
+        ColumnDefinition('directo_vencido', int64(), length=12),
+        ColumnDefinition('directo_interes_mora', int64(), length=12),
+        ColumnDefinition('directo_disponible', int64(), length=12),
+        ColumnDefinition('reservado_notif', string(), length=75),
+        ColumnDefinition('reservado', string(), length=286),
+        ColumnDefinition('fecha_referencia', int32(), length=8),
+        ColumnDefinition('numero_referencia', int8(), length=2),
+        ColumnDefinition('nombre_entidad', string(), length=60),
+    ),
+    business_key=(
+        'codigo_entidad',
+        'proceso',
+        'codigo_operacion',
+        'codigo_titular_riesgo',
+    ),
+    description='Registro de datos de los riesgos directos.',
+    partition_columns=(),
+    format='iceberg'
+)

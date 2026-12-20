@@ -1,1 +1,1 @@
-"""Table-specific schema and metadata definitions."""
+"""Table and file metadata definitions."""

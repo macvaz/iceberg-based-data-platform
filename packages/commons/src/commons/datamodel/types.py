@@ -74,6 +74,23 @@ class DataType:
             return f"decimal({self.precision}, {self.scale})"
         return self.kind
 
+    def __repr__(self) -> str:
+        values = (
+            f"{name}={value!r}"
+            for name in (
+                "kind",
+                "bit_width",
+                "unit",
+                "timezone",
+                "byte_width",
+                "precision",
+                "scale",
+                "element_type",
+            )
+            if (value := getattr(self, name)) is not None
+        )
+        return f"DataType({', '.join(values)})"
+
 
 def boolean() -> DataType:
     return DataType("boolean")

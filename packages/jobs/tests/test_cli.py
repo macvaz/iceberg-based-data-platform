@@ -55,7 +55,6 @@ class EtlCliTests(unittest.TestCase):
                 "202603",
             ]
         )
-
         self.assertEqual(result, 0)
         generate_and_write.assert_called_once_with(
             "aggregated_risk",
@@ -65,6 +64,35 @@ class EtlCliTests(unittest.TestCase):
             seed=7,
             month=202603,
         )
+
+    @patch("jobs.cli.upload_fixed_width_file_to_staging")
+    @patch("jobs.cli.generate_fixed_width_file")
+    def test_generate_fixed_width_passes_counts_seed_and_path(
+        self, generate_file, upload_file
+    ):
+        generate_file.return_value = 5
+        upload_file.return_value = "s3://lakehouse/staging/module-i.txt"
+
+        result = main(
+            [
+                "generate-fixed-width",
+                "/tmp/module-i.txt",
+                "--detail-count",
+                "DI001=3",
+                "--detail-count",
+                "DI003=1",
+                "--seed",
+                "7",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        generate_file.assert_called_once_with(
+            "/tmp/module-i.txt",
+            detail_counts={"DI001": 3, "DI003": 1},
+            seed=7,
+        )
+        upload_file.assert_called_once_with("/tmp/module-i.txt")
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_month(self, generate_and_merge):
