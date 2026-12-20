@@ -30,6 +30,45 @@ docker compose -f docker/compose.yaml exec spark sh -c \
   'exec /opt/spark/bin/spark-submit --master "local[$SPARK_LOCAL_CORES]" /app/packages/jobs/src/jobs/cli.py create-table aggregated_risk --namespace curated'
 ```
 
+The Spark image includes Apache DataFusion Comet 1.2.0 for Spark 4.1 / Scala 2.13, but Comet is disabled by default. To benchmark the Spark Connect validation workload without changing `.env`, create a temporary Compose override:
+
+```bash
+cat >/tmp/spark-benchmark.yaml <<'YAML'
+services:
+  spark:
+    environment:
+      SPARK_LOCAL_CORES: "6"
+      SPARK_DRIVER_MEMORY: 4g
+      SPARK_BENCHMARK_MODE: baseline
+YAML
+```
+
+Start the baseline server with the override, then run the setup cell in
+`notebooks/validation_comet_benchmark.ipynb`. The notebook detects the connected
+server mode; no notebook edits are needed:
+
+```bash
+docker compose -f docker/compose.yaml --env-file .env \
+  -f /tmp/spark-benchmark.yaml up -d --force-recreate spark
+```
+
+For the Comet run, change `SPARK_BENCHMARK_MODE` in the temporary override to
+`comet` and recreate Spark with the same command. Then rerun the notebook setup
+cell and benchmark cell. Both benchmark modes use 1 GiB off-heap memory;
+`default` (or an unset variable) leaves the normal Spark configuration
+unchanged. The notebook detects the mode from Spark Connect, checks the Comet
+plugin and benchmark settings, performs a warm-up and measured runs, and keeps
+both summaries available for comparison in the same notebook kernel.
+
+For `spark-submit` jobs, the equivalent Comet settings are:
+
+```text
+spark.plugins=org.apache.spark.CometPlugin
+spark.comet.enabled=true
+spark.comet.exec.enabled=true
+spark.shuffle.manager=org.apache.spark.sql.comet.execution.shuffle.CometShuffleManager
+```
+
 ## Host prerequisites
 
 The project expects these tools outside Docker:
@@ -78,6 +117,8 @@ SEAWEEDFS_S3_READONLY_SECRET_KEY=<read-only-secret-key>
 | `AWS_ENDPOINT_URL_S3` | No | S3-compatible endpoint used by host tools. |
 | `ICEBERG_CATALOG_BUCKET` | Yes | Shared bucket for Iceberg (`iceberg/`) and staging (`staging/`) objects. |
 | `SPARK_DRIVER_MEMORY` | No | Spark Connect driver heap; defaults to `4g`. |
+| `SPARK_LOCAL_CORES` | Yes | Number of local Spark worker cores; use `6` for the documented benchmark. |
+| `SPARK_BENCHMARK_MODE` | No | `default` (normal configuration), `baseline` (Comet disabled with benchmark off-heap memory), or `comet` (Comet enabled with the same off-heap memory). |
 | `ICEBERG_CATALOG_NAMESPACE` | No | API catalog namespace; defaults to `curated`. |
 | `ICEBERG_CATALOG_URI` | No | Iceberg REST catalog URL. Compose uses `http://iceberg-catalog:8181`; host-side Python code defaults to `http://127.0.0.1:8181`. |
 | `ICEBERG_WAREHOUSE` | No | Iceberg warehouse; defaults to `s3://${ICEBERG_CATALOG_BUCKET:-lakehouse}/iceberg`. |
