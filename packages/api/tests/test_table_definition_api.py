@@ -45,7 +45,17 @@ class CatalogApiTests(unittest.TestCase):
     def test_catalog_lists_supported_table_definitions(self):
         self.assertEqual(
             catalog_module.table_definitions(),
-            {"table_definitions": ["aggregated_risk", "validation_results"]},
+            {
+                "table_definitions": [
+                    "aggregated_risk",
+                    "validation_results",
+                    "DIB01",
+                    "DI001",
+                    "DI002",
+                    "DI003",
+                    "ZI990",
+                ]
+            },
         )
 
     def test_definition_response_exposes_domains_and_partitions(self):
@@ -82,10 +92,10 @@ class CatalogApiTests(unittest.TestCase):
 
         self.assertEqual(
             [column["name"] for column in response["columns"]],
-            ["fproceso", "holder_id", "violated_validations"],
+            ["fproceso", "codigo_titular", "validaciones_incumplidas"],
         )
-        violated_validations = response["columns"][2]
-        self.assertEqual(violated_validations["type"], "array<string>")
+        validaciones_incumplidas = response["columns"][2]
+        self.assertEqual(validaciones_incumplidas["type"], "array<string>")
         self.assertIsNone(response["record_size_bytes"])
 
     def test_unknown_definition_is_not_available(self):

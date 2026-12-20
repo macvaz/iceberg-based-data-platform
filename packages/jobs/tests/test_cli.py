@@ -65,8 +65,11 @@ class EtlCliTests(unittest.TestCase):
             fproceso=202603,
         )
 
+    @patch("jobs.cli.load_env_file")
     @patch("jobs.cli.generate_fixed_width_file")
-    def test_generate_fixed_width_passes_inputs_record_count_and_seed(self, generate_file):
+    def test_generate_fixed_width_loads_environment_and_passes_options(
+        self, generate_file, load_environment
+    ):
         generate_file.return_value = (
             "s3://lakehouse/staging/input/entidad/1234/modulo_i.txt"
         )
@@ -86,6 +89,7 @@ class EtlCliTests(unittest.TestCase):
         )
 
         self.assertEqual(result, 0)
+        load_environment.assert_called_once_with()
         generate_file.assert_called_once_with(
             "I",
             entity="1234",

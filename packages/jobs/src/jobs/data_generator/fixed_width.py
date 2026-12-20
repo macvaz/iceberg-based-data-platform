@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import secrets
-import string
 from collections.abc import Mapping
 from os import PathLike
 
@@ -20,7 +19,6 @@ from pyspark.sql import functions as F
 from jobs.catalog.spark_session import create_spark_connect_session
 from jobs.data_generator.helpers import expression_domain_value
 
-_ALPHANUMERIC = string.ascii_uppercase + string.digits
 _MAX_SPARK_SEED = (1 << 63) - 1
 
 
@@ -35,10 +33,11 @@ def generate_fixed_width_file(
 ) -> str:
     """Generate Module I records and write them to the staging S3 prefix.
 
-    ``risk_records`` is the shared count for DI002 and DI003. By default, one
-    of each detail record is generated; when either count option is supplied,
-    omitted optional detail types have a count of zero. Spark writes a single
-    part file under
+    ``risk_records`` is the number of complete DI001/DI002/DI003 operation
+    groups to generate. By default, one group is generated. When
+    ``detail_counts`` is supplied, omitted detail types have a count of zero,
+    except DI001, which is included for each requested ``risk_records`` group.
+    Spark writes a single part file under
     ``staging/input/entidad/<entity>/modulo_<module>.txt/``.
     """
     module_name = str(module_name)
@@ -80,10 +79,11 @@ def _validated_detail_counts(
     detail_counts: Mapping[str, int] | None,
     risk_records: int | None,
 ) -> dict[str, int]:
-    default_count = 1 if detail_counts is None and risk_records is None else 0
-    counts = {
-        record_type: default_count for record_type in MODULE_I_DETAIL_RECORD_TYPES
-    }
+    counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+    if detail_counts is None:
+        counts["DI001"] = 1
+        default_risk_count = 1 if risk_records is None else risk_records
+        counts["DI002"] = counts["DI003"] = default_risk_count
 
     detail_counts = detail_counts or {}
     unknown = set(detail_counts) - set(MODULE_I_DETAIL_RECORD_TYPES)
@@ -108,7 +108,12 @@ def _validated_detail_counts(
             or risk_records < 0
         ):
             raise ValueError("risk_records must be a non-negative integer")
-        counts["DI002"] = counts["DI003"] = risk_records
+        if "DI001" in detail_counts and counts["DI001"] != risk_records:
+            raise ValueError(
+                "DI001 count must match risk_records so each operation has "
+                "one DI001, DI002, and DI003 record"
+            )
+        counts["DI001"] = counts["DI002"] = counts["DI003"] = risk_records
     return counts
 
 
@@ -137,6 +142,8 @@ def _module_i_dataframe(
         "record_type",
         _record_type_expression(record_type_ranges, trailer_sequence),
     )
+    record_starts = {record_type: start for record_type, start, _ in record_type_ranges}
+    operation_count = detail_counts.get("DI001", 0)
 
     line_by_type = None
     record_types = (
@@ -145,6 +152,13 @@ def _module_i_dataframe(
         MODULE_I_TRAILER_RECORD_TYPE,
     )
     for record_index, record_type in enumerate(record_types):
+        operation_index = None
+        if record_type in {"DI001", "DI002", "DI003"}:
+            operation_index = F.col("id") - record_starts[record_type]
+            if record_type in {"DI002", "DI003"} and operation_count:
+                # Pair risk details by ordinal; cycle when there are more risks
+                # than DI001 operations so every risk detail references one.
+                operation_index = F.pmod(operation_index, F.lit(operation_count))
         fields = sorted(
             (field for field in MODULE_I_FIELDS if field.record_type == record_type),
             key=lambda field: field.start_position,
@@ -152,7 +166,11 @@ def _module_i_dataframe(
         line = F.concat(
             *(
                 _field_expression(
-                    field, record_index * 100 + index, spark_seed, entity
+                    field,
+                    record_index * 100 + index,
+                    spark_seed,
+                    entity,
+                    operation_index,
                 )
                 for index, field in enumerate(fields)
             )
@@ -184,11 +202,22 @@ def _record_type_expression(
     return expression.otherwise(F.lit(MODULE_I_TRAILER_RECORD_TYPE))
 
 
-def _field_expression(field, field_index: int, seed: int, entity: str):
+def _field_expression(
+    field, field_index: int, seed: int, entity: str, operation_index=None
+):
     if field.field_name == "tipo_registro":
         return F.lit(field.record_type)
+    if field.fixed_value is not None:
+        return F.rpad(F.lit(field.fixed_value), field.length, " ")
     if field.field_name == "codigo_entidad":
         return F.rpad(F.lit(entity), field.length, " ")
+    if (
+        field.field_name == "codigo_operacion"
+        and operation_index is not None
+        and field.domain_expr
+    ):
+        value = expression_domain_value(field.domain_expr, operation_index, seed)
+        return F.rpad(value, field.length, " ")
     if field.field_name.startswith("reservado"):
         return F.lit(" " * field.length)
 
@@ -209,32 +238,18 @@ def _field_expression(field, field_index: int, seed: int, entity: str):
         return F.rpad(value, field.length, " ")
     if field.field_format.startswith("9"):
         return F.lpad(
-            F.pmod(random_index, F.lit(10**field.length)).cast("string"),
+            F.pmod(random_index, F.lit(min(1000, 10**field.length))).cast("string"),
             field.length,
             "0",
         )
 
-    return F.concat(
-        *(
-            F.substring(
-                F.lit(_ALPHANUMERIC),
-                (
-                    F.pmod(
-                        F.xxhash64(
-                            F.col("id"),
-                            F.lit(seed),
-                            F.lit(field_index),
-                            F.lit(position),
-                        ),
-                        F.lit(len(_ALPHANUMERIC)),
-                    )
-                    + 1
-                ).cast("int"),
-                1,
-            )
-            for position in range(field.length)
+    value = F.upper(
+        F.sha2(
+            F.concat_ws(":", F.col("id"), F.lit(seed), F.lit(field_index)),
+            256,
         )
     )
+    return F.rpad(value, field.length, "0")
 
 
 __all__ = ("generate_fixed_width_file",)

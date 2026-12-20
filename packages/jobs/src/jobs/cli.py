@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
+from commons.env import load_env_file
 from datamodel.registry import get_table_definition
 from datamodel.tables.aggregated_risk.constants import DEFAULT_FPROCESO
 
@@ -71,7 +72,10 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         required=True,
         metavar="COUNT",
-        help="Number of records to generate for each of DI002 and DI003.",
+        help=(
+            "Number of records to generate for each of DI002 and DI003; "
+            "one DI001 record is also generated."
+        ),
     )
     fixed_width.add_argument("--seed", type=int)
 
@@ -115,6 +119,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run an ETL table operation."""
     args = _parser().parse_args(argv)
+    load_env_file()
     if args.command == "validation":
         return submit_validation([str(args.formulas_csv)])
     if args.command in ("ingest", "ingest-module-i"):

@@ -50,6 +50,24 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             ],
         )
 
+    def test_di000_uses_the_declared_fixed_entity_name(self):
+        counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+
+        header = _module_i_dataframe(
+            self.spark, counts, seed=1, entity="0049"
+        ).orderBy("sequence").first().value
+
+        name_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type == "DI000" and field.field_name == "nombre_entidad"
+        )
+        self.assertEqual(header[22:26], "0049")
+        self.assertEqual(
+            header[name_field.start_position - 1 : name_field.end_position],
+            name_field.fixed_value.ljust(name_field.length),
+        )
+
     def test_declared_domains_and_numeric_fields_are_formatted(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
         counts.update({"DI001": 1, "DI002": 1, "DI003": 1})
@@ -61,7 +79,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             if record_type not in {"DI001", "DI002", "DI003"}:
                 continue
             for field in MODULE_I_FIELDS:
-                if field.record_type != record_type:
+                if (
+                    field.record_type != record_type
+                ):
                     continue
                 value = line[field.start_position - 1 : field.end_position]
                 with self.subTest(record_type=record_type, field=field.field_name):
@@ -85,15 +105,107 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                     elif field.field_format.startswith("9"):
                         self.assertRegex(value, r"^\d+$")
 
+    def test_generated_numeric_values_stay_below_one_thousand(self):
+        counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+        counts.update({"DI001": 1, "DI002": 1, "DI003": 1})
+        rows = _module_i_dataframe(self.spark, counts, seed=11, entity="1234").collect()
+
+        for row in rows:
+            record_type = row.value[:5]
+            for field in MODULE_I_FIELDS:
+                if (
+                    field.record_type != record_type
+                    or not field.field_format.startswith("9")
+                    or field.domain
+                    or field.domain_expr
+                    or field.fixed_value is not None
+                ):
+                    continue
+                value = row.value[field.start_position - 1 : field.end_position]
+                with self.subTest(record_type=record_type, field=field.field_name):
+                    self.assertLess(int(value), 1000)
+
+    def test_risk_records_reuse_di001_operation_codes(self):
+        counts = {
+            "DIB01": 0,
+            "DI001": 3,
+            "DI002": 3,
+            "DI003": 3,
+        }
+        rows = _module_i_dataframe(
+            self.spark, counts, seed=11, entity="1234"
+        ).orderBy("sequence").collect()
+        operation_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type == "DI001" and field.field_name == "codigo_operacion"
+        )
+
+        codes_by_type = {
+            record_type: [
+                row.value[
+                    operation_field.start_position - 1 : operation_field.end_position
+                ]
+                for row in rows
+                if row.value.startswith(record_type)
+            ]
+            for record_type in ("DI001", "DI002", "DI003")
+        }
+
+        regex = (
+            "^(?:"
+            + "|".join(
+                pattern.strip()
+                .replace("N", r"\d")
+                .replace("L", "[A-Z]")
+                for pattern in operation_field.domain_expr.split("||")
+            )
+            + ")$"
+        )
+        for code in codes_by_type["DI001"]:
+            with self.subTest(operation_code=code):
+                self.assertRegex(code.strip(), regex)
+        self.assertEqual(codes_by_type["DI002"], codes_by_type["DI001"])
+        self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
+
     def test_million_record_counts_use_a_compact_spark_range(self):
-        counts = {"DI002": 1_000_000, "DI003": 1_000_000}
+        counts = {
+            "DI001": 1_000_000,
+            "DI002": 1_000_000,
+            "DI003": 1_000_000,
+        }
 
         frame = _module_i_dataframe(self.spark, counts, seed=7, entity="1234")
 
-        self.assertEqual(frame.count(), 2_000_002)
+        self.assertEqual(frame.count(), 3_000_002)
+        rows = frame.orderBy("sequence").limit(4).collect()
         self.assertEqual(
-            [row.value[:5] for row in frame.orderBy("sequence").limit(3).collect()],
-            ["DI000", "DI002", "DI002"],
+            [row.value[:5] for row in rows],
+            ["DI000", "DI001", "DI001", "DI001"],
+        )
+        first_triplet = (
+            frame.filter("sequence IN (1, 1000001, 2000001)")
+            .orderBy("sequence")
+            .collect()
+        )
+        operation_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type == "DI001" and field.field_name == "codigo_operacion"
+        )
+        self.assertEqual(
+            [
+                row.value[
+                    operation_field.start_position - 1 : operation_field.end_position
+                ]
+                for row in first_triplet
+            ],
+            [
+                first_triplet[0].value[
+                operation_field.start_position - 1 : operation_field.end_position
+                ]
+            ]
+            * 3,
         )
 
     @patch("jobs.data_generator.fixed_width.required_env")
@@ -113,7 +225,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "I",
             entity="1234",
             risk_records=5,
-            detail_counts={"DI001": 2},
+            detail_counts={"DI001": 5},
             seed=1,
             spark=Mock(),
         )
@@ -122,7 +234,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             unittest.mock.ANY,
             {
                 "DIB01": 0,
-                "DI001": 2,
+                "DI001": 5,
                 "DI002": 5,
                 "DI003": 5,
             },
@@ -175,9 +287,27 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         from jobs.data_generator.fixed_width import _validated_detail_counts
 
         self.assertEqual(
-            _validated_detail_counts({"DI001": 3}, risk_records=2),
-            {"DIB01": 0, "DI001": 3, "DI002": 2, "DI003": 2},
+            _validated_detail_counts({"DI001": 2}, risk_records=2),
+            {"DIB01": 0, "DI001": 2, "DI002": 2, "DI003": 2},
         )
+
+    def test_default_counts_include_di001_and_both_risk_types(self):
+        from jobs.data_generator.fixed_width import _validated_detail_counts
+
+        self.assertEqual(
+            _validated_detail_counts(None, risk_records=None),
+            {"DIB01": 0, "DI001": 1, "DI002": 1, "DI003": 1},
+        )
+        self.assertEqual(
+            _validated_detail_counts(None, risk_records=4),
+            {"DIB01": 0, "DI001": 4, "DI002": 4, "DI003": 4},
+        )
+
+    def test_risk_records_require_matching_explicit_di001_count(self):
+        from jobs.data_generator.fixed_width import _validated_detail_counts
+
+        with self.assertRaisesRegex(ValueError, "DI001 count must match risk_records"):
+            _validated_detail_counts({"DI001": 1}, risk_records=2)
 
     def test_rejects_separate_risk_record_counts(self):
         with self.assertRaisesRegex(ValueError, "risk_records"):

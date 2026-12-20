@@ -40,6 +40,25 @@ class DataGeneratorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing values"):
             format_fixed_width_record(fields, "R", {})
 
+    def test_fixed_width_formatter_uses_and_pads_fixed_values(self):
+        fields = (
+            FileField("R", "1", "kind", "X(4)", 1, 4, fixed_value="AB"),
+            FileField("R", "2", "name", "X(3)", 5, 3),
+        )
+
+        record = format_fixed_width_record(fields, "R", {"name": "X"})
+
+        self.assertEqual(record, "AB  X  ")
+
+    def test_fixed_width_formatter_allows_explicit_value_to_override_fixed_value(self):
+        fields = (
+            FileField("R", "1", "kind", "X(2)", 1, 2, fixed_value="AB"),
+        )
+
+        record = format_fixed_width_record(fields, "R", {"kind": "Z"})
+
+        self.assertEqual(record, "Z ")
+
     def test_iter_generate_batches_yields_bounded_batches_with_complete_rows(self):
         definition = TableDefinition(
             name="example",

@@ -127,6 +127,43 @@ def expression_domain_value(expression: str, index: Any, seed: int | None) -> An
     from pyspark.sql import functions as F
 
     patterns = _parse_expression(expression)
+    if (
+        len(patterns) == 1
+        and all(token == "N" or token.isalpha() for token in patterns[0])
+        and _expression_radix(patterns[0]) > (1 << 63) - 1
+        and "L" not in patterns[0]
+    ):
+        # Large numeric domains (notably codigo_operacion) exceed Spark's
+        # signed-long range. Format the ordinal as a zero-padded decimal string
+        # instead of expanding it into per-digit arithmetic or a huge literal.
+        tokens = patterns[0]
+        digit_count = tokens.count("N")
+        offset = F.lit(seed or 0).cast("decimal(38,0)")
+        decimal_index = index.cast("decimal(38,0)") + offset
+        if digit_count <= 37:
+            decimal_index = F.pmod(
+                decimal_index,
+                F.lit(10**digit_count).cast("decimal(38,0)"),
+            )
+        digits = F.lpad(decimal_index.cast("string"), digit_count, "0")
+        parts = []
+        digit_position = 1
+        token_position = 0
+        while token_position < len(tokens):
+            token = tokens[token_position]
+            if token == "N":
+                run_end = token_position
+                while run_end < len(tokens) and tokens[run_end] == "N":
+                    run_end += 1
+                run_length = run_end - token_position
+                parts.append(F.substring(digits, digit_position, run_length))
+                digit_position += run_length
+                token_position = run_end
+            else:
+                parts.append(F.lit(token))
+                token_position += 1
+        return F.concat(*parts)
+
     capacities: list[int] = []
     for tokens in patterns:
         capacity = 1
@@ -134,11 +171,17 @@ def expression_domain_value(expression: str, index: Any, seed: int | None) -> An
             capacity *= 10 if token == "N" else 26 if token == "L" else 1
         capacities.append(capacity)
 
-    index = F.pmod(index + (seed or 0), F.lit(sum(capacities)))
+    # Spark Connect infers Python integer literals as narrow types in some
+    # contexts. The operation-code domain is larger than a 32-bit integer, so
+    # build wide constants from strings and cast them explicitly.
+    index = F.pmod(
+        index + (seed or 0),
+        _spark_long_literal(sum(capacities)),
+    )
     offset = 0
     value = F.lit(None).cast("string")
     for tokens, capacity in zip(patterns, capacities):
-        pattern_index = index - F.lit(offset)
+        pattern_index = index - _spark_long_literal(offset)
         pattern_value = F.concat(
             *(
                 F.substring(
@@ -147,7 +190,7 @@ def expression_domain_value(expression: str, index: Any, seed: int | None) -> An
                         F.pmod(
                             F.floor(
                                 pattern_index
-                                / F.lit(
+                                / _spark_long_literal(
                                     _expression_radix(tokens[position + 1 :])
                                 )
                             ).cast("long"),
@@ -163,10 +206,17 @@ def expression_domain_value(expression: str, index: Any, seed: int | None) -> An
             )
         )
         value = F.when(
-            (index >= offset) & (index < offset + capacity), pattern_value
+            (index >= _spark_long_literal(offset))
+            & (index < _spark_long_literal(offset + capacity)),
+            pattern_value,
         ).otherwise(value)
         offset += capacity
     return value
+
+
+def _spark_long_literal(value: int):
+    """Create a Spark Connect-compatible signed 64-bit integer literal."""
+    return F.lit(str(value)).cast("long")
 
 
 def _expression_radix(tokens: list[str]) -> int:

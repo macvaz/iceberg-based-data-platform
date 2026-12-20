@@ -56,12 +56,28 @@ class FileDefinitionTests(unittest.TestCase):
         table_columns = {
             column.name: column for column in AGGREGATED_RISK_TABLE.columns
         }
-        domain_fields = [field for field in MODULE_I_FIELDS if field.domain]
-        expression_fields = [field for field in MODULE_I_FIELDS if field.domain_expr]
+        risk_fields = [
+            field for field in MODULE_I_FIELDS if field.record_type in {"DI002", "DI003"}
+        ]
+        domain_fields = [
+            field
+            for field in risk_fields
+            if field.domain
+        ]
+        expression_fields = [
+            field
+            for field in risk_fields
+            if field.domain_expr and field.field_name != "codigo_operacion"
+        ]
+        operation_fields = [
+            field
+            for field in risk_fields
+            if field.field_name == "codigo_operacion"
+        ]
 
         self.assertTrue(domain_fields)
         self.assertTrue(
-            any(not field.domain and not field.domain_expr for field in MODULE_I_FIELDS)
+            any(not field.domain and not field.domain_expr for field in risk_fields)
         )
         for field in domain_fields:
             with self.subTest(field=field.field_name):
@@ -75,6 +91,32 @@ class FileDefinitionTests(unittest.TestCase):
                 == table_columns[IDENTIFICADOR_TITULAR].domain_expr
                 for field in expression_fields
             )
+        )
+        self.assertEqual(len(operation_fields), 2)
+        self.assertTrue(
+            all(
+                field.domain_expr
+                == next(
+                    candidate.domain_expr
+                    for candidate in MODULE_I_FIELDS
+                    if candidate.record_type == "DI001"
+                    and candidate.field_name == "codigo_operacion"
+                )
+                for field in operation_fields
+            )
+        )
+
+    def test_direct_and_indirect_risks_default_to_declaration_type_d(self):
+        declaration_fields = [
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type in {"DI002", "DI003"}
+            and field.field_name == "tipo_declaracion"
+        ]
+
+        self.assertEqual(len(declaration_fields), 2)
+        self.assertTrue(
+            all(field.fixed_value == "D" for field in declaration_fields)
         )
 
     def test_each_record_has_contiguous_fields_through_character_500(self):

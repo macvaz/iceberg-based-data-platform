@@ -29,8 +29,11 @@ def format_fixed_width_record(
     record: list[str] = []
     expected_start = 1
     expected_names = {field.field_name for field in record_fields}
-    if set(values) != expected_names:
-        missing = expected_names - values.keys()
+    required_names = {
+        field.field_name for field in record_fields if field.fixed_value is None
+    }
+    if not required_names <= values.keys() or not values.keys() <= expected_names:
+        missing = required_names - values.keys()
         unknown = values.keys() - expected_names
         details = []
         if missing:
@@ -50,7 +53,7 @@ def format_fixed_width_record(
             raise ValueError(
                 f"Invalid PIC format or length for field {field.field_name!r}"
             )
-        value = values[field.field_name]
+        value = values.get(field.field_name, field.fixed_value)
         if value is None:
             formatted = " " * field.length
         elif match.group("category").upper() == "X":

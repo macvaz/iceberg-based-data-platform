@@ -443,13 +443,22 @@ With the workspace dependencies installed and the local Iceberg services
 running, use `uv` to run ETL and validation jobs:
 
 ```bash
+# Catalog
 uv run --package jobs jobs create-table aggregated_risk --namespace curated
-uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
-uv run --package jobs jobs generate-fixed-width --entity 1234 --module I --records 1000000 --seed 7
-uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/1234/modulo_i.txt --module I
-uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
-uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 uv run --package jobs jobs drop-table aggregated_risk --namespace curated
+
+# Data generation
+uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
+uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 1000000 --seed 7
+
+# Ingestion
+uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i.txt --module I
+
+# Data validation
+uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
+
+# Data updates
+uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
 ```
 
 These commands run Spark locally in the current environment. Configure the
@@ -466,11 +475,13 @@ definition in `datamodel.files.crg.module_i` and writes them under the bucket's
 `staging/` prefix. `--entity` supplies the DI000 entity code and `--module`
 sets the module identifier. For example, `--entity 1234` and `--module I` produce
 `staging/input/entidad/1234/modulo_i.txt`.
-`--records` sets the count for both DI002 and DI003. The example
-generates 1,000,000 records of each, plus the header and trailer; other detail
-types default to zero. It does not require a registered table; set
-`ICEBERG_CATALOG_BUCKET` and the Spark Connect/catalog settings for the
-environment.
+`--records` sets the count for each of DI001, DI002, and DI003, so every
+`codigo_operacion` has one record of each type. The example generates 1,000,000
+complete operation groups, plus the header and trailer. DIB01 remains opt-in
+through the programmatic `detail_counts` option. When called programmatically
+without count options, it generates one DI001/DI002/DI003 group by default. It
+does not require a registered table; configure `ICEBERG_CATALOG_BUCKET` and the
+Spark Connect/catalog settings for the environment.
 `ingest <source> --module I` reads a CRG Module I fixed-width text file and
 loads its records into the corresponding `DI00X` tables in the `curated`
 namespace. Module I is currently the only supported module; `--module I` is

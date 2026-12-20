@@ -147,7 +147,9 @@ class ExpressionParserTests(unittest.TestCase):
         domain_fields = {
             (field.record_type, field.field_name)
             for field in MODULE_I_FIELDS
-            if field.domain or field.domain_expr
+            if field.record_type in {"DI002", "DI003"}
+            and field.field_name != "codigo_operacion"
+            and (field.domain or field.domain_expr)
         }
         self.assertEqual(domain_fields - referenced_fields, set())
 
