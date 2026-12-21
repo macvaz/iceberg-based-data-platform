@@ -38,7 +38,7 @@ def generate_fixed_width_file(
     ``detail_counts`` is supplied, omitted detail types have a count of zero,
     except DI001, which is included for each requested ``risk_records`` group.
     Spark writes a single part file under
-    ``staging/input/entidad/<entity>/modulo_<module>/``.
+    ``staging/input/entidad/<entity>/modulo/<module>/``.
     """
     module_name = str(module_name)
     if (
@@ -57,7 +57,7 @@ def generate_fixed_width_file(
         module_label = module_label[len("module-") :]
     elif module_label.lower().startswith("modulo_"):
         module_label = module_label[len("modulo_") :]
-    output_directory = f"modulo_{module_label.lower()}"
+    output_directory = f"modulo/{module_label.lower()}"
 
     counts = _validated_detail_counts(detail_counts, risk_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")

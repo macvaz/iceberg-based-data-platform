@@ -89,6 +89,15 @@ class SparkCatalog:
             )
         spark.sql(f"DROP TABLE {qualified_table}")
 
+    def truncate_table(self, table_name: str, namespace: str) -> None:
+        """Remove all rows from an Iceberg table without dropping its definition."""
+        qualified_table = _qualified_table(namespace, table_name)
+        if not self.table_exists(table_name, namespace):
+            raise CatalogTableNotFoundError(
+                f"Catalog table not found: {namespace}.{table_name}"
+            )
+        self.spark.sql(f"DELETE FROM {qualified_table} WHERE TRUE")
+
     def write(
         self,
         table_name: str,

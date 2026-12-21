@@ -3,17 +3,23 @@ from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import Mock, patch
 
-from jobs.cli import _table_definitions_by_namespace, main
+from jobs.cli import MODULE_VALIDATION_FORMULAS, _table_definitions_by_namespace, main
 
 
 class EtlCliTests(unittest.TestCase):
     @patch("jobs.cli.submit_validation")
-    def test_validation_subcommand_submits_formula_csv(self, submit_validation):
+    def test_validate_modules_subcommand_uses_module_formula_csv(
+        self, submit_validation
+    ):
         submit_validation.return_value = 0
-        result = main(["validation", "formulas.csv"])
+        result = main(["validate-modules"])
 
         self.assertEqual(result, 0)
-        submit_validation.assert_called_once_with(["formulas.csv"])
+        submit_validation.assert_called_once_with([str(MODULE_VALIDATION_FORMULAS)])
+
+    def test_validate_modules_does_not_accept_formula_csv_argument(self):
+        with self.assertRaises(SystemExit):
+            main(["validate-modules", "formulas.csv"])
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.get_table_definition")
@@ -80,6 +86,38 @@ class EtlCliTests(unittest.TestCase):
             "events", "modeled"
         )
 
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli._table_definitions_by_namespace")
+    def test_truncate_only_truncates_definitions_in_requested_namespace(
+        self, discover_definitions, catalog_type
+    ):
+        raw_definition = Mock()
+        raw_definition.name = "DI001"
+        modeled_definition = Mock()
+        modeled_definition.name = "result"
+        discover_definitions.return_value = (
+            ("raw", raw_definition),
+            ("modeled", modeled_definition),
+        )
+        output = StringIO()
+
+        with redirect_stdout(output):
+            result = main(["truncate", "raw"])
+
+        self.assertEqual(result, 0)
+        catalog_type.return_value.truncate_table.assert_called_once_with(
+            "DI001", "raw"
+        )
+        self.assertIn("Truncated raw.DI001", output.getvalue())
+
+    def test_truncate_requires_namespace(self):
+        with self.assertRaises(SystemExit):
+            main(["truncate"])
+
+    def test_truncate_raw_command_is_not_available(self):
+        with self.assertRaises(SystemExit):
+            main(["truncate-raw", "raw"])
+
     @patch("jobs.cli.generate_and_write")
     def test_generate_data_passes_generation_options(self, generate_and_write):
         result = main(
@@ -112,7 +150,7 @@ class EtlCliTests(unittest.TestCase):
         self, generate_file, load_environment
     ):
         generate_file.return_value = (
-            "s3://lakehouse/staging/input/entidad/1234/modulo_i/"
+            "s3://lakehouse/staging/input/entidad/1234/modulo/i/"
         )
 
         result = main(
@@ -138,42 +176,99 @@ class EtlCliTests(unittest.TestCase):
             seed=7,
         )
 
+    @patch("jobs.cli.discover_source_files", return_value=["s3://bucket/module_i.txt"])
     @patch("jobs.cli.ingest_module_i")
-    def test_ingest_passes_module_source_namespace_and_mode(self, ingest):
+    def test_ingest_uses_fixed_module_i_defaults(self, ingest, discover_sources):
         ingest.return_value = {"DI001": 1, "DI002": 3, "DI003": 2}
 
-        result = main(
-            [
-                "ingest",
-                "s3://bucket/module_i.txt",
-                "--module",
-                "I",
-                "--namespace",
-                "analytics",
-                "--mode",
-                "overwrite",
-            ]
-        )
+        result = main(["ingest"])
 
         self.assertEqual(result, 0)
         ingest.assert_called_once_with(
             "s3://bucket/module_i.txt",
-            namespace="analytics",
-            mode="overwrite",
-        )
-
-    @patch("jobs.cli.ingest_module_i")
-    def test_ingest_module_i_legacy_alias_is_supported(self, ingest):
-        ingest.return_value = {"DI002": 3}
-
-        result = main(["ingest-module-i", "module_i.txt"])
-
-        self.assertEqual(result, 0)
-        ingest.assert_called_once_with(
-            "module_i.txt",
-            namespace="modeled",
+            rejected_root=None,
+            namespace="raw",
             mode="append",
         )
+        discover_sources.assert_called_once_with("s3://lakehouse/staging/input/")
+
+    @patch(
+        "jobs.cli.discover_source_files",
+        return_value=[
+            "s3://lakehouse/staging/input/entidad/0049/modulo/i/first.txt",
+            "s3://lakehouse/staging/input/entidad/2100/modulo/i/second.txt",
+        ],
+    )
+    @patch("jobs.cli.ingest_module_i")
+    def test_ingest_module_i_legacy_alias_batches_new_layout_files(
+        self, ingest, discover_sources
+    ):
+        ingest.return_value = {"DI002": 3}
+
+        result = main(
+            [
+                "ingest-module-i",
+                "s3://lakehouse/staging/input/",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            [call.args[0] for call in ingest.call_args_list],
+            [
+                "s3://lakehouse/staging/input/entidad/0049/modulo/i/first.txt",
+                "s3://lakehouse/staging/input/entidad/2100/modulo/i/second.txt",
+            ],
+        )
+        self.assertEqual(
+            [call.kwargs["mode"] for call in ingest.call_args_list],
+            ["append", "append"],
+        )
+        for call in ingest.call_args_list:
+            self.assertEqual(
+                call.kwargs,
+                {
+                    "rejected_root": None,
+                    "namespace": "raw",
+                    "mode": "append",
+                },
+            )
+        discover_sources.assert_called_once_with("s3://lakehouse/staging/input/")
+
+    @patch(
+        "jobs.cli.discover_source_files",
+        return_value=["input/first.txt", "input/second.txt"],
+    )
+    @patch("jobs.cli.ingest_module_i")
+    def test_ingest_prefix_ingests_files_in_order_with_append(
+        self, ingest, discover_sources
+    ):
+        ingest.return_value = {"DI001": 2}
+
+        result = main(["ingest", "input/"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            [call.args for call in ingest.call_args_list],
+            [
+                (
+                    "input/first.txt",
+                ),
+                (
+                    "input/second.txt",
+                ),
+            ],
+        )
+        self.assertEqual(
+            [call.kwargs["mode"] for call in ingest.call_args_list],
+            ["append", "append"],
+        )
+        discover_sources.assert_called_once_with("input/")
+
+    def test_ingest_rejects_removed_optional_flags(self):
+        for option in ("--rejected-root", "--module", "--namespace", "--mode"):
+            with self.subTest(option=option), self.assertRaises(SystemExit):
+                main(["ingest", "input/", option, "value"])
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):

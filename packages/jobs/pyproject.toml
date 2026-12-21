@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "commons",
     "datamodel",
+    "boto3>=1.35.0",
     "lark>=1.2.2",
     "pyspark[connect]==4.1.1",
 ]

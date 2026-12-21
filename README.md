@@ -49,7 +49,7 @@ rules in the data model instead of duplicating them in individual operations:
   dropping catalog tables. The catalog remains the source of table locations
   and metadata used by Spark and the query API.
 * **Input validation:** Evaluates business validation expressions supplied in a
-  domain-specific [`formula language`](packages/jobs/src/jobs/validations/formulas/intra-module.csv). 
+  domain-specific [`formula language`](packages/jobs/src/jobs/validations/formulas/module-level.csv).
   Those formulas are translated into Spark columnar expressions executed in a distributed manner. 
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
@@ -343,7 +343,7 @@ and validating data:
 | [`from_module_to_tables.ipynb`](notebooks/from_module_to_tables.ipynb) | Derives five Module I detail-table definitions from the CRG file layout, carries DI000 declaration context into each table, and illustrates recommended business keys. |
 | [`iceberg_engine_benchmark.ipynb`](notebooks/iceberg_engine_benchmark.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
-| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/fproceso-level rule violations. |
+| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the module-level formula CSV and inspects holder/fproceso-level rule violations. |
 | [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
 
 The query and Parquet notebooks use the `modeled.riesgo_agregado` catalog entry
@@ -362,7 +362,7 @@ those jars. Start the local catalog and S3 services first. Its call to
 ### Validation engine benchmark: Apache DataFusion Comet
 
 The full validation workload was benchmarked with the default
-`intra-module.csv` (13 rules) using `run_formulas()`. Each measured run reads
+`module-level.csv` (13 rules) using `run_formulas()`. Each measured run reads
 the source Iceberg data, evaluates the rules, and waits for the overwrite of
 `iceberg_catalog.modeled.resultado_validaciones` to complete. Each run produced 79
 holder/fproceso result rows.
@@ -447,19 +447,24 @@ running, use `uv` to run ETL and validation jobs:
 uv run --package jobs jobs sync_tables
 uv run --package jobs jobs create-table riesgo_agregado --namespace exposed
 uv run --package jobs jobs drop-table riesgo_agregado --namespace exposed
+uv run --package jobs jobs truncate raw
 
 # Data generation
-uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 1000000 --seed 7
+uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 5000000 --seed 7
+uv run --package jobs jobs generate-fixed-width --entity 0021 --module I --records 5000000 --seed 100
 
-# Ingestion
-uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i/ --module I --namespace raw
+# Ingestion & record-level validation
+uv run --package jobs jobs ingest
 
-# Validating staging tables
-uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
+# Validating staging tables (module-level)
+uv run --package jobs jobs validate-modules
 
 # Data updates
 uv run --package jobs jobs merge riesgo_agregado --fproceso 202603 --seed 7
 ```
+
+`validate-modules` takes no formula-file argument; it runs the packaged
+`module-level.csv` rules.
 
 These commands run Spark locally in the current environment. Configure the
 Spark/Iceberg runtime and catalog settings for that environment before running
@@ -478,7 +483,7 @@ merges them into the registered table using its business key.
 definition in `datamodel.files.crg.module_i` and writes them under the bucket's
 `staging/` prefix. `--entity` supplies the DI000 entity code and `--module`
 sets the module identifier. For example, `--entity 1234` and `--module I` produce
-`staging/input/entidad/1234/modulo_i/`.
+`staging/input/entidad/1234/modulo/i/`.
 `--records` sets the count for each of DI001, DI002, and DI003, so every
 `codigo_operacion` has one record of each type. The example generates 1,000,000
 complete operation groups, plus the header and trailer. DIB01 remains opt-in
@@ -486,12 +491,19 @@ through the programmatic `detail_counts` option. When called programmatically
 without count options, it generates one DI001/DI002/DI003 group by default. It
 does not require a registered table; configure `ICEBERG_CATALOG_BUCKET` and the
 Spark Connect/catalog settings for the environment.
-`ingest <source> --module I` reads a CRG Module I fixed-width text file and
-loads its records into the corresponding `DI00X` tables in the `modeled`
-namespace. Module I is currently the only supported module; `--module I` is
-optional because it is the default. Use `--namespace` to select another
-namespace and `--mode` to choose `append` (default), `overwrite`, or `create`.
-The legacy `ingest-module-i <source>` command remains available as an alias.
+`ingest` recursively discovers files under
+`s3://lakehouse/staging/input/` by default, or accepts an optional source file,
+local directory, or S3 prefix, and ingests each file separately into the
+corresponding `DI00X` tables in the `raw` namespace using append mode. For
+example, a narrower prefix is
+`s3://lakehouse/staging/input/entidad/0049/modulo/i/`. Failed records are
+excluded from those tables and written with a trailing `R`. Batch inputs are
+processed in sorted path order. By default, paths below
+`staging/input/` are mirrored below `staging/output/`; for example,
+`s3://lakehouse/staging/input/entidad/0049/modulo/i/` maps to
+`s3://lakehouse/staging/output/entidad/0049/modulo/i/`. Module I is currently
+the only supported module. The legacy
+`ingest-module-i <source>` command remains available as an alias.
 
 ### 6.4 Using REST endpoints
 

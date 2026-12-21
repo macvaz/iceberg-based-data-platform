@@ -60,6 +60,24 @@ unchanged. The notebook detects the mode from Spark Connect, checks the Comet
 plugin and benchmark settings, performs a warm-up and measured runs, and keeps
 both summaries available for comparison in the same notebook kernel.
 
+For normal validation runs, use `baseline` rather than `comet` if a job fails
+with a Comet native memory error such as
+`Additional allocation failed for ExternalSorterMerge`. The module-level
+validation includes joins and aggregation that can hit this native sort-merge
+memory limit. The validation workload completed successfully in baseline mode
+in this setup. Spark settings are fixed when the Connect server starts, so
+recreate the server with the baseline override above before rerunning:
+
+```bash
+docker compose -f docker/compose.yaml --env-file .env \
+  -f /tmp/spark-benchmark.yaml up -d --force-recreate spark
+uv run --package jobs jobs validate-modules
+```
+
+Check `.env` when selecting the mode: an explicit
+`SPARK_BENCHMARK_MODE=comet` enables Comet even though the default mode does
+not. The baseline mode disables Comet and uses Spark's regular execution path.
+
 For `spark-submit` jobs, the equivalent Comet settings are:
 
 ```text

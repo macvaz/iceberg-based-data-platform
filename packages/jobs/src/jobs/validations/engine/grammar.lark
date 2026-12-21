@@ -1,9 +1,12 @@
 start: aliased_expression
      | expression
 
-aliased_expression: _WITH table_binding ("," table_binding)* _CHECK expression
 table_binding: IDENT _AS table_source
 table_source: "T" "(" table_reference ")"
+aliased_expression: _WITH table_binding ("," table_binding)* join_clause* _CHECK expression
+join_clause: join_type _JOIN IDENT _ON expression
+join_type: _LEFT _OUTER? -> left_join
+         | _INNER        -> inner_join
 
 ?expression: disjunction
 ?disjunction: conjunction
@@ -55,6 +58,11 @@ FALSE.2: /FALSE/i
 _WITH.2: /WITH/i
 _AS.2: /AS/i
 _CHECK.2: /CHECK/i
+_JOIN.2: /JOIN/i
+_LEFT.2: /LEFT/i
+_OUTER.2: /OUTER/i
+_INNER.2: /INNER/i
+_ON.2: /ON/i
 COMP_OP: "=" | "<>" | "!=" | "<=" | ">=" | "<" | ">"
 IDENT: /[A-Za-z_][A-Za-z0-9_]*/
 NUMBER: /-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/

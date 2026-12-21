@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from importlib import import_module
+from pathlib import Path
 from pkgutil import iter_modules
 
 import datamodel.tables as tables_package
@@ -19,8 +20,12 @@ from jobs.data_generator import (
     generate_and_write,
     generate_fixed_width_file,
 )
-from jobs.ingestion import ingest_module_i
+from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.validations.engine.validation import submit as submit_validation
+
+MODULE_VALIDATION_FORMULAS = (
+    Path(__file__).parent / "validations" / "formulas" / "module-level.csv"
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -43,6 +48,13 @@ def _parser() -> argparse.ArgumentParser:
     drop = commands.add_parser("drop-table", help="Drop a catalog table.")
     drop.add_argument("table_name", help="Name of the catalog table to drop.")
     drop.add_argument("--namespace", default="modeled")
+
+    truncate = commands.add_parser(
+        "truncate", help="Remove all rows from registered tables in a namespace."
+    )
+    truncate.add_argument(
+        "namespace", help="Namespace whose registered tables should be emptied."
+    )
 
     generate = commands.add_parser(
         "generate-data", help="Generate and write synthetic table data."
@@ -74,7 +86,7 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help=(
             "Module identifier used under staging/input/entidad/<entity>/ "
-            "(for example, I becomes modulo_i/)."
+            "(for example, I becomes modulo/i/)."
         ),
     )
     fixed_width.add_argument(
@@ -92,18 +104,16 @@ def _parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser(
         "ingest",
         aliases=("ingest-module-i",),
-        help="Ingest a fixed-width CRG module text file.",
+        help="Ingest a fixed-width CRG module text file or directory/prefix.",
     )
-    ingest.add_argument("source", help="Path or URI of the CRG module text file.")
     ingest.add_argument(
-        "--module",
-        choices=("I",),
-        default="I",
-        help="CRG module to ingest (currently supported: I).",
-    )
-    ingest.add_argument("--namespace", default="modeled")
-    ingest.add_argument(
-        "--mode", choices=("append", "overwrite", "create"), default="append"
+        "source",
+        nargs="?",
+        default="s3://lakehouse/staging/input/",
+        help=(
+            "Path or URI of a CRG module text file or directory/prefix "
+            "(defaults to s3://lakehouse/staging/input/)."
+        ),
     )
 
     merge = commands.add_parser(
@@ -119,10 +129,9 @@ def _parser() -> argparse.ArgumentParser:
         help=f"Partition fproceso in YYYYMM format (defaults to {DEFAULT_FPROCESO}).",
     )
 
-    validation = commands.add_parser(
-        "validation", help="Execute formula validations from a CSV file."
+    commands.add_parser(
+        "validate-modules", help="Execute module-level formula validations."
     )
-    validation.add_argument("formulas_csv", help="CSV file containing formulas.")
     return parser
 
 
@@ -151,17 +160,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run an ETL table operation."""
     args = _parser().parse_args(argv)
     load_env_file()
-    if args.command == "validation":
-        return submit_validation([str(args.formulas_csv)])
+    if args.command == "validate-modules":
+        return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
     if args.command in ("ingest", "ingest-module-i"):
         # Module I is currently the only implemented fixed-width ingestion.
-        counts = ingest_module_i(
-            args.source,
-            namespace=args.namespace,
-            mode=args.mode,
-        )
-        for record_type, count in counts.items():
-            print(f"Ingested {count} {record_type} records")
+        sources = discover_source_files(args.source)
+        if not sources:
+            raise FileNotFoundError(f"No input files found under: {args.source}")
+        for source in sources:
+            try:
+                counts = ingest_module_i(
+                    source,
+                    rejected_root=None,
+                    namespace="raw",
+                    mode="append",
+                )
+            except ValueError as error:
+                raise ValueError(f"Failed to ingest {source}: {error}") from error
+            for record_type, count in counts.items():
+                print(f"Ingested {count} {record_type} records from {source}")
         return 0
     if args.command in ("sync-tables", "sync_tables"):
         catalog = SparkCatalog()
@@ -171,6 +188,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 continue
             location = catalog.create_table(definition, namespace)
             print(f"Created {namespace}.{definition.name} at {location}")
+        return 0
+    if args.command == "truncate":
+        catalog = SparkCatalog()
+        for namespace, definition in _table_definitions_by_namespace():
+            if namespace != args.namespace:
+                continue
+            catalog.truncate_table(definition.name, namespace)
+            print(f"Truncated {namespace}.{definition.name}")
         return 0
     if args.command == "generate-fixed-width":
         destination = generate_fixed_width_file(

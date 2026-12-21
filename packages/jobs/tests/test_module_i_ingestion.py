@@ -7,7 +7,7 @@ from datamodel.files.crg.module_i import MODULE_I_FIELDS
 from datamodel.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.ingestion import ingest_module_i
-from jobs.ingestion.module_i import _spark_read_path
+from jobs.ingestion.module_i import _rejection_path, _spark_read_path
 from pyspark.sql import SparkSession
 
 
@@ -47,6 +47,19 @@ class ModuleIIngestionTests(unittest.TestCase):
             _spark_read_path("s3a://lakehouse/staging/module_i.txt"),
             "s3a://lakehouse/staging/module_i.txt",
         )
+        self.assertEqual(
+            _rejection_path(
+                "s3://lakehouse/staging/input/entidad/0049/modulo/i/",
+                "s3://lakehouse/staging/rejected",
+            ),
+            "s3a://lakehouse/staging/rejected/entidad/0049/modulo/i",
+        )
+        self.assertEqual(
+            _rejection_path(
+                "s3://lakehouse/staging/input/entidad/0049/modulo/i/module_i.txt"
+            ),
+            "s3a://lakehouse/staging/output/entidad/0049/modulo/i/module_i.txt",
+        )
 
     def _module_i_file(self, directory):
         header = self._record(
@@ -66,11 +79,39 @@ class ModuleIIngestionTests(unittest.TestCase):
                 "tipo_declaracion": "A",
                 "codigo_operacion": "OPERACION-1",
             }
-            if record_type in ("DI002", "DI003"):
-                values["codigo_titular_riesgo"] = "00000000001"
+            if record_type == "DI001":
+                values.update(
+                    {
+                        "tipo_producto": "V19",
+                        "moneda": "EUR",
+                        "plazo_residual": "L08",
+                        "tipo_garantia_real": "G13",
+                        "cobertura_garantia_real": "E14",
+                        "tipo_garantia_personal": "G01",
+                        "cobertura_garantia_personal": "E15",
+                        "situacion_operacion": "I16",
+                    }
+                )
+            else:
+                values.update(
+                    {
+                        "codigo_titular_riesgo": "ES12345678A",
+                        "tipo_intervencion": "T11",
+                    }
+                )
             records.append(self._record(record_type, values))
         records.append(self._record("ZI990"))
-        path = Path(directory) / "module_i.txt"
+        path = (
+            Path(directory)
+            / "staging"
+            / "input"
+            / "entidad"
+            / "0049"
+            / "modulo"
+            / "i"
+            / "module_i.txt"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(records) + "\n", encoding="utf-8")
         return path
 
@@ -87,6 +128,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             ):
                 counts = ingest_module_i(
                     str(source),
+                    rejected_root=str(Path(directory) / "staging" / "rejected"),
                     namespace="analytics",
                     mode="overwrite",
                     catalog=catalog,
@@ -115,10 +157,53 @@ class ModuleIIngestionTests(unittest.TestCase):
             }
             self.assertEqual(written["DI002"]["codigo_entidad"], "1234")
             self.assertEqual(written["DI002"]["proceso"], 202603)
-            self.assertEqual(
-                written["DI002"]["codigo_titular_riesgo"], "00000000001"
-            )
+            self.assertEqual(written["DI002"]["codigo_titular_riesgo"], "ES12345678A")
             self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
+
+    def test_rejects_invalid_detail_records_and_preserves_source_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = self._module_i_file(directory)
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+            rejected_line = self._record(
+                "DI001",
+                {
+                    "tipo_declaracion": "A",
+                    "codigo_operacion": "BAD-OPERATION",
+                    "tipo_producto": "BAD",
+                },
+            )
+            source_lines.insert(-1, rejected_line)
+            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+            catalog = SparkCatalog(self.spark)
+
+            with patch.object(catalog, "write") as write:
+                rejected_root = Path(directory) / "staging" / "output"
+                counts = ingest_module_i(
+                    str(source), catalog=catalog
+                )
+
+            self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
+            self.assertEqual(
+                [call.args[0] for call in write.call_args_list],
+                ["DI001", "DI002", "DI003"],
+            )
+            self.assertTrue(
+                all(call.args[2].count() == 1 for call in write.call_args_list)
+            )
+            rejected = [
+                row.value
+                for row in self.spark.read.text(
+                    str(
+                        rejected_root
+                        / "entidad"
+                        / "0049"
+                        / "modulo"
+                        / "i"
+                        / "module_i.txt"
+                    )
+                ).collect()
+            ]
+            self.assertEqual(rejected, [f"{rejected_line}R"])
 
     def test_rejects_unrecognized_or_wrong_length_lines(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -126,7 +211,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             source.write_text("DI000\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "recognized 500-character"):
-                ingest_module_i(str(source), spark=self.spark)
+                ingest_module_i(
+                    str(source),
+                    rejected_root=str(Path(directory) / "staging" / "rejected"),
+                    spark=self.spark,
+                )
 
     def test_requires_one_header_and_trailer(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -142,7 +231,11 @@ class ModuleIIngestionTests(unittest.TestCase):
                     with self.assertRaisesRegex(
                         ValueError, "exactly one ZI990 trailer"
                     ):
-                        ingest_module_i(str(source), spark=self.spark)
+                        ingest_module_i(
+                            str(source),
+                            rejected_root=str(Path(directory) / "staging" / "rejected"),
+                            spark=self.spark,
+                        )
 
 
 if __name__ == "__main__":

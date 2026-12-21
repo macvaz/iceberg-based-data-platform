@@ -244,10 +244,10 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         coalesced.select.assert_called_once_with("value")
         selected.write.mode.assert_called_once_with("overwrite")
         writer.text.assert_called_once_with(
-            "s3a://lakehouse/staging/input/entidad/1234/modulo_i"
+            "s3a://lakehouse/staging/input/entidad/1234/modulo/i"
         )
         self.assertEqual(
-            destination, "s3://lakehouse/staging/input/entidad/1234/modulo_i"
+            destination, "s3://lakehouse/staging/input/entidad/1234/modulo/i"
         )
 
     def test_rejects_invalid_detail_counts(self):

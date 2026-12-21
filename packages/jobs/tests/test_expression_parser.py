@@ -2,7 +2,6 @@ import csv
 import unittest
 from pathlib import Path
 
-from datamodel.files.crg.module_i import MODULE_I_FIELDS
 from datamodel.tables.raw.di001 import DI001
 from datamodel.tables.raw.di002 import DI002
 from datamodel.tables.raw.di003 import DI003
@@ -15,33 +14,39 @@ FORMULAS_PATH = (
     / "jobs"
     / "validations"
     / "formulas"
-    / "intra-module.csv"
+    / "module-level.csv"
 )
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_ar001_uses_default_namespace_process_bounds(self):
+    def test_module_level_rules_include_di002_operation_referential_integrity(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
-            rules = [
-                rule
-                for rule in csv.DictReader(rules_file, delimiter=";")
-                if rule["VALIDATION_ID"] == "AR001"
-            ]
+            rules = list(csv.DictReader(rules_file, delimiter=";"))
 
+        rule = next(rule for rule in rules if rule["VALIDATION_ID"] == "ML003")
+        self.assertEqual(rule["MODULE_ID"], "I")
+        parsed = parse_expression(rule["EXPRESSION"])
         self.assertEqual(
-            rules,
-            [
-                {
-                    "VALIDATION_ID": "AR001",
-                    "MODULE_ID": "I",
-                    "EXPRESSION": "T(DI002).proceso BETWEEN 201001 AND 209912",
-                },
-                {
-                    "VALIDATION_ID": "AR001",
-                    "MODULE_ID": "I",
-                    "EXPRESSION": "T(DI003).proceso BETWEEN 201001 AND 209912",
-                },
-            ],
+            parsed.bindings,
+            (("d", ("raw", "DI002")), ("o", ("raw", "DI001"))),
+        )
+        self.assertEqual(len(parsed.joins), 1)
+        join_columns = {
+            (reference.alias, reference.attribute)
+            for reference in parsed.joins[0].condition.scan_values(
+                lambda value: isinstance(value, ColumnReference)
+            )
+        }
+        self.assertEqual(
+            join_columns,
+            {
+                ("d", "codigo_entidad"),
+                ("d", "proceso"),
+                ("d", "codigo_operacion"),
+                ("o", "codigo_entidad"),
+                ("o", "proceso"),
+                ("o", "codigo_operacion"),
+            },
         )
 
     def test_table_reference_defaults_to_raw_schema(self):
@@ -70,13 +75,14 @@ class ExpressionParserTests(unittest.TestCase):
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("raw", "riesgo_agregado", "fproceso")],
+            [ColumnReference("raw", "riesgo_agregado", "fproceso", "ar")],
         )
 
     def test_multiple_table_aliases_support_explicit_schemas(self):
         parsed = parse_expression(
             "WITH ar AS T(riesgo_agregado), "
             "customer AS T(staging.customer) "
+            "LEFT JOIN customer ON ar.customer_id = customer.id "
             "CHECK ar.holder_id = customer.holder_id"
         )
 
@@ -84,8 +90,10 @@ class ExpressionParserTests(unittest.TestCase):
         self.assertEqual(
             references,
             [
-                ColumnReference("raw", "riesgo_agregado", "holder_id"),
-                ColumnReference("staging", "customer", "holder_id"),
+                ColumnReference("raw", "riesgo_agregado", "holder_id", "ar"),
+                ColumnReference("staging", "customer", "holder_id", "customer"),
+                ColumnReference("raw", "riesgo_agregado", "customer_id", "ar"),
+                ColumnReference("staging", "customer", "id", "customer"),
             ],
         )
 
@@ -103,29 +111,15 @@ class ExpressionParserTests(unittest.TestCase):
         with self.assertRaises(UnexpectedInput):
             parse_expression("T(riesgo_agregado).fproceso =")
 
-    def test_intra_module_rules_only_reference_defined_raw_columns(self):
+    def test_module_level_rules_only_reference_defined_raw_columns(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
         self.assertGreater(len(rules), 0)
         self.assertEqual(
             {rule["VALIDATION_ID"] for rule in rules},
-            {
-                "AR001",
-                "AR002",
-                "AR003",
-                "AR006",
-                "AR007",
-                "AR008",
-                "AR009",
-                "AR010",
-                "AR011",
-                "AR012",
-                "AR013",
-                "AR014",
-            },
+            {"ML001", "ML002", "ML003"},
         )
-        referenced_fields = set()
         tables = {"DI001": DI001, "DI002": DI002, "DI003": DI003}
         for rule in rules:
             with self.subTest(validation_id=rule["VALIDATION_ID"]):
@@ -136,26 +130,11 @@ class ExpressionParserTests(unittest.TestCase):
                         lambda value: isinstance(value, ColumnReference)
                     )
                 )
-                self.assertEqual(
-                    len({(reference.schema, reference.table) for reference in references}),
-                    1,
-                )
-                table = tables[references[0].table]
-                column_names = {column.name for column in table.columns}
                 for reference in references:
                     self.assertEqual(reference.schema, "raw")
-                    self.assertEqual(reference.table, table.name)
+                    table = tables[reference.table]
+                    column_names = {column.name for column in table.columns}
                     self.assertIn(reference.attribute, column_names)
-                    referenced_fields.add((reference.table, reference.attribute))
-
-        domain_fields = {
-            (field.record_type, field.field_name)
-            for field in MODULE_I_FIELDS
-            if field.record_type in {"DI002", "DI003"}
-            and field.field_name != "codigo_operacion"
-            and (field.domain or field.domain_expr)
-        }
-        self.assertEqual(domain_fields - referenced_fields, set())
 
 
 if __name__ == "__main__":

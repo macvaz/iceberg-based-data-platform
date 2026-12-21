@@ -34,8 +34,8 @@ dependency.
 
 ## Execute validations
 
-The `validation` command takes a semicolon-delimited formula CSV, evaluates the
-rules against their referenced Spark/Iceberg tables, and replaces
+The `validate-modules` command evaluates the built-in module-level formula CSV
+against its referenced Spark/Iceberg tables and replaces
 `modeled.resultado_validaciones` with one row per failing
 `(fproceso, codigo_titular)`.
 Each row contains the IDs of the rules violated by that holder in that month.
@@ -43,9 +43,12 @@ Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
 
 ```sh
-uv run --package jobs jobs validation \
-  packages/jobs/src/jobs/validations/formulas/intra-module.csv
+uv run --package jobs jobs validate-modules
 ```
+
+If this run fails with a Comet native memory error such as
+`Additional allocation failed for ExternalSorterMerge`, switch the Spark
+Connect server to `baseline` mode before retrying; see `docs/docker-setup.md`.
 
 The CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each expression
 is a row-level predicate: rows where it evaluates to false or null contribute
@@ -53,7 +56,7 @@ their validation ID to the holder/fproceso result. The job writes the grouped
 results to Iceberg and does not return detailed result rows to its caller.
 Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
 references use the `raw` namespace.
-The intra-module formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
+The module-level formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
 `DI003` provide `proceso` and `codigo_titular_riesgo`, which are written as
 `fproceso` and `codigo_titular` in the results. `DI001` is operation-level and
 has no holder field, so its failures are attributed to holders in `DI002` and
@@ -66,9 +69,9 @@ For local runs, set `SPARK_LOCAL_CORES` to limit Spark's worker threads (for
 example, `SPARK_LOCAL_CORES=2`); `SPARK_MASTER`, when set, takes precedence and
 is passed directly to `spark-submit`.
 
-The current expression language does not specify join conditions. A formula
-must therefore reference exactly one distinct table; multi-table formulas are
-rejected rather than cross-joined or joined using inferred keys. Python callers
+Aliased formulas may specify explicit `LEFT [OUTER] JOIN` or `INNER JOIN`
+clauses with an `ON` condition; every bound table must be joined exactly once.
+Record-level validation still does not allow multi-table joins. Python callers
 can use `run_formulas(spark, path)` with an existing `SparkSession` to persist
 the batch results. `run_validation(spark, id, expression)` remains a lower-level
 single-rule evaluator that returns a Spark DataFrame for internal use and tests.

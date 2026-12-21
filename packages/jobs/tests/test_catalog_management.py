@@ -65,6 +65,29 @@ class SparkCatalogTests(unittest.TestCase):
         with self.assertRaises(CatalogTableNotFoundError):
             SparkCatalog().drop_table("events", "modeled")
 
+    def test_truncate_table_deletes_rows_without_dropping_table(self):
+        session = Mock()
+        session.catalog.tableExists.return_value = True
+
+        SparkCatalog(session).truncate_table("events", "analytics.raw")
+
+        session.catalog.tableExists.assert_called_once_with(
+            "`iceberg_catalog`.`analytics`.`raw`.`events`"
+        )
+        session.sql.assert_called_once_with(
+            "DELETE FROM "
+            "`iceberg_catalog`.`analytics`.`raw`.`events` WHERE TRUE"
+        )
+
+    def test_truncate_missing_table_raises_without_running_delete(self):
+        session = Mock()
+        session.catalog.tableExists.return_value = False
+
+        with self.assertRaises(CatalogTableNotFoundError):
+            SparkCatalog(session).truncate_table("events", "modeled")
+
+        session.sql.assert_not_called()
+
     @patch("jobs.catalog.catalog_management.create_spark_connect_session")
     def test_write_rejects_unknown_mode_before_connecting(self, spark_session):
         with self.assertRaisesRegex(ValueError, "Unsupported write mode"):

@@ -1,0 +1,4 @@
+VALIDATION_ID;MODULE_ID;EXPRESSION
+ML001;I;WITH d AS T(DI002) CHECK d.directo_dispuesto_total >= 0 AND d.directo_vencido >= 0 AND d.directo_interes_mora >= 0 AND d.directo_disponible >= 0
+ML002;I;WITH i AS T(DI003) CHECK i.indirecto_dispuesto_total >= 0 AND i.indirecto_vencido >= 0 AND i.indirecto_interes_mora >= 0 AND i.indirecto_disponible >= 0
+ML003;I;WITH d AS T(DI002), o AS T(DI001) LEFT JOIN o ON d.codigo_entidad = o.codigo_entidad AND d.proceso = o.proceso AND d.codigo_operacion = o.codigo_operacion CHECK o.codigo_operacion IS NOT NULL

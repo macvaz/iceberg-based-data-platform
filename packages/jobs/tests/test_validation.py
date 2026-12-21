@@ -168,6 +168,53 @@ class ValidationRunnerTests(unittest.TestCase):
             },
         )
 
+    def test_attributes_di002_orphans_to_their_holders_using_all_operation_keys(self):
+        di002 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-matched", "holder-matched"),
+                ("ENT1", 202401, "op-orphan", "holder-orphan"),
+                ("ENT1", 202402, "op-cross-period", "holder-period"),
+                ("ENT2", 202401, "op-matched", "holder-entity"),
+            ],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "codigo_titular_riesgo",
+            ],
+        )
+        di001 = self.spark.createDataFrame(
+            [("ENT1", 202401, "op-matched")],
+            ["codigo_entidad", "proceso", "codigo_operacion"],
+        )
+        tables = {
+            "`iceberg_catalog`.`raw`.`DI002`": di002,
+            "`iceberg_catalog`.`raw`.`DI001`": di001,
+        }
+        expression = (
+            "WITH d AS T(DI002), o AS T(DI001) "
+            "LEFT JOIN o ON d.codigo_entidad = o.codigo_entidad "
+            "AND d.proceso = o.proceso "
+            "AND d.codigo_operacion = o.codigo_operacion "
+            "CHECK o.codigo_operacion IS NOT NULL"
+        )
+        with patch.object(
+            self.spark, "table", side_effect=lambda identifier: tables[identifier]
+        ):
+            result = run_validation(self.spark, "ML003", expression)
+
+        self.assertEqual(
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in result.collect()
+            },
+            {
+                (202401, "holder-orphan"): ["ML003"],
+                (202402, "holder-period"): ["ML003"],
+                (202401, "holder-entity"): ["ML003"],
+            },
+        )
+
     def test_rlike_validates_identifier_domain_patterns(self):
         dataframe = self.spark.createDataFrame(
             [
@@ -222,8 +269,8 @@ class ValidationRunnerTests(unittest.TestCase):
             run_validation(self.spark, "RULE-3", "T(orders).amount > 0").collect()
         self.assertEqual(self.local_spark.range(1).count(), 1)
 
-    def test_rejects_expressions_with_more_than_one_table(self):
-        with self.assertRaisesRegex(ValueError, "Multi-table validations"):
+    def test_rejects_multiple_table_aliases_without_explicit_join(self):
+        with self.assertRaisesRegex(ValueError, "Every table alias must be joined"):
             _expression_column(
                 "WITH a AS T(orders), b AS T(customers) CHECK a.customer_id = b.id"
             )
@@ -287,7 +334,7 @@ class ValidationRunnerTests(unittest.TestCase):
             / "jobs"
             / "validations"
             / "formulas"
-            / "intra-module.csv"
+            / "module-level.csv"
         )
         with formulas_path.open(newline="", encoding="utf-8") as formulas_file:
             formulas = list(DictReader(formulas_file, delimiter=";"))
