@@ -30,12 +30,12 @@ from jobs.catalog.spark_session import (
 )
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 
-SPARK_CATALOG = "lake"
+SPARK_CATALOG = "iceberg_catalog"
 REQUIRED_COLUMNS = ("VALIDATION_ID", "EXPRESSION")
 
 
 def create_spark_session() -> SparkSession:
-    """Connect to the Spark server that owns the ``lake`` catalog."""
+    """Connect to the Spark server that owns the ``iceberg_catalog`` catalog."""
     return _create_spark_connect_session(app_name="Running validations")
 
 

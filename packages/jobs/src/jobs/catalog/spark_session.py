@@ -8,7 +8,7 @@ import shlex
 from pyspark.sql import SparkSession
 
 ICEBERG_VERSION = "1.11.0"
-SPARK_CATALOG = "lake"
+SPARK_CATALOG = "iceberg_catalog"
 ICEBERG_PACKAGES = (
     f"org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:{ICEBERG_VERSION},"
     f"org.apache.iceberg:iceberg-aws-bundle:{ICEBERG_VERSION},"
@@ -65,7 +65,7 @@ def _configure_pyspark_submit_args(packages: str) -> None:
 def create_spark_session(
     app_name: str = "jobs", master: str | None = None
 ) -> SparkSession:
-    """Create a Spark session configured to access the ``lake`` catalog."""
+    """Create a Spark session configured to access the ``iceberg_catalog`` catalog."""
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
     _configure_pyspark_submit_args(ICEBERG_PACKAGES)
     builder = SparkSession.builder.appName(app_name)

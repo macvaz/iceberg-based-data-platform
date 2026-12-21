@@ -26,7 +26,9 @@ class MergeTests(unittest.TestCase):
     def test_build_merge_sql_uses_key_and_definition_columns(self):
         statement = build_merge_sql(self.definition, "incoming", "curated")
 
-        self.assertIn("MERGE INTO `lake`.`curated`.`aggregated_risk`", statement)
+        self.assertIn(
+            "MERGE INTO `iceberg_catalog`.`curated`.`aggregated_risk`", statement
+        )
         self.assertIn(
             f"ON `target`.`{IDENTIFICADOR_TITULAR}` = `source`.`{IDENTIFICADOR_TITULAR}` "
             f"AND `target`.`{FPROCESO}` = `source`.`{FPROCESO}`",
@@ -105,14 +107,18 @@ class MergeTests(unittest.TestCase):
             f"INNER JOIN (SELECT DISTINCT `{IDENTIFICADOR_TITULAR}`, `{FPROCESO}`",
             matching_statement,
         )
-        self.assertIn("MERGE INTO `lake`.`curated`.`aggregated_risk`", delete_statement)
+        self.assertIn(
+            "MERGE INTO `iceberg_catalog`.`curated`.`aggregated_risk`",
+            delete_statement,
+        )
         self.assertIn(
             f"USING (SELECT DISTINCT `{IDENTIFICADOR_TITULAR}`, `{FPROCESO}` FROM",
             delete_statement,
         )
         self.assertIn("WHEN MATCHED THEN DELETE", delete_statement)
         self.assertIn(
-            "INSERT INTO `lake`.`curated`.`aggregated_risk`", insert_statement
+            "INSERT INTO `iceberg_catalog`.`curated`.`aggregated_risk`",
+            insert_statement,
         )
         self.assertIn(
             f"SELECT `{IDENTIFICADOR_TITULAR}`, `{TIPO_PRODUCTO}`, `{FPROCESO}` FROM",

@@ -51,7 +51,7 @@ class ValidationRunnerTests(unittest.TestCase):
             result = run_validation(self.spark, "RULE-1", "T(orders).amount > 0")
 
         rows = result.collect()
-        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
         self.assertEqual(
             [(field.name, field.dataType) for field in result.schema.fields],
             [
@@ -132,9 +132,9 @@ class ValidationRunnerTests(unittest.TestCase):
             ],
         )
         tables = {
-            "`lake`.`curated`.`DI001`": di001,
-            "`lake`.`curated`.`DI002`": di002,
-            "`lake`.`curated`.`DI003`": di003,
+            "`iceberg_catalog`.`curated`.`DI001`": di001,
+            "`iceberg_catalog`.`curated`.`DI002`": di002,
+            "`iceberg_catalog`.`curated`.`DI003`": di003,
         }
         with patch.object(
             self.spark, "table", side_effect=lambda identifier: tables[identifier]
@@ -193,7 +193,7 @@ class ValidationRunnerTests(unittest.TestCase):
             )
 
         rows = result.collect()
-        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
         self.assertEqual(
             {
                 (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
@@ -237,7 +237,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 rows = results.collect()
 
         self.assertIsNone(result)
-        table.assert_called_once_with("`lake`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
         store_results.assert_called_once()
         self.assertEqual(
             {

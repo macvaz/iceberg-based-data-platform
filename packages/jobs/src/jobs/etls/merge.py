@@ -7,7 +7,7 @@ from uuid import uuid4
 from commons.datamodel.definitions import TableDefinition
 from pyspark.sql import DataFrame
 
-SPARK_CATALOG = "lake"
+SPARK_CATALOG = "iceberg_catalog"
 DEFAULT_NAMESPACE = "curated"
 
 

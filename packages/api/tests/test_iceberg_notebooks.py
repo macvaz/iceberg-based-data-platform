@@ -74,7 +74,7 @@ class IcebergNotebookTests(unittest.TestCase):
                 if path.name == "validation_engine.ipynb":
                     self.assertIn("run_formulas(spark, FORMULAS_CSV)", source)
                     self.assertIn("spark.stop()", source)
-                elif path.name == "validation_comet_benchmark.ipynb":
+                elif path.name == "comet_benchmark.ipynb":
                     self.assertIn("run_formulas(spark, FORMULAS_CSV)", source)
                     self.assertIn("benchmark_results", source)
                     self.assertIn("spark.comet.enabled", source)
@@ -85,11 +85,11 @@ class IcebergNotebookTests(unittest.TestCase):
                     self.assertNotIn('BENCHMARK_MODE = "baseline"', source)
                 elif path.name in {
                     "prepare_parquet_datasets.ipynb",
-                    "time_comparison_iceberg.ipynb",
+                    "iceberg_engine_benchmark.ipynb",
                 }:
                     self.assertIn("duckdb_runner.connect()", source)
                     self.assertIn("duckdb_runner.close()", source)
-                if path.name == "time_comparison_iceberg.ipynb":
+                if path.name == "iceberg_engine_benchmark.ipynb":
                     self.assertIn("duckdb_runner = DuckDBQuery()", source)
                     self.assertIn("duckdb_sql = (", source)
                     self.assertIn("connection.sql(duckdb_sql,", source)
@@ -100,7 +100,7 @@ class IcebergNotebookTests(unittest.TestCase):
                     self.assertIn(".select(COLUMNS)", source)
                     self.assertIn(".collect()", source)
                 for cell in cells:
-                    if path.name == "validation_comet_benchmark.ipynb":
+                    if path.name == "comet_benchmark.ipynb":
                         self.assertIsNone(cell["execution_count"])
                         self.assertEqual(cell["outputs"], [])
 

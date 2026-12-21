@@ -51,7 +51,7 @@ The CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each expression
 is a row-level predicate: rows where it evaluates to false or null contribute
 their validation ID to the holder/fproceso result. The job writes the grouped
 results to Iceberg and does not return detailed result rows to its caller.
-Tables are read from the configured `lake` Iceberg catalog; unqualified table
+Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
 references use the `curated` namespace.
 The intra-module formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
 `DI003` provide `proceso` and `codigo_titular_riesgo`, which are written as

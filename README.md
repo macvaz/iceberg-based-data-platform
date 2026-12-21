@@ -341,10 +341,10 @@ and validating data:
 | Notebook | What it covers |
 |---|---|
 | [`from_module_to_tables.ipynb`](notebooks/from_module_to_tables.ipynb) | Derives five Module I detail-table definitions from the CRG file layout, carries DI000 declaration context into each table, and illustrates recommended business keys. |
-| [`time_comparison_iceberg.ipynb`](notebooks/time_comparison_iceberg.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
+| [`iceberg_engine_benchmark.ipynb`](notebooks/iceberg_engine_benchmark.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/fproceso-level rule violations. |
-| [`validation_comet_benchmark.ipynb`](notebooks/validation_comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
+| [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
 
 The query and Parquet notebooks use the `curated.aggregated_risk` catalog entry
 and S3-backed storage. Their sample month and holder ID are set in the cells,
@@ -356,7 +356,7 @@ The validation notebook calls the existing `jobs` validation engine directly
 and configures a local Spark session with the Iceberg runtime jars. It requires
 Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
-`run_formulas()` overwrites `lake.curated.validation_results`; see
+`run_formulas()` overwrites `iceberg_catalog.curated.validation_results`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
 
 ### Validation engine benchmark: Apache DataFusion Comet
@@ -364,7 +364,7 @@ those jars. Start the local catalog and S3 services first. Its call to
 The full validation workload was benchmarked with the default
 `intra-module.csv` (13 rules) using `run_formulas()`. Each measured run reads
 the source Iceberg data, evaluates the rules, and waits for the overwrite of
-`lake.curated.validation_results` to complete. Each run produced 79
+`iceberg_catalog.curated.validation_results` to complete. Each run produced 79
 holder/fproceso result rows.
 
 | Spark mode | Run 1 | Run 2 | Run 3 | Mean |
@@ -397,7 +397,7 @@ held constant between modes rather than counted as a Comet-specific gain. See
 [Docker and S3 setup](docs/docker-setup.md#docker-and-s3-setup) for the opt-in
 Spark configuration.
 
-To repeat the comparison, use `notebooks/validation_comet_benchmark.ipynb` and
+To repeat the comparison, use `notebooks/comet_benchmark.ipynb` and
 the temporary Compose override described in
 [Docker and S3 setup](docs/docker-setup.md). Recreate the Spark service between
 modes; the notebook retains each mode's timings in its kernel for a side-by-side
@@ -452,7 +452,7 @@ uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --f
 uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 1000000 --seed 7
 
 # Ingestion
-uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i.txt --module I
+uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i.txt --module I --namespace staging
 
 # Data validation
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv

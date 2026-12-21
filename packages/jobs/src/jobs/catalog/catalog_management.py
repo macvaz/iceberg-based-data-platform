@@ -9,7 +9,7 @@ from pyspark.sql.functions import lit
 
 from jobs.catalog.spark_session import create_spark_connect_session
 
-SPARK_CATALOG = "lake"
+SPARK_CATALOG = "iceberg_catalog"
 
 
 def _quote_identifier(identifier: str) -> str:

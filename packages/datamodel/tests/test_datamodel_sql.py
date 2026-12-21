@@ -17,11 +17,13 @@ class IcebergSqlTests(unittest.TestCase):
             partition_columns=("fproceso",),
         )
 
-        ddl = create_table_ddl(definition, "curated.analytics", catalog="lake")
+        ddl = create_table_ddl(
+            definition, "curated.analytics", catalog="iceberg_catalog"
+        )
 
         self.assertEqual(
             ddl,
-            "CREATE TABLE IF NOT EXISTS `lake`.`curated`.`analytics`.`event``log` "
+            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`curated`.`analytics`.`event``log` "
             "(`fproceso` INT NOT NULL, `event_time` TIMESTAMP_LTZ NOT NULL, "
             "`event_name` STRING) USING iceberg PARTITIONED BY (`fproceso`)",
         )
@@ -49,8 +51,8 @@ class IcebergSqlTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            create_table_ddl(definition, "curated", catalog="lake"),
-            "CREATE TABLE IF NOT EXISTS `lake`.`curated`.`validation_results` "
+            create_table_ddl(definition, "curated", catalog="iceberg_catalog"),
+            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`curated`.`validation_results` "
             "(`fproceso` INT NOT NULL, `holder_id` STRING NOT NULL, "
             "`violated_validations` ARRAY<STRING> NOT NULL) USING iceberg",
         )

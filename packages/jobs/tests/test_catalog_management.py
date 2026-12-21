@@ -42,7 +42,9 @@ class SparkCatalogTests(unittest.TestCase):
         self.assertIn(
             "CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0]
         )
-        self.assertIn("`lake`.`curated`", spark.sql.call_args_list[0].args[0])
+        self.assertIn(
+            "`iceberg_catalog`.`curated`", spark.sql.call_args_list[0].args[0]
+        )
 
     @patch("jobs.catalog.catalog_management.create_spark_connect_session")
     def test_drop_missing_table_raises(self, spark_session):
@@ -71,7 +73,9 @@ class SparkCatalogTests(unittest.TestCase):
 
 class SparkSessionConfigurationTests(unittest.TestCase):
     @patch("jobs.catalog.spark_session.SparkSession")
-    def test_create_session_configures_lake_as_a_rest_catalog(self, spark_session):
+    def test_create_session_configures_iceberg_catalog_as_a_rest_catalog(
+        self, spark_session
+    ):
         builder = Mock()
         builder.appName.return_value = builder
         builder.config.return_value = builder
@@ -89,11 +93,13 @@ class SparkSessionConfigurationTests(unittest.TestCase):
 
         settings = dict(call.args for call in builder.config.call_args_list)
         self.assertEqual(
-            settings["spark.sql.catalog.lake"],
+            settings["spark.sql.catalog.iceberg_catalog"],
             "org.apache.iceberg.spark.SparkCatalog",
         )
-        self.assertEqual(settings["spark.sql.catalog.lake.type"], "rest")
-        self.assertEqual(settings["spark.sql.catalog.lake.uri"], "http://catalog.test")
+        self.assertEqual(settings["spark.sql.catalog.iceberg_catalog.type"], "rest")
+        self.assertEqual(
+            settings["spark.sql.catalog.iceberg_catalog.uri"], "http://catalog.test"
+        )
         self.assertIn(
             "--packages org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0,"
             "org.apache.iceberg:iceberg-aws-bundle:1.11.0",

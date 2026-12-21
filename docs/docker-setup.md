@@ -17,10 +17,10 @@ Open a Spark SQL session and check that the REST catalog is reachable:
 docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql
 ```
 
-At the `spark-sql` prompt, the `lake` catalog is available, for example:
+At the `spark-sql` prompt, the `iceberg_catalog` catalog is available, for example:
 
 ```sql
-SHOW NAMESPACES IN lake;
+SHOW NAMESPACES IN iceberg_catalog;
 ```
 
 Run a packaged job directly with Spark, using `SPARK_LOCAL_CORES` from `.env`:
@@ -44,7 +44,7 @@ YAML
 ```
 
 Start the baseline server with the override, then run the setup cell in
-`notebooks/validation_comet_benchmark.ipynb`. The notebook detects the connected
+`notebooks/comet_benchmark.ipynb`. The notebook detects the connected
 server mode; no notebook edits are needed:
 
 ```bash
@@ -140,7 +140,7 @@ Containers access SeaweedFS through `http://seaweedfs:8333`. Registered Iceberg 
 
 DuckDB reads tables by namespace and name through its attached Iceberg REST catalog, using the configured S3 credentials directly.
 
-The Spark `lake` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
+The Spark `iceberg_catalog` catalog uses `http://iceberg-catalog:8181` and the `s3://lakehouse/iceberg` warehouse. Spark receives the AWS-compatible credentials and region from `.env`; its Iceberg S3 client uses SeaweedFS with path-style access enabled.
 
 ## Bucket and identities
 
