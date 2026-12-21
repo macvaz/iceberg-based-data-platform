@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import reduce
 from operator import and_, or_
 from pathlib import Path
@@ -36,6 +37,22 @@ from jobs.validations.engine.parser import (
 
 SPARK_CATALOG = "iceberg_catalog"
 REQUIRED_COLUMNS = ("VALIDATION_ID", "EXPRESSION")
+RELATION_COLUMNS = ("RELATION_ID", "RELATION_EXPRESSION", "OWNER_ALIAS", "ATTRIBUTION")
+
+
+@dataclass(frozen=True)
+class _FormulaRule:
+    validation_id: str
+    expression: str
+    relation_id: str | None = None
+
+
+@dataclass(frozen=True)
+class _Relation:
+    relation_id: str
+    expression: ParsedExpression
+    owner_alias: str
+    attribution: str
 
 
 def create_spark_session() -> SparkSession:
@@ -83,8 +100,9 @@ def _compile(
     """Compile the parser's allowlisted expression tree to Spark Columns."""
     if isinstance(node, ColumnReference):
         attribute = node.attribute
-        if column_names is not None and node.alias is not None:
-            attribute = column_names[(node.alias, node.attribute)]
+        if column_names is not None:
+            source_name = node.alias if node.alias is not None else node.table
+            attribute = column_names.get((source_name, node.attribute), attribute)
         return col(_quote_identifier(attribute))
     if isinstance(node, Tree):
         name = str(node.data)
@@ -180,7 +198,15 @@ def run_validation(
 
 
 def load_formulas(formulas_csv: str | Path) -> list[tuple[str, str]]:
-    """Read and validate the shared semicolon-delimited formula format."""
+    """Read formulas as ID/expression pairs for record-level callers."""
+    return [
+        (rule.validation_id, rule.expression)
+        for rule in _load_formula_rules(formulas_csv)
+    ]
+
+
+def _load_formula_rules(formulas_csv: str | Path) -> list[_FormulaRule]:
+    """Read formulas, including optional relation references."""
     path = Path(formulas_csv)
     with path.open(newline="", encoding="utf-8") as formulas_file:
         reader = csv.DictReader(formulas_file, delimiter=";")
@@ -203,8 +229,55 @@ def load_formulas(formulas_csv: str | Path) -> list[tuple[str, str]]:
             raise ValueError(
                 f"Formula CSV line {line_number} requires VALIDATION_ID and EXPRESSION"
             )
-        formulas.append((validation_id, expression))
+        relation_id = (formula.get("RELATION_ID") or "").strip() or None
+        formulas.append(_FormulaRule(validation_id, expression, relation_id))
     return formulas
+
+
+def _load_relations(manifest_csv: str | Path) -> dict[str, _Relation]:
+    """Read and validate named, reusable join definitions."""
+    path = Path(manifest_csv)
+    with path.open(newline="", encoding="utf-8") as manifest_file:
+        reader = csv.DictReader(manifest_file, delimiter=";")
+        if reader.fieldnames is None:
+            raise ValueError(f"Relation manifest has no header: {path}")
+        missing = set(RELATION_COLUMNS) - set(reader.fieldnames)
+        if missing:
+            raise ValueError(
+                "Relation manifest is missing required column(s): "
+                f"{', '.join(sorted(missing))}"
+            )
+        rows = list(reader)
+
+    relations: dict[str, _Relation] = {}
+    for line_number, row in enumerate(rows, start=2):
+        relation_id = (row.get("RELATION_ID") or "").strip()
+        expression = (row.get("RELATION_EXPRESSION") or "").strip()
+        owner_alias = (row.get("OWNER_ALIAS") or "").strip()
+        attribution = (row.get("ATTRIBUTION") or "").strip()
+        if not all((relation_id, expression, owner_alias, attribution)):
+            raise ValueError(
+                f"Relation manifest line {line_number} requires "
+                "RELATION_ID, RELATION_EXPRESSION, OWNER_ALIAS, and ATTRIBUTION"
+            )
+        if relation_id in relations:
+            raise ValueError(f"Duplicate relation ID: {relation_id}")
+        if attribution not in {"holder", "operation"}:
+            raise ValueError(
+                f"Unsupported attribution for relation {relation_id}: {attribution}"
+            )
+        parsed = parse_expression(expression)
+        aliases = {alias for alias, _ in parsed.bindings}
+        if owner_alias not in aliases:
+            raise ValueError(
+                f"Relation {relation_id} has unknown owner alias: {owner_alias}"
+            )
+        relations[relation_id] = _Relation(
+            relation_id, parsed, owner_alias, attribution
+        )
+    if not relations:
+        raise ValueError(f"Relation manifest contains no relations: {path}")
+    return relations
 
 
 def split_record_level(
@@ -240,11 +313,30 @@ def split_record_level(
     return dataframe.where(passes), dataframe.where(~passes)
 
 
-def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> DataFrame:
+def _run_rules(
+    spark: SparkSession,
+    formulas: Sequence[tuple[str, str] | _FormulaRule],
+    relations: dict[str, _Relation] | None = None,
+) -> DataFrame:
     """Evaluate rules together, sharing one table scan per source table."""
     rules_by_table: dict[tuple[str, str], list[tuple[str, Column]]] = {}
     joined_rules = []
-    for validation_id, expression in formulas:
+    relation_rules: list[tuple[str, str, str]] = []
+    for formula in formulas:
+        if isinstance(formula, _FormulaRule):
+            validation_id, expression, relation_id = (
+                formula.validation_id,
+                formula.expression,
+                formula.relation_id,
+            )
+        else:
+            validation_id, expression = formula
+            relation_id = None
+        if relation_id is not None:
+            if relations is None or relation_id not in relations:
+                raise ValueError(f"Unknown relation ID: {relation_id}")
+            relation_rules.append((validation_id, expression, relation_id))
+            continue
         parsed, predicate = _expression_column(expression)
         if len(parsed.bindings) > 1:
             joined_rules.append((validation_id, parsed))
@@ -439,6 +531,74 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
             )
         )
 
+    relation_frames: dict[
+        str, tuple[DataFrame, dict[tuple[str, str], str], _Relation, dict[str, str]]
+    ] = {}
+    for validation_id, expression, relation_id in relation_rules:
+        relation = relations[relation_id]
+        if relation_id not in relation_frames:
+            relation_frames[relation_id] = _build_relation_frame(spark, relation)
+        joined, column_names, relation, owner_columns = relation_frames[relation_id]
+        parsed = parse_expression(expression)
+        references = list(
+            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+        )
+        for reference in references:
+            if (reference.table, reference.attribute) not in column_names:
+                raise ValueError(
+                    f"Relation {relation_id} does not provide "
+                    f"{reference.schema}.{reference.table}.{reference.attribute}"
+                )
+        predicate = _as_column(_compile(parsed.expression, column_names))
+        violation = ~coalesce(predicate, lit(False))
+        owner_process = owner_columns.get("fproceso") or owner_columns.get("proceso")
+        if owner_process is None:
+            raise ValueError(
+                f"Relation {relation_id} owner must contain 'fproceso' or 'proceso'"
+            )
+        owner_source = next(
+            table
+            for alias, table in relation.expression.bindings
+            if alias == relation.owner_alias
+        )
+        process_column = (
+            "fproceso"
+            if owner_process == "fproceso"
+            else "proceso"
+        )
+        if relation.attribution == "holder":
+            holder = owner_columns.get("codigo_titular") or owner_columns.get(
+                "codigo_titular_riesgo"
+            )
+            if holder is None:
+                raise ValueError(
+                    f"Relation {relation_id} owner must contain a holder column"
+                )
+            result_holder = col(_quote_identifier(holder))
+        else:
+            entity = owner_columns.get("codigo_entidad")
+            operation = owner_columns.get("codigo_operacion")
+            if entity is None or operation is None:
+                raise ValueError(
+                    f"Relation {relation_id} owner must contain "
+                    "'codigo_entidad' and 'codigo_operacion'"
+                )
+            result_holder = concat(
+                lit("__operation__:"),
+                col(_quote_identifier(entity)).cast("string"),
+                lit(":"),
+                col(_quote_identifier(operation)).cast("string"),
+            )
+        failures.append(
+            joined.where(violation).select(
+                col(_quote_identifier(owner_process))
+                .cast("int")
+                .alias("fproceso"),
+                result_holder.alias("codigo_titular"),
+                array(lit(validation_id)).alias("validaciones_incumplidas"),
+            )
+        )
+
     if not failures:
         raise ValueError("A validation batch must contain at least one rule")
     combined = failures[0]
@@ -452,10 +612,49 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
     )
 
 
+def _build_relation_frame(
+    spark: SparkSession, relation: _Relation
+) -> tuple[DataFrame, dict[tuple[str, str], str], _Relation, dict[str, str]]:
+    """Build one joined relation and resolve its columns to internal names."""
+    column_names: dict[tuple[str, str], str] = {}
+    sources: dict[str, DataFrame] = {}
+    owner_columns: dict[str, str] = {}
+    next_column = 0
+    for alias, (schema, table) in relation.expression.bindings:
+        source = spark.table(_table_identifier(schema, table))
+        selections = []
+        for source_column in source.columns:
+            internal_name = f"_relation_column_{next_column}"
+            next_column += 1
+            column_names[(alias, source_column)] = internal_name
+            column_names[(table, source_column)] = internal_name
+            if alias == relation.owner_alias:
+                owner_columns[source_column] = internal_name
+            selections.append(
+                col(_quote_identifier(source_column)).alias(internal_name)
+            )
+        sources[alias] = source.select(*selections)
+
+    first_alias = relation.expression.bindings[0][0]
+    joined = sources[first_alias]
+    for join in relation.expression.joins:
+        joined = joined.join(
+            sources[join.alias],
+            _as_column(_compile(join.condition, column_names)),
+            how=join.kind,
+        )
+    return joined, column_names, relation, owner_columns
+
+
 def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
     """Run a formula batch and replace the modeled validation results table."""
-    formulas = load_formulas(formulas_csv)
-    store_results(spark, _run_rules(spark, formulas))
+    formulas_path = Path(formulas_csv)
+    formulas = _load_formula_rules(formulas_path)
+    relations = None
+    if any(formula.relation_id for formula in formulas):
+        manifest = formulas_path.with_name(f"{formulas_path.stem}-relations.csv")
+        relations = _load_relations(manifest)
+    store_results(spark, _run_rules(spark, formulas, relations))
 
 
 def store_results(spark: SparkSession, results: DataFrame) -> None:

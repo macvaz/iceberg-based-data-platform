@@ -28,6 +28,7 @@ def generate_fixed_width_file(
     entity: str,
     risk_records: int | None = None,
     detail_counts: Mapping[str, int] | None = None,
+    wrong_records: int = 0,
     seed: int | None = None,
     spark: SparkSession | None = None,
 ) -> str:
@@ -37,6 +38,7 @@ def generate_fixed_width_file(
     groups to generate. By default, one group is generated. When
     ``detail_counts`` is supplied, omitted detail types have a count of zero,
     except DI001, which is included for each requested ``risk_records`` group.
+    ``wrong_records`` adds that many unmatched records of each detail type.
     Spark writes a single part file under
     ``staging/input/entidad/<entity>/modulo/<module>/``.
     """
@@ -59,7 +61,7 @@ def generate_fixed_width_file(
         module_label = module_label[len("modulo_") :]
     output_directory = f"modulo/{module_label.lower()}"
 
-    counts = _validated_detail_counts(detail_counts, risk_records)
+    counts = _validated_detail_counts(detail_counts, risk_records, wrong_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
     destination = (
@@ -67,7 +69,7 @@ def generate_fixed_width_file(
     )
 
     (
-        _module_i_dataframe(session, counts, seed, entity)
+        _module_i_dataframe(session, counts, seed, entity, wrong_records)
         .orderBy("sequence")
         .coalesce(1)
         .select("value")
@@ -80,7 +82,15 @@ def generate_fixed_width_file(
 def _validated_detail_counts(
     detail_counts: Mapping[str, int] | None,
     risk_records: int | None,
+    wrong_records: int = 0,
 ) -> dict[str, int]:
+    if (
+        isinstance(wrong_records, bool)
+        or not isinstance(wrong_records, int)
+        or wrong_records < 0
+    ):
+        raise ValueError("wrong_records must be a non-negative integer")
+
     counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
     if detail_counts is None:
         counts["DI001"] = 1
@@ -116,6 +126,8 @@ def _validated_detail_counts(
                 "one DI001, DI002, and DI003 record"
             )
         counts["DI001"] = counts["DI002"] = counts["DI003"] = risk_records
+    for record_type in MODULE_I_DETAIL_RECORD_TYPES:
+        counts[record_type] += wrong_records
     return counts
 
 
@@ -124,13 +136,22 @@ def _module_i_dataframe(
     detail_counts: Mapping[str, int],
     seed: int | None,
     entity: str,
+    wrong_records: int = 0,
 ) -> DataFrame:
     """Build ordered record lines as Spark expressions, without driver rows."""
     sequence_start = 1
-    record_type_ranges: list[tuple[str, int, int]] = []
+    record_type_ranges: list[tuple[str, int, int, int]] = []
     for record_type in MODULE_I_DETAIL_RECORD_TYPES:
-        sequence_end = sequence_start + detail_counts.get(record_type, 0)
-        record_type_ranges.append((record_type, sequence_start, sequence_end))
+        record_count = detail_counts.get(record_type, 0)
+        sequence_end = sequence_start + record_count
+        record_type_ranges.append(
+            (
+                record_type,
+                sequence_start,
+                sequence_end,
+                max(0, record_count - wrong_records),
+            )
+        )
         sequence_start = sequence_end
     trailer_sequence = sequence_start
     total_records = trailer_sequence + 1
@@ -144,8 +165,15 @@ def _module_i_dataframe(
         "record_type",
         _record_type_expression(record_type_ranges, trailer_sequence),
     )
-    record_starts = {record_type: start for record_type, start, _ in record_type_ranges}
+    record_starts = {
+        record_type: start for record_type, start, _, _ in record_type_ranges
+    }
     operation_count = detail_counts.get("DI001", 0)
+    matched_operation_count = max(0, operation_count - wrong_records)
+    matched_counts = {
+        record_type: matched_count
+        for record_type, _, _, matched_count in record_type_ranges
+    }
 
     line_by_type = None
     record_types = (
@@ -156,11 +184,25 @@ def _module_i_dataframe(
     for record_index, record_type in enumerate(record_types):
         operation_index = None
         if record_type in {"DI001", "DI002", "DI003"}:
-            operation_index = F.col("id") - record_starts[record_type]
-            if record_type in {"DI002", "DI003"} and operation_count:
-                # Pair risk details by ordinal; cycle when there are more risks
-                # than DI001 operations so every risk detail references one.
-                operation_index = F.pmod(operation_index, F.lit(operation_count))
+            local_index = F.col("id") - record_starts[record_type]
+            matched_count = matched_counts[record_type]
+            if record_type == "DI001":
+                operation_index = local_index
+            else:
+                # Matched risks reuse the corresponding DI001 operation code.
+                # The appended wrong records use indexes beyond the matched
+                # DI001 range, so they cannot resolve to a DI001 in this file.
+                matched_index = (
+                    F.pmod(local_index, F.lit(matched_operation_count))
+                    if matched_operation_count
+                    else local_index
+                )
+                unmatched_index = (
+                    local_index - F.lit(matched_count) + F.lit(operation_count)
+                )
+                operation_index = F.when(
+                    local_index < matched_count, matched_index
+                ).otherwise(unmatched_index)
         fields = sorted(
             (field for field in MODULE_I_FIELDS if field.record_type == record_type),
             key=lambda field: field.start_position,
@@ -191,11 +233,11 @@ def _module_i_dataframe(
 
 
 def _record_type_expression(
-    detail_ranges: list[tuple[str, int, int]],
+    detail_ranges: list[tuple[str, int, int, int]],
     trailer_sequence: int,
 ):
     expression = F.when(F.col("id") == 0, F.lit(MODULE_I_HEADER_RECORD_TYPE))
-    for record_type, start, end in detail_ranges:
+    for record_type, start, end, _ in detail_ranges:
         if start < end:
             expression = expression.when(
                 (F.col("id") >= start) & (F.col("id") < end),

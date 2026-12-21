@@ -5,8 +5,11 @@ from unittest.mock import Mock, patch
 
 from jobs.validations.engine.validation import (
     _expression_column,
+    _load_formula_rules,
+    _load_relations,
     _run_rules,
     create_spark_session,
+    load_formulas,
     run_formulas,
     run_validation,
     store_results,
@@ -306,6 +309,110 @@ class ValidationRunnerTests(unittest.TestCase):
             {
                 (202401, "holder-1"): ["R1"],
                 (202402, "holder-2"): ["R1", "R2"],
+            },
+        )
+
+    def test_loads_named_relations_and_keeps_load_formulas_pair_contract(self):
+        formulas_path = (
+            Path(__file__).parents[1]
+            / "src"
+            / "jobs"
+            / "validations"
+            / "formulas"
+            / "module-level.csv"
+        )
+        formulas = _load_formula_rules(formulas_path)
+        relations = _load_relations(formulas_path.with_name("module-level-relations.csv"))
+
+        self.assertEqual(
+            [(rule.validation_id, rule.relation_id) for rule in formulas if rule.relation_id],
+            [
+                ("ML003", "direct"),
+                ("ML003", "indirect"),
+                ("ML003", "operation_has_holder"),
+            ],
+        )
+        self.assertEqual(
+            set(relations),
+            {"direct", "indirect", "operation_has_holder"},
+        )
+        self.assertEqual(
+            [(validation_id, expression) for validation_id, expression in load_formulas(formulas_path)],
+            [(rule.validation_id, rule.expression) for rule in formulas],
+        )
+
+    def test_module_relations_attribute_orphans_and_missing_coverage_at_correct_grains(self):
+        formulas_path = (
+            Path(__file__).parents[1]
+            / "src"
+            / "jobs"
+            / "validations"
+            / "formulas"
+            / "module-level.csv"
+        )
+        di001 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-direct"),
+                ("ENT1", 202401, "op-indirect"),
+                ("ENT1", 202401, "op-uncovered"),
+            ],
+            ["codigo_entidad", "proceso", "codigo_operacion"],
+        )
+        di002 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-direct", "holder-direct", 1, 1, 1, 1),
+                ("ENT1", 202401, "op-direct-orphan", "holder-direct-orphan", 1, 1, 1, 1),
+            ],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "codigo_titular_riesgo",
+                "directo_dispuesto_total",
+                "directo_vencido",
+                "directo_interes_mora",
+                "directo_disponible",
+            ],
+        )
+        di003 = self.spark.createDataFrame(
+            [
+                ("ENT1", 202401, "op-indirect", "holder-indirect", 1, 1, 1, 1),
+                ("ENT1", 202401, "op-indirect-orphan", "holder-indirect-orphan", 1, 1, 1, 1),
+            ],
+            [
+                "codigo_entidad",
+                "proceso",
+                "codigo_operacion",
+                "codigo_titular_riesgo",
+                "indirecto_dispuesto_total",
+                "indirecto_vencido",
+                "indirecto_interes_mora",
+                "indirecto_disponible",
+            ],
+        )
+        tables = {
+            "`iceberg_catalog`.`raw`.`DI001`": di001,
+            "`iceberg_catalog`.`raw`.`DI002`": di002,
+            "`iceberg_catalog`.`raw`.`DI003`": di003,
+        }
+        with (
+            patch.object(
+                self.spark, "table", side_effect=lambda identifier: tables[identifier]
+            ),
+            patch("jobs.validations.engine.validation.store_results") as store_results,
+        ):
+            run_formulas(self.spark, formulas_path)
+            result = store_results.call_args.args[1]
+
+        self.assertEqual(
+            {
+                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                for row in result.collect()
+            },
+            {
+                (202401, "holder-direct-orphan"): ["ML003"],
+                (202401, "holder-indirect-orphan"): ["ML003"],
+                (202401, "__operation__:ENT1:op-uncovered"): ["ML003"],
             },
         )
 

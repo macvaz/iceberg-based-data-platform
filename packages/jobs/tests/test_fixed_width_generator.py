@@ -167,6 +167,41 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         self.assertEqual(codes_by_type["DI002"], codes_by_type["DI001"])
         self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
 
+    def test_wrong_records_are_unmatched_for_each_detail_type(self):
+        rows = _module_i_dataframe(
+            self.spark,
+            {"DI001": 3, "DI002": 3, "DI003": 3},
+            seed=11,
+            entity="1234",
+            wrong_records=1,
+        ).orderBy("sequence").collect()
+        operation_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type == "DI001" and field.field_name == "codigo_operacion"
+        )
+
+        codes_by_type = {
+            record_type: [
+                row.value[
+                    operation_field.start_position - 1 : operation_field.end_position
+                ].strip()
+                for row in rows
+                if row.value.startswith(record_type)
+            ]
+            for record_type in ("DI001", "DI002", "DI003")
+        }
+
+        self.assertEqual(len(codes_by_type["DI001"]), 3)
+        self.assertEqual(len(codes_by_type["DI002"]), 3)
+        self.assertEqual(len(codes_by_type["DI003"]), 3)
+        self.assertEqual(codes_by_type["DI002"][:2], codes_by_type["DI001"][:2])
+        self.assertEqual(codes_by_type["DI003"][:2], codes_by_type["DI001"][:2])
+        self.assertNotIn(codes_by_type["DI001"][2], codes_by_type["DI002"])
+        self.assertNotIn(codes_by_type["DI001"][2], codes_by_type["DI003"])
+        self.assertNotIn(codes_by_type["DI002"][2], codes_by_type["DI001"])
+        self.assertNotIn(codes_by_type["DI003"][2], codes_by_type["DI001"])
+
     def test_million_record_counts_use_a_compact_spark_range(self):
         counts = {
             "DI001": 1_000_000,
@@ -238,6 +273,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             },
             1,
             "1234",
+            0,
         )
         dataframe.orderBy.assert_called_once_with("sequence")
         ordered.coalesce.assert_called_once_with(1)
@@ -299,6 +335,26 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             _validated_detail_counts(None, risk_records=4),
             {"DI001": 4, "DI002": 4, "DI003": 4},
         )
+
+    def test_wrong_records_add_to_each_detail_type(self):
+        from jobs.data_generator.fixed_width import _validated_detail_counts
+
+        self.assertEqual(
+            _validated_detail_counts(None, risk_records=2, wrong_records=1),
+            {"DI001": 3, "DI002": 3, "DI003": 3},
+        )
+
+    def test_wrong_records_must_be_a_non_negative_integer(self):
+        from jobs.data_generator.fixed_width import _validated_detail_counts
+
+        for wrong_records in (-1, True, 1.5):
+            with (
+                self.subTest(wrong_records=wrong_records),
+                self.assertRaisesRegex(ValueError, "wrong_records"),
+            ):
+                _validated_detail_counts(
+                    None, risk_records=1, wrong_records=wrong_records
+                )
 
     def test_risk_records_require_matching_explicit_di001_count(self):
         from jobs.data_generator.fixed_width import _validated_detail_counts

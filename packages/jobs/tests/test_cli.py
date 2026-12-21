@@ -162,6 +162,8 @@ class EtlCliTests(unittest.TestCase):
                 "I",
                 "--records",
                 "10",
+                "--wrong-records",
+                "3",
                 "--seed",
                 "7",
             ]
@@ -173,6 +175,7 @@ class EtlCliTests(unittest.TestCase):
             "I",
             entity="1234",
             risk_records=10,
+            wrong_records=3,
             seed=7,
         )
 

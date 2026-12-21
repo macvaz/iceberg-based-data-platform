@@ -37,7 +37,7 @@ dependency.
 The `validate-modules` command evaluates the built-in module-level formula CSV
 against its referenced Spark/Iceberg tables and replaces
 `modeled.resultado_validaciones` with one row per failing
-`(fproceso, codigo_titular)`.
+`(fproceso, codigo_titular)` or uncovered operation.
 Each row contains the IDs of the rules violated by that holder in that month.
 Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
@@ -50,21 +50,29 @@ If this run fails with a Comet native memory error such as
 `Additional allocation failed for ExternalSorterMerge`, switch the Spark
 Connect server to `baseline` mode before retrying; see `docs/docker-setup.md`.
 
-The CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each expression
-is a row-level predicate: rows where it evaluates to false or null contribute
-their validation ID to the holder/fproceso result. The job writes the grouped
-results to Iceberg and does not return detailed result rows to its caller.
+The formula CSV must contain `VALIDATION_ID` and `EXPRESSION` columns. Each
+expression is a row-level predicate: rows where it evaluates to false or null
+contribute their validation ID to the result. An optional `RELATION_ID` column
+references a named join in a sibling `<formula-stem>-relations.csv` manifest.
+The manifest contains `RELATION_ID`, `RELATION_EXPRESSION`, `OWNER_ALIAS`, and
+`ATTRIBUTION` (`holder` or `operation`). Relation expressions define reusable
+joins; formulas referencing them are checked against the joined rows and
+failures are attributed to the designated owner. The job writes grouped results
+to Iceberg and does not return detailed result rows to its caller.
 Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
 references use the `raw` namespace.
 The module-level formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
 `DI003` provide `proceso` and `codigo_titular_riesgo`, which are written as
 `fproceso` and `codigo_titular` in the results. `DI001` is operation-level and
-has no holder field, so its failures are attributed to holders in `DI002` and
-`DI003` by matching `codigo_entidad`, `proceso`, and `codigo_operacion`.
-Operation failures without a matching holder record do not appear in this
-holder-level output. A validation ID may appear on multiple source tables to
-express one rule across record types. Their `MODULE_ID` is `I`; the register
-type is specified by the table referenced in the expression.
+has no holder field. The Module I `ML003` relations enforce coverage in both
+directions by matching `codigo_entidad`, `proceso`, and `codigo_operacion`:
+orphan `DI002`/`DI003` rows are attributed to their holders, while uncovered
+`DI001` operations are attributed at operation grain when neither holder table
+has a match. Since the result schema has no operation-key column, the latter
+use `codigo_titular` values of the form
+`__operation__:<codigo_entidad>:<codigo_operacion>`. `DI002` or `DI003` coverage
+is sufficient. A validation ID may appear on multiple relations to express one
+rule across record types. Module-level formulas have `MODULE_ID` `I`.
 For local runs, set `SPARK_LOCAL_CORES` to limit Spark's worker threads (for
 example, `SPARK_LOCAL_CORES=2`); `SPARK_MASTER`, when set, takes precedence and
 is passed directly to `spark-submit`.

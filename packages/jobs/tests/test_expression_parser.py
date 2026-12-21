@@ -16,38 +16,49 @@ FORMULAS_PATH = (
     / "formulas"
     / "module-level.csv"
 )
+RELATIONS_PATH = FORMULAS_PATH.with_name("module-level-relations.csv")
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_module_level_rules_include_di002_operation_referential_integrity(self):
+    def test_module_level_integrity_rules_reference_named_relations(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
-        rule = next(rule for rule in rules if rule["VALIDATION_ID"] == "ML003")
-        self.assertEqual(rule["MODULE_ID"], "I")
-        parsed = parse_expression(rule["EXPRESSION"])
+        integrity_rules = [
+            rule for rule in rules if rule["VALIDATION_ID"] == "ML003"
+        ]
         self.assertEqual(
-            parsed.bindings,
-            (("d", ("raw", "DI002")), ("o", ("raw", "DI001"))),
+            {rule["RELATION_ID"] for rule in integrity_rules},
+            {"direct", "indirect", "operation_has_holder"},
         )
-        self.assertEqual(len(parsed.joins), 1)
-        join_columns = {
-            (reference.alias, reference.attribute)
-            for reference in parsed.joins[0].condition.scan_values(
-                lambda value: isinstance(value, ColumnReference)
-            )
-        }
-        self.assertEqual(
-            join_columns,
-            {
-                ("d", "codigo_entidad"),
-                ("d", "proceso"),
-                ("d", "codigo_operacion"),
-                ("o", "codigo_entidad"),
-                ("o", "proceso"),
-                ("o", "codigo_operacion"),
-            },
-        )
+        self.assertTrue(all(rule["MODULE_ID"] == "I" for rule in integrity_rules))
+
+        with RELATIONS_PATH.open(newline="", encoding="utf-8") as relations_file:
+            relations = {
+                row["RELATION_ID"]: row
+                for row in csv.DictReader(relations_file, delimiter=";")
+            }
+
+        self.assertEqual(set(relations), {"direct", "indirect", "operation_has_holder"})
+        for relation_id, relation in relations.items():
+            with self.subTest(relation_id=relation_id):
+                parsed = parse_expression(relation["RELATION_EXPRESSION"])
+                self.assertEqual(len(parsed.joins), 2 if relation_id == "operation_has_holder" else 1)
+                join_columns = {
+                    (reference.alias, reference.attribute)
+                    for join in parsed.joins
+                    for reference in join.condition.scan_values(
+                        lambda value: isinstance(value, ColumnReference)
+                    )
+                }
+                self.assertEqual(
+                    {attribute for _, attribute in join_columns},
+                    {"codigo_entidad", "proceso", "codigo_operacion"},
+                )
+                self.assertEqual(
+                    relation["ATTRIBUTION"],
+                    "operation" if relation_id == "operation_has_holder" else "holder",
+                )
 
     def test_table_reference_defaults_to_raw_schema(self):
         parsed = parse_expression("T(riesgo_agregado).fproceso >= 202601")

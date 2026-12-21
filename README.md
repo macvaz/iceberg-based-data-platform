@@ -450,8 +450,8 @@ uv run --package jobs jobs drop-table riesgo_agregado --namespace exposed
 uv run --package jobs jobs truncate raw
 
 # Data generation
-uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 5000000 --seed 7
-uv run --package jobs jobs generate-fixed-width --entity 0021 --module I --records 5000000 --seed 100
+uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 5000000 --wrong-records 200 --seed 1
+uv run --package jobs jobs generate-fixed-width --entity 2100 --module I --records 5000000 --wrong-records 200 --seed 100
 
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest

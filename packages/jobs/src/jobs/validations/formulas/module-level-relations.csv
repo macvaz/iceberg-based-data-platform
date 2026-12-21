@@ -1,0 +1,4 @@
+RELATION_ID;RELATION_EXPRESSION;OWNER_ALIAS;ATTRIBUTION
+direct;WITH d AS T(DI002), o AS T(DI001) LEFT JOIN o ON d.codigo_entidad = o.codigo_entidad AND d.proceso = o.proceso AND d.codigo_operacion = o.codigo_operacion CHECK TRUE;d;holder
+indirect;WITH i AS T(DI003), o AS T(DI001) LEFT JOIN o ON i.codigo_entidad = o.codigo_entidad AND i.proceso = o.proceso AND i.codigo_operacion = o.codigo_operacion CHECK TRUE;i;holder
+operation_has_holder;WITH o AS T(DI001), d AS T(DI002), i AS T(DI003) LEFT JOIN d ON o.codigo_entidad = d.codigo_entidad AND o.proceso = d.proceso AND o.codigo_operacion = d.codigo_operacion LEFT JOIN i ON o.codigo_entidad = i.codigo_entidad AND o.proceso = i.proceso AND o.codigo_operacion = i.codigo_operacion CHECK TRUE;o;operation

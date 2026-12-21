@@ -99,6 +99,16 @@ def _parser() -> argparse.ArgumentParser:
             "one DI001 record is also generated."
         ),
     )
+    fixed_width.add_argument(
+        "--wrong-records",
+        type=int,
+        default=0,
+        metavar="COUNT",
+        help=(
+            "Number of unmatched DI001, DI002, and DI003 records to generate "
+            "for each record type."
+        ),
+    )
     fixed_width.add_argument("--seed", type=int)
 
     ingest = commands.add_parser(
@@ -202,6 +212,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.module,
             entity=args.entity,
             risk_records=args.records,
+            wrong_records=args.wrong_records,
             seed=args.seed,
         )
         print(f"Wrote fixed-width records to {destination}")
