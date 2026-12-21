@@ -454,7 +454,7 @@ uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --recor
 # Ingestion
 uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i.txt --module I --namespace staging
 
-# Data validation
+# Validating staging tables
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 
 # Data updates

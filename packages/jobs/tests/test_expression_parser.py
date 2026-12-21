@@ -34,12 +34,12 @@ class ExpressionParserTests(unittest.TestCase):
                 {
                     "VALIDATION_ID": "AR001",
                     "MODULE_ID": "I",
-                    "EXPRESSION": "T(DI002).proceso BETWEEN 201001 AND 209912",
+                    "EXPRESSION": "T(staging.DI002).proceso BETWEEN 201001 AND 209912",
                 },
                 {
                     "VALIDATION_ID": "AR001",
                     "MODULE_ID": "I",
-                    "EXPRESSION": "T(DI003).proceso BETWEEN 201001 AND 209912",
+                    "EXPRESSION": "T(staging.DI003).proceso BETWEEN 201001 AND 209912",
                 },
             ],
         )
@@ -136,10 +136,14 @@ class ExpressionParserTests(unittest.TestCase):
                         lambda value: isinstance(value, ColumnReference)
                     )
                 )
-                self.assertEqual(len({reference.table for reference in references}), 1)
+                self.assertEqual(
+                    len({(reference.schema, reference.table) for reference in references}),
+                    1,
+                )
                 table = tables[references[0].table]
                 column_names = {column.name for column in table.columns}
                 for reference in references:
+                    self.assertEqual(reference.schema, "staging")
                     self.assertEqual(reference.table, table.name)
                     self.assertIn(reference.attribute, column_names)
                     referenced_fields.add((reference.table, reference.attribute))
