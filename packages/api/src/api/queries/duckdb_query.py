@@ -91,7 +91,7 @@ class DuckDBQuery:
         column_values: dict[str, object],
         fields: list[str] | None,
         limit: int | None,
-        namespace: str = "curated",
+        namespace: str = "exposed",
     ) -> tuple[list[tuple[Any, ...]], list[str], float]:
         """Filter and project a catalog table, returning native Python rows."""
         with self._connection_lock:
@@ -121,3 +121,28 @@ class DuckDBQuery:
             rows = result.fetchall()
             elapsed = time.perf_counter() - started_at
             return rows, columns, elapsed
+
+    def list_tables(self, namespace: str | None = None) -> list[str]:
+        """List tables actually present in the attached catalog.
+
+        When a namespace is specified, return unqualified names from that
+        namespace. Otherwise, return namespace-qualified names across the catalog.
+        """
+        with self._connection_lock:
+            connection = self._get_connection()
+            namespace_filter = ""
+            parameters: list[str] = []
+            if namespace is not None:
+                namespace_filter = "AND table_schema = ? "
+                parameters.append(namespace)
+            rows = connection.execute(
+                "SELECT table_schema, table_name "
+                "FROM information_schema.tables "
+                "WHERE table_catalog = 'iceberg_catalog' "
+                f"{namespace_filter}"
+                "ORDER BY table_schema, table_name",
+                parameters,
+            ).fetchall()
+            if namespace is not None:
+                return [row[1] for row in rows]
+            return [f"{row[0]}.{row[1]}" for row in rows]

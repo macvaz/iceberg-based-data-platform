@@ -32,15 +32,15 @@ _HEADER_FIELDS = {
 def ingest_module_i(
     source: str,
     *,
-    namespace: str = "curated",
+    namespace: str = "modeled",
     mode: str = "append",
     spark: SparkSession | None = None,
     catalog: SparkCatalog | None = None,
 ) -> dict[str, int]:
-    """Read a Module I text file and write its detail/header records to Iceberg.
+    """Read a Module I text file and write its detail records to Iceberg.
 
     The DI000 header supplies ``codigo_entidad`` and ``proceso`` for detail
-    tables. Its declaration metadata is also copied to the ZI990 trailer row.
+    tables. The ZI990 trailer is validated but is not ingested as a table.
     """
     if mode not in {"append", "overwrite", "create"}:
         raise ValueError(f"Unsupported write mode: {mode}")
@@ -84,11 +84,6 @@ def ingest_module_i(
         if counts[record_type]:
             destination.write(record_type, namespace, frame, mode=mode)
 
-    trailer = _parse_record(
-        lines, MODULE_I_TRAILER_RECORD_TYPE, header=header
-    )
-    counts[MODULE_I_TRAILER_RECORD_TYPE] = trailer.count()
-    destination.write(MODULE_I_TRAILER_RECORD_TYPE, namespace, trailer, mode=mode)
     return counts
 
 
@@ -115,7 +110,7 @@ def _parse_record(
     *,
     header: Mapping[str, object] | None = None,
 ) -> DataFrame:
-    """Parse one record type and order output columns by its table definition."""
+    """Parse one detail record type and order columns by its table definition."""
     fields = {
         field.field_name: field
         for field in MODULE_I_FIELDS
@@ -127,24 +122,7 @@ def _parse_record(
         for name, field in fields.items()
     }
 
-    if record_type == MODULE_I_TRAILER_RECORD_TYPE:
-        if header is None:
-            raise ValueError("A DI000 header is required to parse ZI990")
-        expressions.update(
-            {
-                "codigo_entidad": F.lit(header["codigo_entidad"]),
-                "proceso": F.lit(header["proceso"]).cast(T.IntegerType()),
-                "tipo_declaracion": F.lit(header["tipo_declaracion"]),
-                "fecha_referencia": F.lit(header["fecha_referencia"]).cast(
-                    T.IntegerType()
-                ),
-                "numero_referencia": F.lit(header["numero_referencia"]).cast(
-                    T.IntegerType()
-                ),
-                "nombre_entidad": F.lit(header["nombre_entidad"]),
-            }
-        )
-    elif record_type in MODULE_I_DETAIL_RECORD_TYPES:
+    if record_type in MODULE_I_DETAIL_RECORD_TYPES:
         if header is None:
             raise ValueError("A DI000 header is required to parse detail records")
         expressions.update(

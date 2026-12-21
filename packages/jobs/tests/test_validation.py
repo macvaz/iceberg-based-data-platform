@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from jobs.validations.engine.validation import (
     _expression_column,
@@ -9,6 +9,7 @@ from jobs.validations.engine.validation import (
     create_spark_session,
     run_formulas,
     run_validation,
+    store_results,
     submit,
 )
 from pyspark.sql import SparkSession
@@ -21,6 +22,17 @@ class ValidationRunnerTests(unittest.TestCase):
         create_spark_session()
 
         create_session.assert_called_once_with(app_name="Running validations")
+
+    def test_stores_results_in_modeled_namespace(self):
+        results = Mock()
+        writer = results.writeTo.return_value
+
+        store_results(self.spark, results)
+
+        results.writeTo.assert_called_once_with(
+            "`iceberg_catalog`.`modeled`.`resultado_validaciones`"
+        )
+        writer.overwrite.assert_called_once()
 
     @classmethod
     def setUpClass(cls):
@@ -51,7 +63,7 @@ class ValidationRunnerTests(unittest.TestCase):
             result = run_validation(self.spark, "RULE-1", "T(orders).amount > 0")
 
         rows = result.collect()
-        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
         self.assertEqual(
             [(field.name, field.dataType) for field in result.schema.fields],
             [
@@ -74,7 +86,7 @@ class ValidationRunnerTests(unittest.TestCase):
             },
         )
 
-    def test_maps_staging_process_and_holder_columns_to_result_key(self):
+    def test_maps_source_process_and_holder_columns_to_result_key(self):
         dataframe = self.spark.createDataFrame(
             [
                 (202401, "holder-1", -1),
@@ -132,9 +144,9 @@ class ValidationRunnerTests(unittest.TestCase):
             ],
         )
         tables = {
-            "`iceberg_catalog`.`curated`.`DI001`": di001,
-            "`iceberg_catalog`.`curated`.`DI002`": di002,
-            "`iceberg_catalog`.`curated`.`DI003`": di003,
+            "`iceberg_catalog`.`raw`.`DI001`": di001,
+            "`iceberg_catalog`.`raw`.`DI002`": di002,
+            "`iceberg_catalog`.`raw`.`DI003`": di003,
         }
         with patch.object(
             self.spark, "table", side_effect=lambda identifier: tables[identifier]
@@ -193,7 +205,7 @@ class ValidationRunnerTests(unittest.TestCase):
             )
 
         rows = result.collect()
-        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
         self.assertEqual(
             {
                 (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
@@ -237,7 +249,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 rows = results.collect()
 
         self.assertIsNone(result)
-        table.assert_called_once_with("`iceberg_catalog`.`curated`.`orders`")
+        table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
         store_results.assert_called_once()
         self.assertEqual(
             {

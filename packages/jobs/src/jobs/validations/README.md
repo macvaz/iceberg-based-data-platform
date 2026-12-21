@@ -12,7 +12,7 @@ simple and can be revisited as requirements evolve.
   validation execution belongs to the jobs package.
 - The grammar is in `engine/grammar.lark`; use `parse_expression` from
   `engine/parser.py` to parse an expression. Table references use
-  `T(table).attribute` (defaulting to schema `curated`) or
+  `T(table).attribute` (defaulting to schema `raw`) or
   `T(schema.table).attribute`. To avoid repeating table references, expressions
   may bind one or more aliases, for example:
   `WITH ar AS T(table), customer AS T(schema.table) CHECK ...`. Refer to their
@@ -36,7 +36,7 @@ dependency.
 
 The `validation` command takes a semicolon-delimited formula CSV, evaluates the
 rules against their referenced Spark/Iceberg tables, and replaces
-`curated.validation_results` with one row per failing
+`modeled.resultado_validaciones` with one row per failing
 `(fproceso, codigo_titular)`.
 Each row contains the IDs of the rules violated by that holder in that month.
 Rules that reference the same table are evaluated in one DataFrame plan. For
@@ -52,7 +52,7 @@ is a row-level predicate: rows where it evaluates to false or null contribute
 their validation ID to the holder/fproceso result. The job writes the grouped
 results to Iceberg and does not return detailed result rows to its caller.
 Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
-references use the `curated` namespace.
+references use the `raw` namespace.
 The intra-module formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
 `DI003` provide `proceso` and `codigo_titular_riesgo`, which are written as
 `fproceso` and `codigo_titular` in the results. `DI001` is operation-level and

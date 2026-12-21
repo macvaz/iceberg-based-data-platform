@@ -88,7 +88,7 @@ class IcebergApiTests(unittest.TestCase):
         ):
             try:
                 query.query(
-                    table_name="aggregated_risk",
+                    table_name="riesgo_agregado",
                     column_values={"fproceso": 202603},
                     fields=None,
                     limit=None,
@@ -97,9 +97,68 @@ class IcebergApiTests(unittest.TestCase):
                 query.close()
 
         sql = connection.execute.call_args.args[0]
-        self.assertIn('SELECT * FROM iceberg_catalog."curated"."aggregated_risk"', sql)
+        self.assertIn('SELECT * FROM iceberg_catalog."exposed"."riesgo_agregado"', sql)
         self.assertNotIn("LIMIT", sql)
         self.assertEqual(connection.execute.call_args.args[1], [202603])
+
+    def test_duckdb_query_lists_actual_tables_in_a_namespace(self):
+        connection = mock_connection()
+        connection.execute.return_value.fetchall.return_value = [
+            ("exposed", "existing_table"),
+            ("exposed", "another_table"),
+        ]
+        query = duckdb_query_module.DuckDBQuery()
+        with patch.object(
+            duckdb_query_module.duckdb, "connect", return_value=connection
+        ):
+            try:
+                tables = query.list_tables("exposed")
+            finally:
+                query.close()
+
+        self.assertEqual(tables, ["existing_table", "another_table"])
+        sql, parameters = connection.execute.call_args.args
+        self.assertIn("FROM information_schema.tables", sql)
+        self.assertIn("table_catalog = 'iceberg_catalog'", sql)
+        self.assertIn("AND table_schema = ?", sql)
+        self.assertEqual(parameters, ["exposed"])
+
+    def test_duckdb_lists_tables_from_the_attached_catalog(self):
+        connection = duckdb.connect()
+        connection.execute("ATTACH ':memory:' AS iceberg_catalog")
+        connection.execute("CREATE SCHEMA iceberg_catalog.exposed")
+        connection.execute(
+            "CREATE TABLE iceberg_catalog.exposed.actual_table (id INTEGER)"
+        )
+        query = duckdb_query_module.DuckDBQuery()
+        query._connection = connection
+
+        try:
+            self.assertEqual(query.list_tables("exposed"), ["actual_table"])
+        finally:
+            query.close()
+
+    def test_duckdb_lists_qualified_tables_across_catalog_namespaces(self):
+        connection = duckdb.connect()
+        connection.execute("ATTACH ':memory:' AS iceberg_catalog")
+        connection.execute("CREATE SCHEMA iceberg_catalog.exposed")
+        connection.execute("CREATE SCHEMA iceberg_catalog.raw")
+        connection.execute(
+            "CREATE TABLE iceberg_catalog.exposed.legacy_table (id INTEGER)"
+        )
+        connection.execute(
+            "CREATE TABLE iceberg_catalog.raw.current_table (id INTEGER)"
+        )
+        query = duckdb_query_module.DuckDBQuery()
+        query._connection = connection
+
+        try:
+            self.assertEqual(
+                query.list_tables(),
+                ["exposed.legacy_table", "raw.current_table"],
+            )
+        finally:
+            query.close()
 
     def test_configure_duckdb_s3_uses_project_storage_settings(self):
         connection = mock_connection()
@@ -128,7 +187,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
+                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -147,7 +206,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
+                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -167,9 +226,9 @@ class IcebergApiTests(unittest.TestCase):
             side_effect=[failed_connection, connection],
         ):
             with self.assertRaisesRegex(RuntimeError, "REST"):
-                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
+                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
             try:
-                query.query("aggregated_risk", {"fproceso": 202603}, None, None)
+                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -178,7 +237,7 @@ class IcebergApiTests(unittest.TestCase):
         connection.close.assert_called_once()
 
     def test_query_routes_to_duckdb_and_returns_format_specific_filter(self):
-        definition = replace(get_table_definition("aggregated_risk"), format="iceberg")
+        definition = replace(get_table_definition("riesgo_agregado"), format="iceberg")
         native_rows = [(202603, "US123456789")]
         native_columns = ["fproceso", "holder_id"]
         with (
@@ -192,11 +251,11 @@ class IcebergApiTests(unittest.TestCase):
             ) as duckdb_query,
         ):
             response = queries_module.execute_query(
-                "aggregated_risk", ["fproceso"], ["202603"], None, 20, "custom"
+                "riesgo_agregado", ["fproceso"], ["202603"], None, 20, "custom"
             )
 
         duckdb_query.assert_called_once_with(
-            table_name="aggregated_risk",
+            table_name="riesgo_agregado",
             namespace="custom",
             column_values={"fproceso": 202603},
             fields=None,
@@ -216,7 +275,7 @@ class IcebergApiTests(unittest.TestCase):
             self.assertRaises(HTTPException) as raised,
         ):
             queries_module.execute_query(
-                "aggregated_risk", ["fproceso"], ["202603"], None, 20
+                "riesgo_agregado", ["fproceso"], ["202603"], None, 20
             )
 
         self.assertEqual(raised.exception.status_code, 404)
@@ -234,7 +293,7 @@ class IcebergApiTests(unittest.TestCase):
                 self.assertRaises(HTTPException) as raised,
             ):
                 queries_module.execute_query(
-                    "aggregated_risk", ["fproceso"], ["202603"], ["unknown"], 20
+                    "riesgo_agregado", ["fproceso"], ["202603"], ["unknown"], 20
                 )
 
             self.assertEqual(raised.exception.status_code, 422)

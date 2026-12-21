@@ -175,7 +175,7 @@ partitioning. Spark ETL tools use these definitions for schema-driven data
 generation and table creation; the API uses registered definitions for table
 discovery and query validation.
 
-For example, the `aggregated_risk` definition declares its business key and
+For example, the `riesgo_agregado` definition declares its business key and
 fproceso partition, along with column metadata. Column types use the project's
 backend-independent type constructors:
 
@@ -183,8 +183,8 @@ backend-independent type constructors:
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string, timestamp
 
-AGGREGATED_RISK_TABLE = TableDefinition(
-    name="aggregated_risk",
+RIESGO_AGREGADO_TABLE = TableDefinition(
+    name="riesgo_agregado",
     description=(
         "CIR aggregated risk report: one row per holder, data date and combination "
         "of the dimension columns. Amounts in thousand EUR."
@@ -206,7 +206,7 @@ AGGREGATED_RISK_TABLE = TableDefinition(
 )
 ```
 
-See the complete [`aggregated_risk` TableDefinition](packages/datamodel/src/datamodel/aggregated_risk/table.py)
+See the complete [`riesgo_agregado` TableDefinition](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.py)
 for all columns and their domains.
 
 ### 3.2 Metadata-driven workflows and data flow
@@ -300,8 +300,8 @@ SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared la
 ```text
 s3://lakehouse/
 ├── iceberg/                 # Iceberg warehouse
-│   └── curated/
-│       └── aggregated_risk/
+│   └── modeled/
+│       └── riesgo_agregado/
 ```
 
 The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`.
@@ -346,7 +346,7 @@ and validating data:
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the intra-module formula CSV and inspects holder/fproceso-level rule violations. |
 | [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
 
-The query and Parquet notebooks use the `curated.aggregated_risk` catalog entry
+The query and Parquet notebooks use the `modeled.riesgo_agregado` catalog entry
 and S3-backed storage. Their sample month and holder ID are set in the cells,
 so adjust them to match the data you have loaded. Displayed elapsed times are
 useful for exploring the access paths, but are not a controlled benchmark:
@@ -356,7 +356,7 @@ The validation notebook calls the existing `jobs` validation engine directly
 and configures a local Spark session with the Iceberg runtime jars. It requires
 Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
-`run_formulas()` overwrites `iceberg_catalog.curated.validation_results`; see
+`run_formulas()` overwrites `iceberg_catalog.modeled.resultado_validaciones`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
 
 ### Validation engine benchmark: Apache DataFusion Comet
@@ -364,7 +364,7 @@ those jars. Start the local catalog and S3 services first. Its call to
 The full validation workload was benchmarked with the default
 `intra-module.csv` (13 rules) using `run_formulas()`. Each measured run reads
 the source Iceberg data, evaluates the rules, and waits for the overwrite of
-`iceberg_catalog.curated.validation_results` to complete. Each run produced 79
+`iceberg_catalog.modeled.resultado_validaciones` to complete. Each run produced 79
 holder/fproceso result rows.
 
 | Spark mode | Run 1 | Run 2 | Run 3 | Mean |
@@ -444,26 +444,30 @@ running, use `uv` to run ETL and validation jobs:
 
 ```bash
 # Catalog
-uv run --package jobs jobs create-table aggregated_risk --namespace curated
-uv run --package jobs jobs drop-table aggregated_risk --namespace curated
+uv run --package jobs jobs sync_tables
+uv run --package jobs jobs create-table riesgo_agregado --namespace exposed
+uv run --package jobs jobs drop-table riesgo_agregado --namespace exposed
 
 # Data generation
-uv run --package jobs jobs generate-data aggregated_risk --row-count 1000000 --fproceso 202603 --seed 7
 uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 1000000 --seed 7
 
 # Ingestion
-uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i.txt --module I --namespace staging
+uv run --package jobs jobs ingest s3://lakehouse/staging/input/entidad/0049/modulo_i/ --module I --namespace raw
 
 # Validating staging tables
 uv run --package jobs jobs validation packages/jobs/src/jobs/validations/formulas/intra-module.csv
 
 # Data updates
-uv run --package jobs jobs merge aggregated_risk --fproceso 202603 --seed 7
+uv run --package jobs jobs merge riesgo_agregado --fproceso 202603 --seed 7
 ```
 
 These commands run Spark locally in the current environment. Configure the
 Spark/Iceberg runtime and catalog settings for that environment before running
 them.
+
+`sync_tables` discovers definitions under `datamodel.tables` and creates any
+missing catalog tables in the namespace matching each definition's package
+(`raw`, `modeled`, or `exposed`). Existing tables are reported and skipped.
 
 `--fproceso` is required when generating data for a table partitioned by fproceso.
 The generation command supports `append`, `overwrite`, and `create` write modes
@@ -474,7 +478,7 @@ merges them into the registered table using its business key.
 definition in `datamodel.files.crg.module_i` and writes them under the bucket's
 `staging/` prefix. `--entity` supplies the DI000 entity code and `--module`
 sets the module identifier. For example, `--entity 1234` and `--module I` produce
-`staging/input/entidad/1234/modulo_i.txt`.
+`staging/input/entidad/1234/modulo_i/`.
 `--records` sets the count for each of DI001, DI002, and DI003, so every
 `codigo_operacion` has one record of each type. The example generates 1,000,000
 complete operation groups, plus the header and trailer. DIB01 remains opt-in
@@ -483,7 +487,7 @@ without count options, it generates one DI001/DI002/DI003 group by default. It
 does not require a registered table; configure `ICEBERG_CATALOG_BUCKET` and the
 Spark Connect/catalog settings for the environment.
 `ingest <source> --module I` reads a CRG Module I fixed-width text file and
-loads its records into the corresponding `DI00X` tables in the `curated`
+loads its records into the corresponding `DI00X` tables in the `modeled`
 namespace. Module I is currently the only supported module; `--module I` is
 optional because it is the default. Use `--namespace` to select another
 namespace and `--mode` to choose `append` (default), `overwrite`, or `create`.
@@ -497,7 +501,7 @@ All FastAPI REST endpoints are available here: [API documentation](http://localh
 
 | Operation | Purpose |
 |---|---|
-| `GET /catalog` | List available table definitions. |
+| `GET /catalog` | List tables currently present in the configured Iceberg catalog namespace. |
 | `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and the estimated maximum record payload size in bytes. |
 
 The reported record size sums the fixed-width type sizes and declared string

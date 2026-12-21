@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+from importlib import import_module
+from pkgutil import iter_modules
 
+import datamodel.tables as tables_package
+from commons.datamodel.definitions import TableDefinition
 from commons.env import load_env_file
 from datamodel.registry import get_table_definition
-from datamodel.tables.aggregated_risk.constants import DEFAULT_FPROCESO
+from datamodel.tables.exposed.riesgo_agregado import DEFAULT_FPROCESO
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.data_generator import (
@@ -28,18 +32,24 @@ def _parser() -> argparse.ArgumentParser:
 
     create = commands.add_parser("create-table", help="Create a registered table.")
     create.add_argument("table_name", help="Name of a registered table definition.")
-    create.add_argument("--namespace", default="curated")
+    create.add_argument("--namespace", default="modeled")
+
+    commands.add_parser(
+        "sync-tables",
+        aliases=("sync_tables",),
+        help="Create all registered tables in their data-model namespaces.",
+    )
 
     drop = commands.add_parser("drop-table", help="Drop a catalog table.")
     drop.add_argument("table_name", help="Name of the catalog table to drop.")
-    drop.add_argument("--namespace", default="curated")
+    drop.add_argument("--namespace", default="modeled")
 
     generate = commands.add_parser(
         "generate-data", help="Generate and write synthetic table data."
     )
     generate.add_argument("table_name", help="Name of a registered table definition.")
     generate.add_argument("--row-count", type=int, required=True)
-    generate.add_argument("--namespace", default="curated")
+    generate.add_argument("--namespace", default="modeled")
     generate.add_argument(
         "--mode", choices=("append", "overwrite", "create"), default="append"
     )
@@ -64,7 +74,7 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help=(
             "Module identifier used under staging/input/entidad/<entity>/ "
-            "(for example, I becomes modulo_i.txt)."
+            "(for example, I becomes modulo_i/)."
         ),
     )
     fixed_width.add_argument(
@@ -91,7 +101,7 @@ def _parser() -> argparse.ArgumentParser:
         default="I",
         help="CRG module to ingest (currently supported: I).",
     )
-    ingest.add_argument("--namespace", default="curated")
+    ingest.add_argument("--namespace", default="modeled")
     ingest.add_argument(
         "--mode", choices=("append", "overwrite", "create"), default="append"
     )
@@ -100,7 +110,7 @@ def _parser() -> argparse.ArgumentParser:
         "merge", help="Generate 1,000 synthetic rows and merge them into a table."
     )
     merge.add_argument("table_name", help="Name of a registered table definition.")
-    merge.add_argument("--namespace", default="curated")
+    merge.add_argument("--namespace", default="modeled")
     merge.add_argument("--seed", type=int)
     merge.add_argument(
         "--fproceso",
@@ -114,6 +124,27 @@ def _parser() -> argparse.ArgumentParser:
     )
     validation.add_argument("formulas_csv", help="CSV file containing formulas.")
     return parser
+
+
+def _table_definitions_by_namespace() -> tuple[tuple[str, TableDefinition], ...]:
+    """Discover table definitions from the namespace packages under datamodel.tables."""
+    definitions = []
+    namespaces = sorted(
+        item.name for item in iter_modules(tables_package.__path__) if item.ispkg
+    )
+    for namespace in namespaces:
+        package_name = f"{tables_package.__name__}.{namespace}"
+        package = import_module(package_name)
+        for module in sorted(iter_modules(package.__path__), key=lambda item: item.name):
+            if module.ispkg:
+                continue
+            table_module = import_module(f"{package_name}.{module.name}")
+            definitions.extend(
+                (namespace, value)
+                for value in vars(table_module).values()
+                if isinstance(value, TableDefinition)
+            )
+    return tuple(definitions)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -131,6 +162,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         for record_type, count in counts.items():
             print(f"Ingested {count} {record_type} records")
+        return 0
+    if args.command in ("sync-tables", "sync_tables"):
+        catalog = SparkCatalog()
+        for namespace, definition in _table_definitions_by_namespace():
+            if catalog.table_exists(definition.name, namespace):
+                print(f"Table {namespace}.{definition.name} already exists; skipping")
+                continue
+            location = catalog.create_table(definition, namespace)
+            print(f"Created {namespace}.{definition.name} at {location}")
         return 0
     if args.command == "generate-fixed-width":
         destination = generate_fixed_width_file(

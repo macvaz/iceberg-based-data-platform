@@ -20,21 +20,19 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(
             [definition.name for definition in definitions],
             [
-                "aggregated_risk",
-                "validation_results",
-                "DIB01",
+                "riesgo_agregado",
+                "resultado_validaciones",
                 "DI001",
                 "DI002",
                 "DI003",
-                "ZI990",
             ],
         )
         self.assertTrue(
             all(definition.format == "iceberg" for definition in definitions)
         )
 
-    def test_di_and_zi_definitions_are_registered(self):
-        for name in ("DIB01", "DI001", "DI002", "DI003", "ZI990"):
+    def test_di_definitions_are_registered(self):
+        for name in ("DI001", "DI002", "DI003"):
             with self.subTest(name=name):
                 definition = datamodel_module.get_table_definition(name)
                 self.assertEqual(definition.name, name)
@@ -44,7 +42,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(definition.format, "iceberg")
 
     def test_other_table_formats_are_rejected(self):
-        definition = datamodel_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("riesgo_agregado")
         for table_format in ("lance", "parquet", "", "unsupported"):
             with (
                 self.subTest(format=table_format),
@@ -52,8 +50,8 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             ):
                 replace(definition, format=table_format)
 
-    def test_aggregated_risk_definition_exposes_business_key_and_domain(self):
-        definition = datamodel_module.get_table_definition("aggregated_risk")
+    def test_riesgo_agregado_definition_exposes_business_key_and_domain(self):
+        definition = datamodel_module.get_table_definition("riesgo_agregado")
         self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
             definition.business_key,
@@ -69,7 +67,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         )
 
     def test_definition_preserves_project_types_and_column_metadata(self):
-        definition = datamodel_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("riesgo_agregado")
         columns = {column.name: column for column in definition.columns}
         self.assertEqual(columns["fproceso"].dtype, types_module.int32())
         self.assertEqual(
@@ -81,7 +79,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertFalse(hasattr(columns["tipo_producto"], "label"))
 
     def test_record_size_sums_column_widths(self):
-        definition = datamodel_module.get_table_definition("aggregated_risk")
+        definition = datamodel_module.get_table_definition("riesgo_agregado")
 
         self.assertEqual(definition.record_size_bytes, 121)
 
@@ -128,8 +126,8 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "needs a declared length"):
             _ = column.size_bytes
 
-    def test_validation_results_definition_has_expected_fields(self):
-        definition = datamodel_module.get_table_definition("validation_results")
+    def test_resultado_validaciones_definition_has_expected_fields(self):
+        definition = datamodel_module.get_table_definition("resultado_validaciones")
 
         self.assertEqual(
             [column.name for column in definition.columns],

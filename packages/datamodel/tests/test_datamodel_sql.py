@@ -18,12 +18,12 @@ class IcebergSqlTests(unittest.TestCase):
         )
 
         ddl = create_table_ddl(
-            definition, "curated.analytics", catalog="iceberg_catalog"
+            definition, "modeled.analytics", catalog="iceberg_catalog"
         )
 
         self.assertEqual(
             ddl,
-            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`curated`.`analytics`.`event``log` "
+            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`modeled`.`analytics`.`event``log` "
             "(`fproceso` INT NOT NULL, `event_time` TIMESTAMP_LTZ NOT NULL, "
             "`event_name` STRING) USING iceberg PARTITIONED BY (`fproceso`)",
         )
@@ -35,14 +35,14 @@ class IcebergSqlTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            create_table_ddl(definition, "curated", catalog="warehouse"),
-            "CREATE TABLE IF NOT EXISTS `warehouse`.`curated`.`events` "
+            create_table_ddl(definition, "modeled", catalog="warehouse"),
+            "CREATE TABLE IF NOT EXISTS `warehouse`.`modeled`.`events` "
             "(`id` BIGINT NOT NULL) USING iceberg",
         )
 
     def test_create_table_ddl_supports_array_columns(self):
         definition = TableDefinition(
-            name="validation_results",
+            name="resultado_validaciones",
             columns=(
                 ColumnDefinition("fproceso", int32()),
                 ColumnDefinition("holder_id", string()),
@@ -51,8 +51,8 @@ class IcebergSqlTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            create_table_ddl(definition, "curated", catalog="iceberg_catalog"),
-            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`curated`.`validation_results` "
+            create_table_ddl(definition, "modeled", catalog="iceberg_catalog"),
+            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`modeled`.`resultado_validaciones` "
             "(`fproceso` INT NOT NULL, `holder_id` STRING NOT NULL, "
             "`violated_validations` ARRAY<STRING> NOT NULL) USING iceberg",
         )

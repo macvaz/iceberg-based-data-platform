@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from datamodel.files.crg.module_i import MODULE_I_FIELDS
+from datamodel.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.ingestion import ingest_module_i
 from jobs.ingestion.module_i import _spark_read_path
@@ -60,7 +61,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             },
         )
         records = [header]
-        for record_type in ("DIB01", "DI001", "DI002", "DI003"):
+        for record_type in ("DI001", "DI002", "DI003"):
             values = {
                 "tipo_declaracion": "A",
                 "codigo_operacion": "OPERACION-1",
@@ -73,11 +74,17 @@ class ModuleIIngestionTests(unittest.TestCase):
         path.write_text("\n".join(records) + "\n", encoding="utf-8")
         return path
 
-    def test_ingests_all_record_types_with_di000_metadata(self):
+    def test_ingests_detail_records_and_validates_trailer(self):
         with tempfile.TemporaryDirectory() as directory:
             source = self._module_i_file(directory)
             catalog = SparkCatalog(self.spark)
-            with patch.object(catalog, "write") as write:
+            with (
+                patch.object(catalog, "write") as write,
+                patch(
+                    "jobs.ingestion.module_i.get_table_definition",
+                    wraps=get_table_definition,
+                ) as get_definition,
+            ):
                 counts = ingest_module_i(
                     str(source),
                     namespace="analytics",
@@ -87,11 +94,15 @@ class ModuleIIngestionTests(unittest.TestCase):
 
             self.assertEqual(
                 counts,
-                {"DIB01": 1, "DI001": 1, "DI002": 1, "DI003": 1, "ZI990": 1},
+                {"DI001": 1, "DI002": 1, "DI003": 1},
             )
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
-                ["DIB01", "DI001", "DI002", "DI003", "ZI990"],
+                ["DI001", "DI002", "DI003"],
+            )
+            self.assertEqual(
+                [call.args[0] for call in get_definition.call_args_list],
+                ["DI001", "DI002", "DI003"],
             )
             for call in write.call_args_list:
                 self.assertEqual(call.args[1], "analytics")
@@ -108,7 +119,6 @@ class ModuleIIngestionTests(unittest.TestCase):
                 written["DI002"]["codigo_titular_riesgo"], "00000000001"
             )
             self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
-            self.assertEqual(written["ZI990"]["nombre_entidad"], "Entidad de prueba")
 
     def test_rejects_unrecognized_or_wrong_length_lines(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,14 +130,19 @@ class ModuleIIngestionTests(unittest.TestCase):
 
     def test_requires_one_header_and_trailer(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "missing-trailer.txt"
-            source.write_text(
-                self._record("DI000", {"codigo_entidad": "1234"}) + "\n",
-                encoding="utf-8",
-            )
-
-            with self.assertRaisesRegex(ValueError, "exactly one ZI990 trailer"):
-                ingest_module_i(str(source), spark=self.spark)
+            header = self._record("DI000", {"codigo_entidad": "1234"})
+            trailer = self._record("ZI990")
+            for filename, records in (
+                ("missing-trailer.txt", [header]),
+                ("duplicate-trailer.txt", [header, trailer, trailer]),
+            ):
+                with self.subTest(filename=filename):
+                    source = Path(directory) / filename
+                    source.write_text("\n".join(records) + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(
+                        ValueError, "exactly one ZI990 trailer"
+                    ):
+                        ingest_module_i(str(source), spark=self.spark)
 
 
 if __name__ == "__main__":

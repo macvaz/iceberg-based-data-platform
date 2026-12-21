@@ -8,7 +8,7 @@ from commons.datamodel.definitions import TableDefinition
 from pyspark.sql import DataFrame
 
 SPARK_CATALOG = "iceberg_catalog"
-DEFAULT_NAMESPACE = "curated"
+DEFAULT_NAMESPACE = "modeled"
 
 
 def _quote_identifier(identifier: str) -> str:

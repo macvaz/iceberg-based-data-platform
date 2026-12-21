@@ -17,11 +17,11 @@ class TableDescriptionStoreTests(unittest.TestCase):
 
         self.assertEqual(store.list_table_definitions(), definitions)
         self.assertEqual(
-            store.get_table_definition("aggregated_risk"),
+            store.get_table_definition("riesgo_agregado"),
             definitions[0],
         )
         self.assertEqual(
-            store.get_table_definition("validation_results"),
+            store.get_table_definition("resultado_validaciones"),
             definitions[1],
         )
 
@@ -37,7 +37,7 @@ class TableDescriptionStoreTests(unittest.TestCase):
         definition = next(
             definition
             for definition in list_table_definitions()
-            if definition.name == "validation_results"
+            if definition.name == "resultado_validaciones"
         )
 
         serialized = json.loads(_serialize_definition(definition))

@@ -8,7 +8,7 @@ from lark import Lark, Token, Transformer
 from lark.exceptions import VisitError
 from lark.tree import Tree
 
-DEFAULT_SCHEMA = "curated"
+DEFAULT_SCHEMA = "raw"
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ def parse_expression(expression: str) -> Tree:
     """Parse an expression into a Lark tree with normalized column references.
 
     References written as ``T(table).attribute`` are interpreted in the
-    ``curated`` schema. Explicit references use ``T(schema.table).attribute``.
+    ``raw`` schema. Explicit references use ``T(schema.table).attribute``.
     Expressions can bind tables with ``WITH alias AS T(table) CHECK ...`` and
     use ``alias.attribute`` references inside the check expression.
     """

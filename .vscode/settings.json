@@ -1,7 +1,7 @@
 {
   "files.exclude": {
     "**/*.egg-info": true,
-    "**/__init__.py": false
+    "**/__init__.py": true
   },
   "terminal.integrated.env.linux": {
     "PROJECT_ENV_FILE": "${workspaceFolder}/.env"

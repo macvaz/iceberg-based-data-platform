@@ -15,6 +15,17 @@ from jobs.catalog.spark_session import (
 
 
 class SparkCatalogTests(unittest.TestCase):
+    def test_table_exists_uses_fully_qualified_catalog_name(self):
+        session = Mock()
+        session.catalog.tableExists.return_value = True
+
+        exists = SparkCatalog(session).table_exists("events", "analytics.raw")
+
+        self.assertTrue(exists)
+        session.catalog.tableExists.assert_called_once_with(
+            "`iceberg_catalog`.`analytics`.`raw`.`events`"
+        )
+
     @patch("jobs.catalog.catalog_management.create_spark_connect_session")
     def test_create_table_returns_location(self, create_session):
         spark = create_session.return_value
@@ -34,7 +45,7 @@ class SparkCatalogTests(unittest.TestCase):
             partition_columns=("fproceso",),
         )
 
-        location = SparkCatalog().create_table(definition, "curated")
+        location = SparkCatalog().create_table(definition, "modeled")
 
         self.assertEqual(location, "s3://bucket/table")
         create_session.assert_called_once_with()
@@ -43,7 +54,7 @@ class SparkCatalogTests(unittest.TestCase):
             "CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0]
         )
         self.assertIn(
-            "`iceberg_catalog`.`curated`", spark.sql.call_args_list[0].args[0]
+            "`iceberg_catalog`.`modeled`", spark.sql.call_args_list[0].args[0]
         )
 
     @patch("jobs.catalog.catalog_management.create_spark_connect_session")
@@ -52,12 +63,12 @@ class SparkCatalogTests(unittest.TestCase):
         spark.sql.return_value.collect.return_value = []
 
         with self.assertRaises(CatalogTableNotFoundError):
-            SparkCatalog().drop_table("events", "curated")
+            SparkCatalog().drop_table("events", "modeled")
 
     @patch("jobs.catalog.catalog_management.create_spark_connect_session")
     def test_write_rejects_unknown_mode_before_connecting(self, spark_session):
         with self.assertRaisesRegex(ValueError, "Unsupported write mode"):
-            SparkCatalog().write("events", "curated", Mock(), mode="replace")
+            SparkCatalog().write("events", "modeled", Mock(), mode="replace")
 
         spark_session.assert_not_called()
 

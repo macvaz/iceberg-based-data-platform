@@ -10,5 +10,5 @@ wheels/
 .venv
 
 # Aggregated-risk Parquet source
-aggregated_risk.parquet
+riesgo_agregado.parquet
 *.crdownload

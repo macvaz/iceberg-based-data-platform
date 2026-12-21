@@ -32,7 +32,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
         self.assertEqual(
             [line[:5] for line in lines],
-            ["DI000", "DIB01", "DI001", "DI002", "DI003", "ZI990"],
+            ["DI000", "DI001", "DI002", "DI003", "ZI990"],
         )
         self.assertTrue(all(len(line) == 500 for line in lines))
         self.assertEqual(
@@ -127,7 +127,6 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
     def test_risk_records_reuse_di001_operation_codes(self):
         counts = {
-            "DIB01": 0,
             "DI001": 3,
             "DI002": 3,
             "DI003": 3,
@@ -233,7 +232,6 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         module_i_dataframe.assert_called_once_with(
             unittest.mock.ANY,
             {
-                "DIB01": 0,
                 "DI001": 5,
                 "DI002": 5,
                 "DI003": 5,
@@ -246,10 +244,10 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         coalesced.select.assert_called_once_with("value")
         selected.write.mode.assert_called_once_with("overwrite")
         writer.text.assert_called_once_with(
-            "s3a://lakehouse/staging/input/entidad/1234/modulo_i.txt"
+            "s3a://lakehouse/staging/input/entidad/1234/modulo_i"
         )
         self.assertEqual(
-            destination, "s3://lakehouse/staging/input/entidad/1234/modulo_i.txt"
+            destination, "s3://lakehouse/staging/input/entidad/1234/modulo_i"
         )
 
     def test_rejects_invalid_detail_counts(self):
@@ -268,7 +266,6 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
     def test_entity_is_written_to_di000_and_risk_count_is_shared(self):
         counts = {
-            "DIB01": 0,
             "DI001": 0,
             "DI002": 2,
             "DI003": 2,
@@ -288,7 +285,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
         self.assertEqual(
             _validated_detail_counts({"DI001": 2}, risk_records=2),
-            {"DIB01": 0, "DI001": 2, "DI002": 2, "DI003": 2},
+            {"DI001": 2, "DI002": 2, "DI003": 2},
         )
 
     def test_default_counts_include_di001_and_both_risk_types(self):
@@ -296,11 +293,11 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
         self.assertEqual(
             _validated_detail_counts(None, risk_records=None),
-            {"DIB01": 0, "DI001": 1, "DI002": 1, "DI003": 1},
+            {"DI001": 1, "DI002": 1, "DI003": 1},
         )
         self.assertEqual(
             _validated_detail_counts(None, risk_records=4),
-            {"DIB01": 0, "DI001": 4, "DI002": 4, "DI003": 4},
+            {"DI001": 4, "DI002": 4, "DI003": 4},
         )
 
     def test_risk_records_require_matching_explicit_di001_count(self):

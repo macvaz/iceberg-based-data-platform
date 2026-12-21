@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 
 from datamodel.files.crg.module_i import MODULE_I_FIELDS
-from datamodel.tables.di001 import DI001
-from datamodel.tables.di002 import DI002
-from datamodel.tables.di003 import DI003
+from datamodel.tables.raw.di001 import DI001
+from datamodel.tables.raw.di002 import DI002
+from datamodel.tables.raw.di003 import DI003
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 from lark.exceptions import UnexpectedInput
 
@@ -20,7 +20,7 @@ FORMULAS_PATH = (
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_ar001_uses_staging_process_bounds(self):
+    def test_ar001_uses_default_namespace_process_bounds(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = [
                 rule
@@ -34,48 +34,48 @@ class ExpressionParserTests(unittest.TestCase):
                 {
                     "VALIDATION_ID": "AR001",
                     "MODULE_ID": "I",
-                    "EXPRESSION": "T(staging.DI002).proceso BETWEEN 201001 AND 209912",
+                    "EXPRESSION": "T(DI002).proceso BETWEEN 201001 AND 209912",
                 },
                 {
                     "VALIDATION_ID": "AR001",
                     "MODULE_ID": "I",
-                    "EXPRESSION": "T(staging.DI003).proceso BETWEEN 201001 AND 209912",
+                    "EXPRESSION": "T(DI003).proceso BETWEEN 201001 AND 209912",
                 },
             ],
         )
 
-    def test_table_reference_defaults_to_curated_schema(self):
-        parsed = parse_expression("T(aggregated_risk).fproceso >= 202601")
+    def test_table_reference_defaults_to_raw_schema(self):
+        parsed = parse_expression("T(riesgo_agregado).fproceso >= 202601")
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("curated", "aggregated_risk", "fproceso")],
+            [ColumnReference("raw", "riesgo_agregado", "fproceso")],
         )
 
     def test_table_reference_accepts_explicit_schema(self):
-        parsed = parse_expression("T(staging.aggregated_risk).fproceso = 202601")
+        parsed = parse_expression("T(staging.riesgo_agregado).fproceso = 202601")
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("staging", "aggregated_risk", "fproceso")],
+            [ColumnReference("staging", "riesgo_agregado", "fproceso")],
         )
 
     def test_table_alias_resolves_to_normalized_column_reference(self):
         parsed = parse_expression(
-            "WITH ar AS T(aggregated_risk) CHECK ar.fproceso >= 202601"
+            "WITH ar AS T(riesgo_agregado) CHECK ar.fproceso >= 202601"
         )
 
         references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
         self.assertEqual(
             references,
-            [ColumnReference("curated", "aggregated_risk", "fproceso")],
+            [ColumnReference("raw", "riesgo_agregado", "fproceso")],
         )
 
     def test_multiple_table_aliases_support_explicit_schemas(self):
         parsed = parse_expression(
-            "WITH ar AS T(aggregated_risk), "
+            "WITH ar AS T(riesgo_agregado), "
             "customer AS T(staging.customer) "
             "CHECK ar.holder_id = customer.holder_id"
         )
@@ -84,26 +84,26 @@ class ExpressionParserTests(unittest.TestCase):
         self.assertEqual(
             references,
             [
-                ColumnReference("curated", "aggregated_risk", "holder_id"),
+                ColumnReference("raw", "riesgo_agregado", "holder_id"),
                 ColumnReference("staging", "customer", "holder_id"),
             ],
         )
 
     def test_table_alias_must_be_declared_exactly_once(self):
         with self.assertRaisesRegex(ValueError, "Unknown table alias"):
-            parse_expression("WITH ar AS T(aggregated_risk) CHECK other.fproceso >= 202601")
+            parse_expression("WITH ar AS T(riesgo_agregado) CHECK other.fproceso >= 202601")
 
         with self.assertRaisesRegex(ValueError, "Duplicate table alias"):
             parse_expression(
-                "WITH ar AS T(aggregated_risk), ar AS T(staging.aggregated_risk) "
+                "WITH ar AS T(riesgo_agregado), ar AS T(staging.riesgo_agregado) "
                 "CHECK ar.fproceso >= 202601"
             )
 
     def test_rejects_malformed_expression(self):
         with self.assertRaises(UnexpectedInput):
-            parse_expression("T(aggregated_risk).fproceso =")
+            parse_expression("T(riesgo_agregado).fproceso =")
 
-    def test_intra_module_rules_only_reference_defined_staging_columns(self):
+    def test_intra_module_rules_only_reference_defined_raw_columns(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
@@ -143,7 +143,7 @@ class ExpressionParserTests(unittest.TestCase):
                 table = tables[references[0].table]
                 column_names = {column.name for column in table.columns}
                 for reference in references:
-                    self.assertEqual(reference.schema, "staging")
+                    self.assertEqual(reference.schema, "raw")
                     self.assertEqual(reference.table, table.name)
                     self.assertIn(reference.attribute, column_names)
                     referenced_fields.add((reference.table, reference.attribute))

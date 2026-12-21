@@ -25,7 +25,7 @@ class CatalogApiTests(unittest.TestCase):
         self.assertEqual(paths["/tables/query"]["get"]["tags"], ["Queries"])
         self.assertEqual(
             paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
-            "aggregated_risk",
+            "riesgo_agregado",
         )
         query_parameters = {
             parameter["name"]
@@ -42,24 +42,22 @@ class CatalogApiTests(unittest.TestCase):
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
 
-    def test_catalog_lists_supported_table_definitions(self):
+    def test_catalog_lists_qualified_tables_across_iceberg_namespaces(self):
+        with patch.object(
+            catalog_module.duckdb_query,
+            "list_tables",
+            return_value=["exposed.existing_table", "raw.source_table"],
+        ) as list_tables:
+            response = catalog_module.table_definitions()
+
+        list_tables.assert_called_once_with()
         self.assertEqual(
-            catalog_module.table_definitions(),
-            {
-                "table_definitions": [
-                    "aggregated_risk",
-                    "validation_results",
-                    "DIB01",
-                    "DI001",
-                    "DI002",
-                    "DI003",
-                    "ZI990",
-                ]
-            },
+            response,
+            {"table_definitions": ["exposed.existing_table", "raw.source_table"]},
         )
 
     def test_definition_response_exposes_domains_and_partitions(self):
-        response = catalog_module.table_definition("aggregated_risk")
+        response = catalog_module.table_definition("riesgo_agregado")
 
         self.assertEqual(response["format"], "iceberg")
         self.assertEqual(response["business_key"], ["codigo_titular", "fproceso"])
@@ -87,8 +85,8 @@ class CatalogApiTests(unittest.TestCase):
         self.assertNotIn("domain", fproceso)
         self.assertNotIn("length", fproceso)
 
-    def test_validation_results_definition_exposes_array_column(self):
-        response = catalog_module.table_definition("validation_results")
+    def test_resultado_validaciones_definition_exposes_array_column(self):
+        response = catalog_module.table_definition("resultado_validaciones")
 
         self.assertEqual(
             [column["name"] for column in response["columns"]],
@@ -105,11 +103,11 @@ class CatalogApiTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
 
     def test_catalog_definition_preserves_iceberg_format(self):
-        definition = catalog_module.require_catalog_definition("aggregated_risk")
+        definition = catalog_module.require_catalog_definition("riesgo_agregado")
         with patch.object(
             catalog_module, "require_catalog_definition", return_value=definition
         ):
-            response = catalog_module.table_definition("aggregated_risk")
+            response = catalog_module.table_definition("riesgo_agregado")
 
         self.assertEqual(response["format"], "iceberg")
 

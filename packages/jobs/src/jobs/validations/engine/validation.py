@@ -302,7 +302,7 @@ def _run_rules(spark: SparkSession, formulas: Sequence[tuple[str, str]]) -> Data
 
 
 def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
-    """Run a formula batch and replace the curated validation results table."""
+    """Run a formula batch and replace the modeled validation results table."""
     path = Path(formulas_csv)
     with path.open(newline="", encoding="utf-8") as formulas_file:
         reader = csv.DictReader(formulas_file, delimiter=";")
@@ -330,8 +330,8 @@ def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
 
 
 def store_results(spark: SparkSession, results: DataFrame) -> None:
-    """Replace the curated validation results with this run's violations."""
-    results.writeTo(_table_identifier("curated", "validation_results")).overwrite(
+    """Replace the modeled validation results with this run's violations."""
+    results.writeTo(_table_identifier("modeled", "resultado_validaciones")).overwrite(
         lit(True)
     )
 
@@ -351,7 +351,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         spark.addTag("validations")
         run_formulas(spark, args.formulas_csv)
-        print("Stored holder/fproceso validation violations in curated.validation_results")
+        print(
+            "Stored holder/fproceso validation violations in "
+            "modeled.resultado_validaciones"
+        )
         return 0
     finally:
         spark.stop()

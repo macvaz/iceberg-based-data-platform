@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 import duckdb
-from datamodel.tables.aggregated_risk.constants import (
+from datamodel.tables.exposed.riesgo_agregado import (
     DEFAULT_FILTER_COLUMNS,
     DEFAULT_FILTER_VALUES,
 )
@@ -102,7 +102,7 @@ def execute_query(
     response_model_exclude_none=True,
 )
 def query_table_get(
-    table_name: str = "aggregated_risk",
+    table_name: str = "riesgo_agregado",
     filter_columns: str = Query(
         DEFAULT_FILTER_COLUMNS, description="Comma-separated columns to filter by"
     ),

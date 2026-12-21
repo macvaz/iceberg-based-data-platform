@@ -1,7 +1,9 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import Mock, patch
 
-from jobs.cli import main
+from jobs.cli import _table_definitions_by_namespace, main
 
 
 class EtlCliTests(unittest.TestCase):
@@ -30,13 +32,52 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
+    def test_table_definitions_use_their_package_namespace(self):
+        definitions = _table_definitions_by_namespace()
+
+        self.assertEqual(
+            {(namespace, definition.name) for namespace, definition in definitions},
+            {
+                ("raw", "DI001"),
+                ("raw", "DI002"),
+                ("raw", "DI003"),
+                ("modeled", "resultado_validaciones"),
+                ("exposed", "riesgo_agregado"),
+            },
+        )
+
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli._table_definitions_by_namespace")
+    def test_create_tables_skips_existing_and_continues(
+        self, discover_definitions, catalog_type
+    ):
+        existing = Mock(name="existing")
+        existing.name = "DI001"
+        missing = Mock(name="missing")
+        missing.name = "DI002"
+        discover_definitions.return_value = (("raw", existing), ("raw", missing))
+        catalog = catalog_type.return_value
+        catalog.table_exists.side_effect = (True, False)
+        catalog.create_table.return_value = "s3://bucket/DI002"
+        output = StringIO()
+
+        with redirect_stdout(output):
+            result = main(["sync_tables"])
+
+        self.assertEqual(result, 0)
+        catalog.table_exists.assert_any_call("DI001", "raw")
+        catalog.table_exists.assert_any_call("DI002", "raw")
+        catalog.create_table.assert_called_once_with(missing, "raw")
+        self.assertIn("raw.DI001 already exists; skipping", output.getvalue())
+        self.assertIn("Created raw.DI002 at s3://bucket/DI002", output.getvalue())
+
     @patch("jobs.cli.SparkCatalog")
     def test_drop_table_uses_default_namespace(self, catalog_type):
         result = main(["drop-table", "events"])
 
         self.assertEqual(result, 0)
         catalog_type.return_value.drop_table.assert_called_once_with(
-            "events", "curated"
+            "events", "modeled"
         )
 
     @patch("jobs.cli.generate_and_write")
@@ -44,7 +85,7 @@ class EtlCliTests(unittest.TestCase):
         result = main(
             [
                 "generate-data",
-                "aggregated_risk",
+                "riesgo_agregado",
                 "--row-count",
                 "250",
                 "--mode",
@@ -57,9 +98,9 @@ class EtlCliTests(unittest.TestCase):
         )
         self.assertEqual(result, 0)
         generate_and_write.assert_called_once_with(
-            "aggregated_risk",
+            "riesgo_agregado",
             row_count=250,
-            namespace="curated",
+            namespace="modeled",
             mode="overwrite",
             seed=7,
             fproceso=202603,
@@ -71,7 +112,7 @@ class EtlCliTests(unittest.TestCase):
         self, generate_file, load_environment
     ):
         generate_file.return_value = (
-            "s3://lakehouse/staging/input/entidad/1234/modulo_i.txt"
+            "s3://lakehouse/staging/input/entidad/1234/modulo_i/"
         )
 
         result = main(
@@ -99,7 +140,7 @@ class EtlCliTests(unittest.TestCase):
 
     @patch("jobs.cli.ingest_module_i")
     def test_ingest_passes_module_source_namespace_and_mode(self, ingest):
-        ingest.return_value = {"DI002": 3, "ZI990": 1}
+        ingest.return_value = {"DI001": 1, "DI002": 3, "DI003": 2}
 
         result = main(
             [
@@ -130,18 +171,18 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         ingest.assert_called_once_with(
             "module_i.txt",
-            namespace="curated",
+            namespace="modeled",
             mode="append",
         )
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):
-        result = main(["merge", "aggregated_risk", "--seed", "7"])
+        result = main(["merge", "riesgo_agregado", "--seed", "7"])
 
         self.assertEqual(result, 0)
         generate_and_merge.assert_called_once_with(
-            "aggregated_risk",
-            namespace="curated",
+            "riesgo_agregado",
+            namespace="modeled",
             seed=7,
             fproceso=None,
         )
@@ -151,7 +192,7 @@ class EtlCliTests(unittest.TestCase):
         result = main(
             [
                 "merge",
-                "aggregated_risk",
+                "riesgo_agregado",
                 "--namespace",
                 "analytics",
                 "--fproceso",
@@ -161,7 +202,7 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         generate_and_merge.assert_called_once_with(
-            "aggregated_risk",
+            "riesgo_agregado",
             namespace="analytics",
             seed=None,
             fproceso=202604,

@@ -19,7 +19,7 @@ class IcebergNotebookTests(unittest.TestCase):
         self.connection.execute('CREATE SCHEMA iceberg_catalog."bench""namespace"')
         self.connection.execute(
             """
-            CREATE TABLE iceberg_catalog."bench""namespace".aggregated_risk AS
+            CREATE TABLE iceberg_catalog."bench""namespace".riesgo_agregado AS
             SELECT * FROM (VALUES
                 (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
                 (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
@@ -112,7 +112,7 @@ class IcebergNotebookTests(unittest.TestCase):
         self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],
-            "s3://notebook-bucket/staging/parquet/aggregated_risk.parquet",
+            "s3://notebook-bucket/staging/parquet/riesgo_agregado.parquet",
         )
         with tempfile.TemporaryDirectory() as directory:
             for variant in ("unordered", "ordered", "random"):

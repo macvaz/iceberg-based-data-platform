@@ -7,9 +7,8 @@ from the field widths; each record is 500 characters long.
 
 from commons.datamodel.definitions import FileField
 
-from datamodel.tables.aggregated_risk.domain import (
+from datamodel.domains.cirbe import (
     COBERTURA_GARANTIA_VALORES,
-    IDENTIFICADOR_TITULAR_DOMAIN_EXPR,
     MONEDAS_VALORES,
     NATURALEZA_INTERVENCION_VALORES,
     PLAZO_RESIDUAL_VALORES,
@@ -17,6 +16,11 @@ from datamodel.tables.aggregated_risk.domain import (
     TIPO_DE_PRODUCTO_VALORES,
     TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES,
     TIPO_GARANTIA_REAL_PRINCIPAL_VALORES,
+)
+from datamodel.domains.expr import (
+    OPERATION_EXPR,
+    RESERVADO_CORR_EXPR,
+    TITULAR_EXPR,
 )
 
 MODULE_I_FIELDS = (
@@ -34,16 +38,16 @@ MODULE_I_FIELDS = (
     # DIB01 — risk deletion
     FileField("DIB01", "1", "tipo_registro", "X(05)", 1, 5),
     FileField("DIB01", "2", "tipo_declaracion", "X(01)", 6, 1, fixed_value="D"),
-    FileField("DIB01", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value="           "),
-    FileField("DIB01", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr="OPNNNNNNNNNNNNN"),
+    FileField("DIB01", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value=RESERVADO_CORR_EXPR),
+    FileField("DIB01", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr=OPERATION_EXPR),
     FileField("DIB01", "7", "reservado_notif", "X(75)", 78, 75),
     FileField("DIB01", "8", "reservado", "X(348)", 153, 348),
     
     # DI001 — credit entities operating under free provision of services
     FileField("DI001", "1", "tipo_registro", "X(05)", 1, 5),
     FileField("DI001", "2", "tipo_declaracion", "X(01)", 6, 1, fixed_value="D"),
-    FileField("DI001", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value="           "),
-    FileField("DI001", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr="OPNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"),
+    FileField("DI001", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value=RESERVADO_CORR_EXPR),
+    FileField("DI001", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr=OPERATION_EXPR),
     FileField("DI001", "7", "tipo_producto", "X(03)", 78, 3, domain=TIPO_DE_PRODUCTO_VALORES),
     FileField("DI001", "8", "moneda", "X(03)", 81, 3, domain=MONEDAS_VALORES),
     FileField("DI001", "9", "plazo_residual", "X(03)", 84, 3, domain=PLAZO_RESIDUAL_VALORES),
@@ -58,9 +62,9 @@ MODULE_I_FIELDS = (
     # DI002 — direct risks
     FileField("DI002", "1", "tipo_registro", "X(05)", 1, 5),
     FileField("DI002", "2", "tipo_declaracion", "X(01)", 6, 1, fixed_value="D"),
-    FileField("DI002", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value="           "),
-    FileField("DI002", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr="OPNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"),
-    FileField("DI002", "7", "codigo_titular_riesgo", "X(11)", 78, 11, domain_expr=IDENTIFICADOR_TITULAR_DOMAIN_EXPR),
+    FileField("DI002", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value=RESERVADO_CORR_EXPR),
+    FileField("DI002", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr=OPERATION_EXPR),
+    FileField("DI002", "7", "codigo_titular_riesgo", "X(11)", 78, 11, domain_expr=TITULAR_EXPR),
     FileField("DI002", "8", "tipo_intervencion", "X(03)", 89, 3, domain=NATURALEZA_INTERVENCION_VALORES),
     FileField("DI002", "9", "directo_dispuesto_total", "9(12)", 92, 12),
     FileField("DI002", "10", "directo_vencido", "9(12)", 104, 12),
@@ -72,9 +76,9 @@ MODULE_I_FIELDS = (
     # DI003 — indirect risks
     FileField("DI003", "1", "tipo_registro", "X(05)", 1, 5),
     FileField("DI003", "2", "tipo_declaracion", "X(01)", 6, 1, fixed_value="D"),
-    FileField("DI003", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value="           "),
-    FileField("DI003", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr="OPNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"),
-    FileField("DI003", "7", "codigo_titular_riesgo", "X(11)", 78, 11, domain_expr=IDENTIFICADOR_TITULAR_DOMAIN_EXPR),
+    FileField("DI003", "3,4,5", "reservado_corr", "X(11)", 7, 11, fixed_value=RESERVADO_CORR_EXPR),
+    FileField("DI003", "6", "codigo_operacion", "X(60)", 18, 60, domain_expr=OPERATION_EXPR),
+    FileField("DI003", "7", "codigo_titular_riesgo", "X(11)", 78, 11,domain_expr=TITULAR_EXPR),
     FileField("DI003", "8", "tipo_intervencion", "X(03)", 89, 3, domain=NATURALEZA_INTERVENCION_VALORES),
     FileField("DI003", "9", "indirecto_dispuesto_total", "9(12)", 92, 12),
     FileField("DI003", "10", "indirecto_vencido", "9(12)", 104, 12),
@@ -90,7 +94,7 @@ MODULE_I_FIELDS = (
 )
 
 MODULE_I_HEADER_RECORD_TYPE = "DI000"
-MODULE_I_DETAIL_RECORD_TYPES = ("DIB01", "DI001", "DI002", "DI003")
+MODULE_I_DETAIL_RECORD_TYPES = ("DI001", "DI002", "DI003")
 MODULE_I_TRAILER_RECORD_TYPE = "ZI990"
 MODULE_I_RECORD_ORDER = (
     MODULE_I_HEADER_RECORD_TYPE,

@@ -1,1 +1,0 @@
-"""Validation results table definition."""

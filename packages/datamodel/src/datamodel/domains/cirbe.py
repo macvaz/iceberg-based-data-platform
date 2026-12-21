@@ -4,8 +4,6 @@ from commons.datamodel.definitions import DomainValue
 
 V = DomainValue
 
-IDENTIFICADOR_TITULAR_DOMAIN_EXPR = "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
-
 # Tipo de producto/operación
 TIPO_DE_PRODUCTO_VALORES = (
     V("V19", "Valores prestados: operación en la que la entidad declarante cede al prestatario la plena "

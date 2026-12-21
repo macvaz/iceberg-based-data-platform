@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from .table_descriptions import get_table_definition
 
-CATALOG_NAMESPACE = os.getenv("ICEBERG_CATALOG_NAMESPACE", "curated")
+CATALOG_NAMESPACE = os.getenv("ICEBERG_CATALOG_NAMESPACE", "exposed")
 
 
 def require_table_definition(table_name: str) -> TableDefinition:

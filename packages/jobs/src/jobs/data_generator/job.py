@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datamodel.registry import get_table_definition
-from datamodel.tables.aggregated_risk.constants import (
+from datamodel.tables.exposed.riesgo_agregado import (
     DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
     IDENTIFICADOR_TITULAR,
@@ -20,7 +20,7 @@ MERGE_ROW_COUNT = 1000
 def generate_and_write(
     table_name: str,
     row_count: int,
-    namespace: str = "curated",
+    namespace: str = "modeled",
     mode: str = "append",
     seed: int | None = None,
     fproceso: int | None = None,
@@ -38,7 +38,7 @@ def generate_and_write(
             )
         if fproceso is None:
             raise ValueError(
-                "A fproceso value is required for the partitioned aggregated_risk table"
+                "A fproceso value is required for the partitioned riesgo_agregado table"
             )
         year, month_number = divmod(fproceso, 100)
         if year < 1 or not 1 <= month_number <= 12:
@@ -62,7 +62,7 @@ def generate_and_write(
 
 def generate_and_merge(
     table_name: str,
-    namespace: str = "curated",
+    namespace: str = "modeled",
     seed: int | None = None,
     fproceso: int | None = None,
     spark: SparkSession | None = None,

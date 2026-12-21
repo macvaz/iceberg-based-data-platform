@@ -24,15 +24,15 @@ async def lifespan(_: FastAPI):
 
 api = FastAPI(
     title="Iceberg Catalog and Query API",
-    description="Discover supported table definitions and query Iceberg tables.",
+    description="List existing Iceberg catalog tables and query Iceberg tables.",
     version="0.1.0",
     lifespan=lifespan,
     openapi_tags=[
         {
             "name": "Catalog",
-            "description": "List available table definitions.",
+            "description": "List tables currently present in the Iceberg catalog.",
         },
-        {"name": "Queries", "description": "Query registered Iceberg tables."},
+        {"name": "Queries", "description": "Query Iceberg catalog tables."},
         {"name": "Health", "description": "Service health."},
     ],
 )

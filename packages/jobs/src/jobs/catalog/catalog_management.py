@@ -33,7 +33,7 @@ class CatalogTableNotFoundError(LookupError):
 
 
 class SparkCatalog:
-    """Create, drop, and write Iceberg tables using a Spark session."""
+    """Create, inspect, drop, and write Iceberg tables using a Spark session."""
 
     def __init__(self, spark: SparkSession | None = None) -> None:
         """Use an existing session, or lazily connect to the Spark server."""
@@ -68,6 +68,10 @@ class SparkCatalog:
                 if location:
                     return location
         raise RuntimeError(f"Spark did not return a location for {qualified_table}")
+
+    def table_exists(self, table_name: str, namespace: str) -> bool:
+        """Return whether a table exists in the configured REST catalog."""
+        return self.spark.catalog.tableExists(_qualified_table(namespace, table_name))
 
     def drop_table(self, table_name: str, namespace: str) -> None:
         """Drop a table from the configured REST catalog."""

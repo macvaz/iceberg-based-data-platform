@@ -7,10 +7,8 @@ from typing import Any
 from commons.datamodel.definitions import TableDefinition
 from fastapi import APIRouter, HTTPException
 
-from ..services.table_descriptions import (
-    get_table_definition,
-    list_table_definitions,
-)
+from ..services.table_descriptions import get_table_definition
+from .queries import duckdb_query
 
 router = APIRouter()
 
@@ -56,10 +54,10 @@ def require_catalog_definition(table_name: str) -> TableDefinition:
 
 @router.get("/catalog", tags=["Catalog"])
 def table_definitions() -> dict[str, list[str]]:
-    """List the TableDefinitions supported by this application."""
-    return {"table_definitions": [item.name for item in list_table_definitions()]}
+    """List tables currently present in every namespace of the Iceberg catalog."""
+    return {"table_definitions": duckdb_query.list_tables()}
 
 
 @router.get("/catalog/definition", tags=["Catalog"])
-def table_definition(table_name: str = "aggregated_risk") -> dict[str, Any]:
+def table_definition(table_name: str = "riesgo_agregado") -> dict[str, Any]:
     return serialize_table_definition(require_catalog_definition(table_name))

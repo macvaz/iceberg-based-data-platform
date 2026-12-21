@@ -1,7 +1,7 @@
 import unittest
 
 from datamodel.registry import get_table_definition
-from datamodel.tables.aggregated_risk.constants import (
+from datamodel.tables.exposed.riesgo_agregado import (
     DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
     IDENTIFICADOR_TITULAR,
@@ -22,7 +22,7 @@ class SparkDataGeneratorTests(unittest.TestCase):
         try:
             dataframe = generate_dataframe(
                 spark,
-                get_table_definition("aggregated_risk"),
+                get_table_definition("riesgo_agregado"),
                 row_count=10_000_000,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),
@@ -55,7 +55,7 @@ class SparkDataGeneratorTests(unittest.TestCase):
 
             dataframe = generate_dataframe(
                 spark,
-                get_table_definition("aggregated_risk"),
+                get_table_definition("riesgo_agregado"),
                 row_count=10,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),

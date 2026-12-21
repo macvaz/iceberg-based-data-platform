@@ -4,7 +4,7 @@ import unittest
 
 from commons.data_generator import generate_table
 from datamodel.registry import get_table_definition
-from datamodel.tables.aggregated_risk.constants import (
+from datamodel.tables.exposed.riesgo_agregado import (
     FECHA_HORA,
     IDENTIFICADOR_TITULAR,
 )
@@ -13,7 +13,7 @@ from datamodel.tables.aggregated_risk.constants import (
 class RegisteredTableDataGeneratorTests(unittest.TestCase):
     def test_registered_definition_can_generate_default_synthetic_values(self):
 
-        definition = get_table_definition("aggregated_risk")
+        definition = get_table_definition("riesgo_agregado")
 
         table = generate_table(definition, row_count=10, seed=11)
 
@@ -59,15 +59,15 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
             any(value.hour != 0 for value in table[FECHA_HORA])
         )
 
-    def test_aggregated_risk_declares_fproceso_partition(self):
+    def test_riesgo_agregado_declares_fproceso_partition(self):
 
-        definition = get_table_definition("aggregated_risk")
+        definition = get_table_definition("riesgo_agregado")
 
         self.assertEqual(definition.partition_columns, ("fproceso",))
 
     def test_partitioned_defaults_keep_fproceso_and_timestamp_consistent(self):
 
-        definition = get_table_definition("aggregated_risk")
+        definition = get_table_definition("riesgo_agregado")
 
         table = generate_table(
             definition,

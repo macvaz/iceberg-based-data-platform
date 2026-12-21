@@ -4,8 +4,10 @@ from collections import defaultdict
 from commons.datamodel.pic import mainframe_type_to_data_type
 from commons.datamodel.tables_from_file import tables_from_file
 from datamodel.files.crg.module_i import MODULE_I_FIELDS
-from datamodel.tables.aggregated_risk.constants import IDENTIFICADOR_TITULAR
-from datamodel.tables.aggregated_risk.table import AGGREGATED_RISK_TABLE
+from datamodel.tables.exposed.riesgo_agregado import (
+    IDENTIFICADOR_TITULAR,
+    RIESGO_AGREGADO_TABLE,
+)
 
 
 class FileDefinitionTests(unittest.TestCase):
@@ -52,9 +54,9 @@ class FileDefinitionTests(unittest.TestCase):
             {"DI000", "DIB01", "DI001", "DI002", "DI003", "ZI990"},
         )
 
-    def test_file_field_domains_match_aggregated_risk_domains(self):
+    def test_file_field_domains_match_riesgo_agregado_domains(self):
         table_columns = {
-            column.name: column for column in AGGREGATED_RISK_TABLE.columns
+            column.name: column for column in RIESGO_AGREGADO_TABLE.columns
         }
         risk_fields = [
             field for field in MODULE_I_FIELDS if field.record_type in {"DI002", "DI003"}

@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string
-from datamodel.tables.aggregated_risk.constants import (
+from datamodel.tables.exposed.riesgo_agregado import (
     FPROCESO,
     IDENTIFICADOR_TITULAR,
     TIPO_PRODUCTO,
@@ -14,7 +14,7 @@ from jobs.etls.merge import build_merge_sql, merge_dataframe
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.definition = TableDefinition(
-            name="aggregated_risk",
+            name="riesgo_agregado",
             columns=(
                 ColumnDefinition(IDENTIFICADOR_TITULAR, string()),
                 ColumnDefinition(TIPO_PRODUCTO, string()),
@@ -24,10 +24,10 @@ class MergeTests(unittest.TestCase):
         )
 
     def test_build_merge_sql_uses_key_and_definition_columns(self):
-        statement = build_merge_sql(self.definition, "incoming", "curated")
+        statement = build_merge_sql(self.definition, "incoming", "modeled")
 
         self.assertIn(
-            "MERGE INTO `iceberg_catalog`.`curated`.`aggregated_risk`", statement
+            "MERGE INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`", statement
         )
         self.assertIn(
             f"ON `target`.`{IDENTIFICADOR_TITULAR}` = `source`.`{IDENTIFICADOR_TITULAR}` "
@@ -108,7 +108,7 @@ class MergeTests(unittest.TestCase):
             matching_statement,
         )
         self.assertIn(
-            "MERGE INTO `iceberg_catalog`.`curated`.`aggregated_risk`",
+            "MERGE INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`",
             delete_statement,
         )
         self.assertIn(
@@ -117,7 +117,7 @@ class MergeTests(unittest.TestCase):
         )
         self.assertIn("WHEN MATCHED THEN DELETE", delete_statement)
         self.assertIn(
-            "INSERT INTO `iceberg_catalog`.`curated`.`aggregated_risk`",
+            "INSERT INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`",
             insert_statement,
         )
         self.assertIn(
