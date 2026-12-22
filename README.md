@@ -34,7 +34,7 @@ definitions to expose table data with random access. Spark uses the
 same definitions to drive the following reusable jobs, keeping table-specific
 rules in the data model instead of duplicating them in individual operations:
 
-* **Synthetic data generation:** Builds Spark DataFrames with the declared
+* **Synthetic data generation:** Builds Apache Spark dataframes with the declared
   schema and generates values from column types, domains, and constraints.
   Business-key metadata guides generation of suitable key values, while the
   table definition's partition columns are applied when creating the Iceberg
