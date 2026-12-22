@@ -17,6 +17,7 @@ from datamodel.domains.cirbe import (
     TIPO_GARANTIA_REAL_PRINCIPAL_VALORES,
 )
 from datamodel.domains.expr import TITULAR_EXPR
+from datamodel.tables.business_keys import RIESGO_AGREGADO_BK
 
 # ---------------------------------------------------------------------------
 # Column names
@@ -70,7 +71,7 @@ RIESGO_AGREGADO_TABLE = TableDefinition(
     name=TABLE_NAME,
     description=TABLE_DESC,
     format="iceberg",
-    business_key=(IDENTIFICADOR_TITULAR, FPROCESO),
+    business_key=RIESGO_AGREGADO_BK,
     records_per_business_key=6,
     columns=(
         ColumnDefinition(

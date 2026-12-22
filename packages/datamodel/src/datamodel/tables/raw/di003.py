@@ -6,7 +6,7 @@ from commons.datamodel.definitions import (
 )
 from commons.datamodel.types import int8, int32, int64, string
 
-from datamodel.tables.raw.business_keys import HOLDER_LEVEL_BK, OPERATION_LEVEL_BK
+from datamodel.tables.business_keys import HOLDER_LEVEL_BK, OPERATION_LEVEL_BK
 
 DI003 = TableDefinition(
     name='DI003',

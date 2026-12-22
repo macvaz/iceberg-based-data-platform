@@ -3,10 +3,12 @@
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import array, int32, string
 
+from datamodel.tables.business_keys import RESULTADO_VALIDACIONES_BK
+
 RESULTADO_VALIDACIONES_TABLE = TableDefinition(
     name="resultado_validaciones",
     description="Validation failures by reporting period, operation, and holder.",
-    business_key=("fproceso", "entidad", "codigo_operacion", "codigo_titular"),
+    business_key=RESULTADO_VALIDACIONES_BK,
     columns=(
         ColumnDefinition(
             "fproceso",
