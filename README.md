@@ -222,8 +222,8 @@ flowchart LR
 
     Validate(("Validations <br/><br/>Module-level and <br/>System-level"))
 
-    subgraph Modeled["&nbsp;&nbsp;&nbsp;&nbsp;MODELED · Iceberg&nbsp;&nbsp;&nbsp;&nbsp;"]
-        Results["resultado_validaciones"]
+    subgraph Modeled["MODELED · Iceberg"]
+        Results["resultado_<br />validaciones"]
     end
 
     Aggregate(("Risk aggregation <br/> ETL"))
