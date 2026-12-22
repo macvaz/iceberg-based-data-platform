@@ -211,13 +211,13 @@ aggregation is built independently for `exposed`.
 flowchart LR
     subgraph Staging["STAGING"]
         Input["input/<br/>Source files"]
-        Rejected["output/<br/>Rejected record lines"]
+        Rejected["output/<br/>Rejected records"]
     end
 
     Ingest(("Ingestion<br/><br/>Parse and <br/>record-level checks"))
 
     subgraph Raw["RAW · Iceberg"]
-        DI["DI001 · DI002 · DI003"]
+        DI["DI001 <br />DI002 <br /> DI003"]
     end
 
     Validate(("Validations <br/><br/>Module-level and <br/>System-level"))
