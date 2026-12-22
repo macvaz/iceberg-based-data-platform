@@ -18,12 +18,12 @@ def _parse_value(raw_value: str) -> object:
             return raw_value
 
 
-def parse_column_value(column: str, raw_value: str) -> object:
+def parse_column_value(table_name: str, column: str, raw_value: str) -> object:
     """Convert one human-readable filter value to its typed value."""
     column_definition = next(
         (
             candidate
-            for candidate in get_table_definition("riesgo_agregado").columns
+            for candidate in get_table_definition(table_name).columns
             if candidate.name == column
         ),
         None,

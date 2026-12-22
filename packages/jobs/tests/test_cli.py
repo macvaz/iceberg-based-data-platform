@@ -22,6 +22,24 @@ class EtlCliTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             main(["validate-modules", "formulas.csv"])
 
+    @patch("jobs.cli.aggregate_risk")
+    def test_aggregate_risk_passes_source_and_target_namespaces(self, aggregate_risk):
+        result = main(
+            [
+                "aggregate-risk",
+                "--source-namespace",
+                "staging.raw",
+                "--target-namespace",
+                "analytics",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        aggregate_risk.assert_called_once_with(
+            source_namespace="staging.raw",
+            target_namespace="analytics",
+        )
+
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.get_table_definition")
     def test_create_table_resolves_definition_and_namespace(

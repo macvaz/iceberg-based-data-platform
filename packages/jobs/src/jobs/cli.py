@@ -20,6 +20,7 @@ from jobs.data_generator import (
     generate_and_write,
     generate_fixed_width_file,
 )
+from jobs.etls.riesgo_agregado import aggregate_risk
 from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.validations.engine.validation import submit as submit_validation
 
@@ -142,6 +143,12 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "validate-modules", help="Execute module-level formula validations."
     )
+    aggregate = commands.add_parser(
+        "aggregate-risk",
+        help="Aggregate DI001, DI002, and DI003 risk by holder.",
+    )
+    aggregate.add_argument("--source-namespace", default="raw")
+    aggregate.add_argument("--target-namespace", default="exposed")
     return parser
 
 
@@ -156,6 +163,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     load_env_file()
     if args.command == "validate-modules":
         return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
+    if args.command == "aggregate-risk":
+        aggregate_risk(
+            source_namespace=args.source_namespace,
+            target_namespace=args.target_namespace,
+        )
+        print(
+            "Merged aggregated holder risk into "
+            f"{args.target_namespace}.riesgo_agregado"
+        )
+        return 0
     if args.command in ("ingest", "ingest-module-i"):
         # Module I is currently the only implemented fixed-width ingestion.
         sources = discover_source_files(args.source)

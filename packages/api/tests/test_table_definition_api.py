@@ -19,9 +19,7 @@ class CatalogApiTests(unittest.TestCase):
         )
         self.assertEqual(paths["/health"]["get"]["tags"], ["Health"])
         self.assertEqual(paths["/catalog"]["get"]["tags"], ["Catalog"])
-        self.assertEqual(
-            paths["/catalog/definition"]["get"]["tags"], ["Catalog"]
-        )
+        self.assertEqual(paths["/catalog/definition"]["get"]["tags"], ["Catalog"])
         self.assertEqual(paths["/tables/query"]["get"]["tags"], ["Queries"])
         self.assertEqual(
             paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
@@ -38,7 +36,7 @@ class CatalogApiTests(unittest.TestCase):
             for parameter in paths["/tables/query"]["get"]["parameters"]
         }
         self.assertEqual(query_defaults["filter_columns"], "fproceso,codigo_titular")
-        self.assertEqual(query_defaults["values"], "202603,ESO12600332")
+        self.assertEqual(query_defaults["values"], "202609,ESO12600332")
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
 
@@ -73,7 +71,9 @@ class CatalogApiTests(unittest.TestCase):
             "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
         product_type = next(
-            column for column in response["columns"] if column["name"] == "tipo_producto"
+            column
+            for column in response["columns"]
+            if column["name"] == "tipo_producto"
         )
         self.assertIsInstance(product_type["domain"], str)
         self.assertTrue(product_type["domain"])

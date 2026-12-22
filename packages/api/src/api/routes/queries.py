@@ -59,7 +59,7 @@ def execute_query(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
             )
         try:
-            column_values[column] = parse_column_value(column, raw_value)
+            column_values[column] = parse_column_value(table_name, column, raw_value)
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 

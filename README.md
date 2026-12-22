@@ -456,8 +456,8 @@ uv run --package jobs jobs ingest
 # Validating staging tables (module-level)
 uv run --package jobs jobs validate-modules
 
-# Data updates
-uv run --package jobs jobs merge riesgo_agregado --fproceso 202603 --seed 7
+# Aggregate holder risk ETL
+uv run --package jobs jobs aggregate-risk
 ```
 
 ### 6.4 Using REST endpoints
