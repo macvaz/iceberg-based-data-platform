@@ -43,7 +43,7 @@ rules in the data model instead of duplicating them in individual operations:
   table's columns and business key. Matching keys update the corresponding
   non-key columns; new keys are inserted. The merge logic is shared, so table
   definitions provide the table-specific details rather than hand-written
-  merge statements for each table. It also generates Iceberg-ready DDLs.
+  merge statements for each table.
 * **Table cataloguing (DDL):** Creates Iceberg namespaces and tables using schemas
   and partitioning derived from the registered definitions, and supports
   dropping catalog tables. The catalog remains the source of table locations
