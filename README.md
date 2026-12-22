@@ -186,10 +186,10 @@ s3://lakehouse/
 │   └── raw/
 │       ├── DI001/
 │       ├── DI002/
+│       └── DI003/
 ├── staging/                 # Module files
 │    ├── input/entidad/<entity>/modulo/<module>/
 │    └── output/entidad/<entity>/modulo/<module>/
-│       └── DI003/
 └── lab/                     # Experimental data; not Iceberg catalog tables
     └── parquet/
 ```
@@ -204,7 +204,7 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 
 ### 3.2 Data pipelines
 
-The zones are storage and curation boundaries. The implemented flows branch
+The zones are storage and curation boundaries for both Iceberg tables and files (modules). The implemented flows branch
 from `raw`: validation results are stored in `modeled`, while the risk
 aggregation is built independently for `exposed`.
 
@@ -242,22 +242,17 @@ flowchart LR
     Aggregate --> Risk
 ```
 
-Module I ingestion writes parsed detail records to `raw` and failed records to
-`staging/output/`. Formula validation reads catalog tables and replaces
-`modeled.resultado_validaciones` with rule violations. The risk ETL joins
-`raw.DI001` independently to `raw.DI002` and `raw.DI003` on operation keys,
-then merges the aggregation into `exposed.riesgo_agregado`; it does not consume
-the modeled validation results.
-
-
 ### 3.3 Metadata-driven definitions
 
-A YAML schema is the source of truth for each registered table a file. The shared YAML
-loader converts it into a `TableDefinition`, the application-level metadata
-contract. It describes the columns and their types and domains, the business key, and the
-partitioning. Spark ETL tools use these definitions for schema-driven data
-generation and table creation; the API uses registered definitions for table
-discovery and query validation.
+Packaged YAML schemas are the source of truth for registered Iceberg tables and
+fixed-width file modules. Shared loaders convert them into typed metadata
+definitions that reusable tools can consume, keeping schemas and record layouts
+out of operation-specific code.
+
+A table schema becomes a `TableDefinition`: it describes the table's columns,
+types and domains, business key, and partitioning. Spark ETL tools use table
+definitions for schema-driven data generation and table creation; the API uses
+them for table discovery and query validation.
 
 For example, this excerpt from `riesgo_agregado` declares its business key,
 fproceso partition, and column metadata:
@@ -284,14 +279,15 @@ or manual registration is needed. Consumers use the existing registry API:
 ```python
 from datamodel.tables.registry import get_table_definition, list_table_definitions
 
-definition = get_table_definition("riesgo_agregado")
-definitions = list_table_definitions()
+table = get_table_definition("riesgo_agregado")
+tables = list_table_definitions()
 ```
 
-Fixed-width file modules use a separate registry. It discovers packaged module
-YAML files and resolves each module by its YAML filename stem. A
-`ModuleDefinition` describes the file layout (fields and record types); it is
-not an Iceberg table definition:
+Fixed-width modules have a separate registry and metadata contract.
+`ModuleDefinition` describes the physical file layout: fields, record types,
+and their order. The registry discovers packaged module YAML files and resolves
+each module by its YAML filename stem; it is distinct from the Iceberg table
+registry:
 
 ```python
 from datamodel.modules.registry import get_module_definition, list_module_definitions
@@ -303,24 +299,30 @@ fields = module.fields
 record_order = module.record_order
 ```
 
+For a complete module schema and examples of using it to generate table
+definitions from file records, see the [CRG Module I YAML](packages/datamodel/src/datamodel/modules/crg/module_i.yaml)
+and the [`from_module_to_tables` notebook](notebooks/from_module_to_tables.ipynb).
+
 #### Metadata-driven processes
 
-A new registered table starts with a YAML schema that follows the shared
-metadata contract: a table name and description, typed columns and domains,
-business keys, and partitioning. Registering a definition makes its schema and
-constraints available to reusable tooling, instead of embedding table-specific
-assumptions in each operation.
+For tables, registration makes the declared schema and constraints available
+to reusable tooling rather than embedding table-specific assumptions in each
+operation. For fixed-width modules, the field metadata describes how to parse
+and validate records and can be converted into table definitions when records
+are ingested or modeled.
 
-The metadata contract can drive generic tools such as:
+These metadata definitions support generic processes such as:
 
+* **Fixed-width ingestion** that parses records from declared field positions,
+  formats, and record types.
 * **Data generators** that create schema-valid records using column domains and
   business keys.
 * **Catalog management** for table-creation statements and
-  schema operations from column and partition metadata. Other maintenance operations 
-  like file compaction are also included here. 
+  schema operations from column and partition metadata, as well as maintenance
+  operations such as file compaction.
 * **SQL-based update commands** that use declared business keys and column metadata
   to build consistent updates or merges.
-* **Formula engine for validating** regulatory financial reporting.
+* **Formula engines** for validating regulatory financial reporting.
 
 ### 3.4 Application component and interfaces
 
