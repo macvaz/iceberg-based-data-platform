@@ -222,7 +222,7 @@ flowchart LR
 
     Validate(("Validations <br/><br/>Module-level and <br/>System-level"))
 
-    subgraph Modeled["MODELED · Iceberg"]
+    subgraph Modeled["  MODELED · Iceberg  "]
         Results["resultado_validaciones"]
     end
 
