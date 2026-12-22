@@ -132,6 +132,7 @@ merging business tables.
 | Technology | Version used | Purpose |
 |---|---|---|
 | Python | 3.12 | Application and benchmark runtime |
+| PyYAML | 6.0.4 | Loading YAML data-model schemas |
 | Apache Spark / PySpark | 4.1.1 | Batch ETL and table operations |
 | Apache Iceberg | Spark runtime 1.11.0 | Table storage, snapshots, filtering, and partition pruning |
 | DuckDB | 2.0.1 | SQL and parallel scan benchmark engine |
@@ -323,16 +324,32 @@ query table data from S3; it does not create tables or generate data.
 
 ### 3.3 Bucket layout
 
-SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared lakehouse bucket. In the current environment, that bucket is `lakehouse`:
+SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared
+lakehouse bucket. In the current environment, that bucket is `lakehouse`. The
+Iceberg warehouse contains the registered tables below; each table is identified
+by its `namespace.table_name`:
 
 ```text
 s3://lakehouse/
 ├── iceberg/                 # Iceberg warehouse
-│   └── modeled/
-│       └── riesgo_agregado/
+│   ├── exposed/
+│   │   └── riesgo_agregado/
+│   ├── modeled/
+│   │   └── resultado_validaciones/
+│   └── raw/
+│       ├── DI001/
+│       ├── DI002/
+│       └── DI003/
+└── staging/                 # Working files; not Iceberg catalog tables
+    ├── input/entidad/<entity>/modulo/<module>/
+    ├── output/entidad/<entity>/modulo/<module>/
+    └── parquet/             # Temporary Parquet exports for benchmarks
 ```
 
-The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`.
+The supported catalog tables are `exposed.riesgo_agregado`,
+`modeled.resultado_validaciones`, `raw.DI001`, `raw.DI002`, and `raw.DI003`.
+The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
+ingestion and temporary data files separately from the catalog-managed tables.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
@@ -372,13 +389,12 @@ and validating data:
 | [`iceberg_engine_benchmark.ipynb`](notebooks/iceberg_engine_benchmark.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the module-level formula CSV and inspects holder/fproceso-level rule violations. |
-| [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the full validation-and-write flow with baseline Spark and Apache DataFusion Comet. |
 
 The query and Parquet notebooks use the `modeled.riesgo_agregado` catalog entry
 and S3-backed storage. Their sample month and holder ID are set in the cells,
 so adjust them to match the data you have loaded. Displayed elapsed times are
-useful for exploring the access paths, but are not a controlled benchmark:
-results depend on data size, cache state, and the environment.
+useful for exploring the access paths, but results depend on data size, cache
+state, and the environment.
 
 The validation notebook calls the existing `jobs` validation engine directly
 and configures a local Spark session with the Iceberg runtime jars. It requires
@@ -386,53 +402,6 @@ Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
 `run_formulas()` overwrites `iceberg_catalog.modeled.resultado_validaciones`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
-
-### Validation engine benchmark: Apache DataFusion Comet
-
-The full validation workload was benchmarked with the default
-`module-level.csv` (13 rules) using `run_formulas()`. Each measured run reads
-the source Iceberg data, evaluates the rules, and waits for the overwrite of
-`iceberg_catalog.modeled.resultado_validaciones` to complete. Each run produced 79
-holder/fproceso result rows.
-
-| Spark mode | Run 1 | Run 2 | Run 3 | Mean |
-|---|---:|---:|---:|---:|
-| Baseline | 22.781 s | 21.770 s | 21.530 s | 22.027 s |
-| Comet 1.2.0 | 13.815 s | 14.958 s | 14.355 s | 14.376 s |
-
-Comet reduced the mean runtime by **34.7%** (7.651 s), or about **1.53×**
-faster, in this run. Timings are wall-clock duration of `run_formulas()` and
-exclude session startup. One full run per mode was used as an unreported
-warm-up before the three measured runs. Both modes used Spark 4.1.1 / Scala
-2.13.17, `local[6]`, a 4 GiB driver heap, and 1 GiB off-heap memory; the
-baseline also had off-heap enabled so the resource settings matched.
-
-Comet was enabled with this config:
-
-```bash
-spark.plugins=org.apache.spark.CometPlugin
-spark.comet.enabled=true
-spark.comet.exec.enabled=true
-spark.shuffle.manager=org.apache.spark.sql.comet.execution.shuffle.CometShuffleManager
-spark.memory.offHeap.enabled=true
-spark.memory.offHeap.size=1g
-```
-
-The Spark image includes Comet, but it is disabled by default; these are 
-benchmark-only settings. The optimization under test is Comet's native query 
-execution and shuffle manager; off-heap memory is
-held constant between modes rather than counted as a Comet-specific gain. See
-[Docker and S3 setup](docs/docker-setup.md#docker-and-s3-setup) for the opt-in
-Spark configuration.
-
-To repeat the comparison, use `notebooks/comet_benchmark.ipynb` and
-the temporary Compose override described in
-[Docker and S3 setup](docs/docker-setup.md). Recreate the Spark service between
-modes; the notebook retains each mode's timings in its kernel for a side-by-side
-comparison. The benchmark did not require changing `.env`.
-
-These measurements are specific to the local dataset and Docker environment;
-data volume, object-store state, and host load affect the result.
 
 The root project's optional `notebooks` extra provides the notebook
 dependencies: `ipykernel`, `ipython`, `polars`, and `polars-iceberg`. From the

@@ -190,7 +190,6 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         ingest.assert_called_once_with(
             "s3://bucket/module_i.txt",
-            rejected_root=None,
             namespace="raw",
             mode="append",
         )
@@ -232,7 +231,6 @@ class EtlCliTests(unittest.TestCase):
             self.assertEqual(
                 call.kwargs,
                 {
-                    "rejected_root": None,
                     "namespace": "raw",
                     "mode": "append",
                 },
@@ -266,7 +264,7 @@ class EtlCliTests(unittest.TestCase):
         discover_sources.assert_called_once_with("input/")
 
     def test_ingest_rejects_removed_optional_flags(self):
-        for option in ("--rejected-root", "--module", "--namespace", "--mode"):
+        for option in ("--module", "--namespace", "--mode"):
             with self.subTest(option=option), self.assertRaises(SystemExit):
                 main(["ingest", "input/", option, "value"])
 

@@ -7,7 +7,7 @@ from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.ingestion import ingest_module_i
-from jobs.ingestion.module_i import _rejection_path, _spark_read_path
+from jobs.ingestion.module_i import _output_path, _spark_read_path
 from pyspark.sql import SparkSession
 
 MODULE_I_FIELDS = get_module_definition("module_i").fields
@@ -50,14 +50,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             "s3a://lakehouse/staging/module_i.txt",
         )
         self.assertEqual(
-            _rejection_path(
-                "s3://lakehouse/staging/input/entidad/0049/modulo/i/",
-                "s3://lakehouse/staging/rejected",
-            ),
-            "s3a://lakehouse/staging/rejected/entidad/0049/modulo/i",
-        )
-        self.assertEqual(
-            _rejection_path(
+            _output_path(
                 "s3://lakehouse/staging/input/entidad/0049/modulo/i/module_i.txt"
             ),
             "s3a://lakehouse/staging/output/entidad/0049/modulo/i/module_i.txt",
@@ -130,7 +123,6 @@ class ModuleIIngestionTests(unittest.TestCase):
             ):
                 counts = ingest_module_i(
                     str(source),
-                    rejected_root=str(Path(directory) / "staging" / "rejected"),
                     namespace="analytics",
                     mode="overwrite",
                     catalog=catalog,
@@ -162,11 +154,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(written["DI002"]["codigo_titular_riesgo"], "ES12345678A")
             self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
 
-    def test_rejects_invalid_detail_records_and_preserves_source_line(self):
+    def test_routes_invalid_detail_records_to_output(self):
         with tempfile.TemporaryDirectory() as directory:
             source = self._module_i_file(directory)
             source_lines = source.read_text(encoding="utf-8").splitlines()
-            rejected_line = self._record(
+            invalid_line = self._record(
                 "DI001",
                 {
                     "tipo_declaracion": "A",
@@ -174,12 +166,11 @@ class ModuleIIngestionTests(unittest.TestCase):
                     "tipo_producto": "BAD",
                 },
             )
-            source_lines.insert(-1, rejected_line)
+            source_lines.insert(-1, invalid_line)
             source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
             catalog = SparkCatalog(self.spark)
 
             with patch.object(catalog, "write") as write:
-                rejected_root = Path(directory) / "staging" / "output"
                 counts = ingest_module_i(str(source), catalog=catalog)
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
@@ -190,11 +181,13 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertTrue(
                 all(call.args[2].count() == 1 for call in write.call_args_list)
             )
-            rejected = [
+            output_lines = [
                 row.value
                 for row in self.spark.read.text(
                     str(
-                        rejected_root
+                        Path(directory)
+                        / "staging"
+                        / "output"
                         / "entidad"
                         / "0049"
                         / "modulo"
@@ -203,7 +196,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                     )
                 ).collect()
             ]
-            self.assertEqual(rejected, [f"{rejected_line}R"])
+            self.assertEqual(output_lines, [f"{invalid_line}R"])
 
     def test_rejects_unrecognized_or_wrong_length_lines(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -213,7 +206,6 @@ class ModuleIIngestionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "recognized 500-character"):
                 ingest_module_i(
                     str(source),
-                    rejected_root=str(Path(directory) / "staging" / "rejected"),
                     spark=self.spark,
                 )
 
@@ -233,7 +225,6 @@ class ModuleIIngestionTests(unittest.TestCase):
                     ):
                         ingest_module_i(
                             str(source),
-                            rejected_root=str(Path(directory) / "staging" / "rejected"),
                             spark=self.spark,
                         )
 

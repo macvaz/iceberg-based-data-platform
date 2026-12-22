@@ -30,7 +30,6 @@ _HEADER_FIELDS = {
 def ingest_module_i(
     source: str,
     *,
-    rejected_root: str | None = None,
     namespace: str = "raw",
     mode: str = "append",
     spark: SparkSession | None = None,
@@ -77,11 +76,11 @@ def ingest_module_i(
 
     formulas = load_formulas(_RECORD_LEVEL_FORMULAS)
     counts: dict[str, int] = {}
-    rejected = []
+    invalid_records = []
     for record_type in _MODULE_I.detail_record_types:
         frame = _parse_record(lines, record_type, header=header)
         frame, failed = split_record_level(frame, record_type, formulas)
-        rejected.append(failed.select(_SOURCE_LINE_COLUMN))
+        invalid_records.append(failed.select(_SOURCE_LINE_COLUMN))
         counts[record_type] = frame.count()
         if counts[record_type]:
             destination.write(
@@ -91,15 +90,15 @@ def ingest_module_i(
                 mode=mode,
             )
 
-    rejected_lines = rejected[0]
-    for failed in rejected[1:]:
-        rejected_lines = rejected_lines.unionByName(failed)
+    invalid_lines = invalid_records[0]
+    for failed in invalid_records[1:]:
+        invalid_lines = invalid_lines.unionByName(failed)
     (
-        rejected_lines.select(
+        invalid_lines.select(
             F.concat(F.col(_SOURCE_LINE_COLUMN), F.lit("R")).alias("value")
         )
         .write.mode("overwrite")
-        .text(_rejection_path(source, rejected_root))
+        .text(_output_path(source))
     )
 
     return counts
@@ -161,27 +160,15 @@ def _parse_record(
     )
 
 
-def _rejection_path(source: str, rejected_root: str | None = None) -> str:
-    """Resolve the rejected output path while preserving the input path.
-
-    By default, replace ``staging/input/`` with ``staging/output/``. An
-    explicit ``rejected_root`` instead receives the path relative to
-    ``staging/input/`` (or just the source filename for other paths).
-    """
+def _output_path(source: str) -> str:
+    """Resolve the output path by replacing the input staging prefix."""
     source_path = _spark_read_path(source).rstrip("/")
     marker = "/staging/input/"
-    if marker in source_path:
-        relative_path = source_path.split(marker, maxsplit=1)[1]
-        if rejected_root is None:
-            return source_path.replace(marker, "/staging/output/", 1)
-    elif rejected_root is None:
+    if marker not in source_path:
         raise ValueError(
-            "Cannot infer rejected output path: source must include "
-            "'/staging/input/' or --rejected-root must be provided"
+            "Cannot infer output path: source must include '/staging/input/'"
         )
-    else:
-        relative_path = source_path.rsplit("/", maxsplit=1)[-1]
-    return f"{_spark_read_path(rejected_root).rstrip('/')}/{relative_path}"
+    return source_path.replace(marker, "/staging/output/", 1)
 
 
 def _field_expression(field):

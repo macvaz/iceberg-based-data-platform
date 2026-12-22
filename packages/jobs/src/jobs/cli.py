@@ -165,7 +165,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             try:
                 counts = ingest_module_i(
                     source,
-                    rejected_root=None,
                     namespace="raw",
                     mode="append",
                 )

@@ -11,6 +11,9 @@ The Compose project starts SeaweedFS, the Apache Iceberg REST fixture (pinned to
 
 The Spark Connect server uses `SPARK_LOCAL_CORES` from `.env` and defaults to a 4 GiB driver heap. Set `SPARK_DRIVER_MEMORY` in `.env` (for example, `SPARK_DRIVER_MEMORY=6g`) to override it; rebuild/recreate the Spark service after changing the value.
 
+See [Apache DataFusion Comet benchmark](comet-benchmark.md) for the validation
+benchmark results and methodology.
+
 Open a Spark SQL session and check that the REST catalog is reachable:
 
 ```bash
