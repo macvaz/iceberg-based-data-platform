@@ -26,7 +26,7 @@ business tables through two distinct paths:
   manage Iceberg tables, generate data, apply changes, and check data against
   business rules.
 
-Tables are authored as YAML schemas and loaded into runtime
+Tables are authored as **YAML schemas** and loaded into runtime
 [`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
 which capture column names and types, nullability, allowed domains and ranges,
 business keys, partition columns, and other table properties. The API uses
@@ -273,7 +273,7 @@ columns:
 See the complete [`riesgo_agregado` YAML schema](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.yaml)
 for all columns and domain references.
 
-The table registry discovers packaged YAML files automatically; no Python table module
+The **table registry** discovers packaged YAML files automatically; no Python table module
 or manual registration is needed. Consumers use the existing registry API:
 
 ```python
@@ -283,7 +283,7 @@ table = get_table_definition("riesgo_agregado")
 tables = list_table_definitions()
 ```
 
-Fixed-width modules have a separate registry and metadata contract.
+Fixed-width modules have a separate registry: **module registry**.
 `ModuleDefinition` describes the physical file layout: fields, record types,
 and their order. The registry discovers packaged module YAML files and resolves
 each module by its YAML filename stem; it is distinct from the Iceberg table
@@ -305,11 +305,8 @@ and the [`from_module_to_tables` notebook](notebooks/from_module_to_tables.ipynb
 
 #### Metadata-driven processes
 
-For tables, registration makes the declared schema and constraints available
-to reusable tooling rather than embedding table-specific assumptions in each
-operation. For fixed-width modules, the field metadata describes how to parse
-and validate records and can be converted into table definitions when records
-are ingested or modeled.
+For both, table and modules, registration makes the declared schema and constraints available
+to reusable tooling rather than embedding specific assumptions in each operation.
 
 These metadata definitions support generic processes such as:
 
@@ -324,7 +321,7 @@ These metadata definitions support generic processes such as:
   to build consistent updates or merges.
 * **Formula engines** for validating regulatory financial reporting.
 
-### 3.4 Application component and interfaces
+### 3.4 Application components and interfaces
 
 Spark performs overnight batch writes, while DuckDB through FastAPI serves
 infrequent, low-concurrency random reads with filtering and projection
