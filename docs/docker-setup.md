@@ -190,17 +190,17 @@ source .env
 set +a
 
 aws s3 cp datasets/riesgo_agregado.parquet \
-  "s3://${ICEBERG_CATALOG_BUCKET}/staging/parquet/riesgo_agregado.parquet" \
+  "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/riesgo_agregado.parquet" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
-aws s3 ls "s3://${ICEBERG_CATALOG_BUCKET}/staging/parquet/" \
+aws s3 ls "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 ```
 
 This writes the object to:
 
 ```text
-s3://lakehouse/staging/parquet/riesgo_agregado.parquet
+s3://lakehouse/lab/parquet/riesgo_agregado.parquet
 ```
 
 The Parquet upload is optional; the primary aggregated-risk workflow writes Iceberg data through `generate_and_write`.

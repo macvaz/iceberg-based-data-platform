@@ -169,9 +169,90 @@ extra.
 
 ## 3. Data architecture
 
-### 3.1 Metadata-driven table definitions
+### 3.1 Data zones in S3
 
-A YAML schema is the source of truth for each registered table. The shared YAML
+SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared
+lakehouse bucket. In the current environment, that bucket is `lakehouse`. The
+Iceberg warehouse contains the registered tables below; each table is identified
+by its `namespace.table_name`:
+
+```text
+s3://lakehouse/
+├── iceberg/                 # Iceberg tables
+│   ├── exposed/
+│   │   └── riesgo_agregado/
+│   ├── modeled/
+│   │   └── resultado_validaciones/
+│   └── raw/
+│       ├── DI001/
+│       ├── DI002/
+├── staging/                 # Module files
+│    ├── input/entidad/<entity>/modulo/<module>/
+│    └── output/entidad/<entity>/modulo/<module>/
+│       └── DI003/
+└── lab/                     # Experimental data; not Iceberg catalog tables
+    └── parquet/
+```
+
+The supported catalog tables are `exposed.riesgo_agregado`,
+`modeled.resultado_validaciones`, `raw.DI001`, `raw.DI002`, and `raw.DI003`.
+The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
+ingestion files, while `lab/` holds temporary experimental and benchmark data.
+Neither prefix contains catalog-managed tables.
+
+Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
+
+### 3.2 Data pipelines
+
+The zones are storage and curation boundaries. The implemented flows branch
+from `raw`: validation results are stored in `modeled`, while the risk
+aggregation is built independently for `exposed`.
+
+```mermaid
+flowchart LR
+    subgraph Staging["STAGING"]
+        Input["input/<br/>Source files"]
+        Rejected["output/<br/>Rejected record lines"]
+    end
+
+    Ingest(("Ingestion<br/><br/>Parse and <br/>record-level checks"))
+
+    subgraph Raw["RAW · Iceberg"]
+        DI["DI001 · DI002 · DI003"]
+    end
+
+    Validate(("Validations <br/><br/>Module-level and <br/>System-level"))
+
+    subgraph Modeled["MODELED · Iceberg"]
+        Results["resultado_validaciones"]
+    end
+
+    Aggregate(("Risk aggregation <br/> ETL"))
+
+    subgraph Exposed["EXPOSED · Iceberg"]
+        Risk["riesgo_agregado"]
+    end
+
+    Input --> Ingest
+    Ingest -->|"valid records"| DI
+    Ingest -->|"rejected records"| Rejected
+    DI --> Validate
+    Validate -->|"rule violations"| Results
+    DI --> Aggregate
+    Aggregate --> Risk
+```
+
+Module I ingestion writes parsed detail records to `raw` and failed records to
+`staging/output/`. Formula validation reads catalog tables and replaces
+`modeled.resultado_validaciones` with rule violations. The risk ETL joins
+`raw.DI001` independently to `raw.DI002` and `raw.DI003` on operation keys,
+then merges the aggregation into `exposed.riesgo_agregado`; it does not consume
+the modeled validation results.
+
+
+### 3.3 Metadata-driven definitions
+
+A YAML schema is the source of truth for each registered table a file. The shared YAML
 loader converts it into a `TableDefinition`, the application-level metadata
 contract. It describes the columns and their types and domains, the business key, and the
 partitioning. Spark ETL tools use these definitions for schema-driven data
@@ -197,34 +278,7 @@ columns:
 See the complete [`riesgo_agregado` YAML schema](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.yaml)
 for all columns and domain references.
 
-To add a production table:
-
-1. Add a `.yaml` or `.yml` file under
-   `packages/datamodel/src/datamodel/tables/<namespace>/`. The directory name
-   supplies the namespace used by `jobs sync-tables` and `jobs truncate`.
-2. Declare a unique table `name`, ordered `columns`, and optional business keys,
-   partitions, descriptions, and relationships. Use flow-style columns and
-   targets, with multiline relationship structure:
-
-   ```yaml
-   relationships:
-     - id: direct
-       attribution: holder
-       targets:
-         - {table: DI001, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
-   ```
-
-3. Reference existing domain names, such as `TIPO_DE_PRODUCTO_VALORES`, rather
-   than expanding their values. Define reusable named options in
-   `packages/datamodel/src/datamodel/domains/*.yaml` and reference the relevant
-   domain file from each table schema with `imports: [cirbe]`. Inline
-   `domain_expr` patterns remain supported.
-4. Use scalar type names such as `string`, `int32`, and `int64`, or mappings for
-   parameterized types: `{kind: timestamp, unit: us, timezone: UTC}` and
-   `{kind: array, element_type: string}`. Integer bounds are supported for `int32`.
-   Column `description` is exposed as `ColumnDefinition.desc`.
-
-The registry discovers packaged YAML files automatically; no Python table module
+The table registry discovers packaged YAML files automatically; no Python table module
 or manual registration is needed. Consumers use the existing registry API:
 
 ```python
@@ -234,11 +288,22 @@ definition = get_table_definition("riesgo_agregado")
 definitions = list_table_definitions()
 ```
 
-Shared generation and query defaults live in `datamodel.defaults`, outside the
-schema files. Fixed-width file metadata and `tables_from_file` are separate from
-the YAML table registry.
+Fixed-width file modules use a separate registry. It discovers packaged module
+YAML files and resolves each module by its YAML filename stem. A
+`ModuleDefinition` describes the file layout (fields and record types); it is
+not an Iceberg table definition:
 
-### 3.2 Metadata-driven workflows and data flow
+```python
+from datamodel.modules.registry import get_module_definition, list_module_definitions
+
+module = get_module_definition("module_i")
+modules = list_module_definitions()
+
+fields = module.fields
+record_order = module.record_order
+```
+
+#### Metadata-driven processes
 
 A new registered table starts with a YAML schema that follows the shared
 metadata contract: a table name and description, typed columns and domains,
@@ -256,6 +321,8 @@ The metadata contract can drive generic tools such as:
 * **SQL-based update commands** that use declared business keys and column metadata
   to build consistent updates or merges.
 * **Formula engine for validating** regulatory financial reporting.
+
+### 3.4 Application component and interfaces
 
 Spark performs overnight batch writes, while DuckDB through FastAPI serves
 infrequent, low-concurrency random reads with filtering and projection
@@ -322,36 +389,6 @@ Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
 and snapshots. The API discovers registered definitions and uses DuckDB to
 query table data from S3; it does not create tables or generate data.
 
-### 3.3 Bucket layout
-
-SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared
-lakehouse bucket. In the current environment, that bucket is `lakehouse`. The
-Iceberg warehouse contains the registered tables below; each table is identified
-by its `namespace.table_name`:
-
-```text
-s3://lakehouse/
-├── iceberg/                 # Iceberg warehouse
-│   ├── exposed/
-│   │   └── riesgo_agregado/
-│   ├── modeled/
-│   │   └── resultado_validaciones/
-│   └── raw/
-│       ├── DI001/
-│       ├── DI002/
-│       └── DI003/
-└── staging/                 # Working files; not Iceberg catalog tables
-    ├── input/entidad/<entity>/modulo/<module>/
-    ├── output/entidad/<entity>/modulo/<module>/
-    └── parquet/             # Temporary Parquet exports for benchmarks
-```
-
-The supported catalog tables are `exposed.riesgo_agregado`,
-`modeled.resultado_validaciones`, `raw.DI001`, `raw.DI002`, and `raw.DI003`.
-The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
-ingestion and temporary data files separately from the catalog-managed tables.
-
-Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
 ## 4. Docker compose
 

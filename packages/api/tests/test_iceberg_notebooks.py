@@ -113,7 +113,7 @@ class IcebergNotebookTests(unittest.TestCase):
         self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],
-            "s3://notebook-bucket/staging/parquet/riesgo_agregado.parquet",
+            "s3://notebook-bucket/lab/parquet/riesgo_agregado.parquet",
         )
         with tempfile.TemporaryDirectory() as directory:
             for variant in ("unordered", "ordered", "random"):
