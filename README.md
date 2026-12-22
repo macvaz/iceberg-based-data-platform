@@ -39,12 +39,12 @@ rules in the data model instead of duplicating them in individual operations:
   Business-key metadata guides generation of suitable key values, while the
   table definition's partition columns are applied when creating the Iceberg
   table. Generated rows can initialize, append to, or overwrite that table.
-* **Metadata-driven SQL:** Constructs Iceberg `MERGE` operations from the
+* **Metadata-driven update patterns:** Constructs Iceberg `MERGE` operations from the
   table's columns and business key. Matching keys update the corresponding
   non-key columns; new keys are inserted. The merge logic is shared, so table
   definitions provide the table-specific details rather than hand-written
   merge statements for each table. It also generates Iceberg-ready DDLs.
-* **Table cataloguing:** Creates Iceberg namespaces and tables using schemas
+* **Table cataloguing (DDL):** Creates Iceberg namespaces and tables using schemas
   and partitioning derived from the registered definitions, and supports
   dropping catalog tables. The catalog remains the source of table locations
   and metadata used by Spark and the query API.
