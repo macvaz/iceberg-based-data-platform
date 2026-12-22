@@ -1,5 +1,12 @@
-from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.definitions import (
+    ColumnDefinition,
+    RelationshipDefinition,
+    RelationshipTarget,
+    TableDefinition,
+)
 from commons.datamodel.types import int8, int32, int64, string
+
+from datamodel.tables.raw.business_keys import HOLDER_LEVEL_BK, OPERATION_LEVEL_BK
 
 DI002 = TableDefinition(
     name='DI002',
@@ -22,11 +29,18 @@ DI002 = TableDefinition(
         ColumnDefinition('numero_referencia', int8(), length=2),
         ColumnDefinition('nombre_entidad', string(), length=60),
     ),
-    business_key=(
-        'codigo_entidad',
-        'proceso',
-        'codigo_operacion',
-        'codigo_titular_riesgo',
+    business_key=HOLDER_LEVEL_BK,
+    relationships=(
+        RelationshipDefinition(
+            id='direct',
+            targets=(
+                RelationshipTarget(
+                    table='DI001',
+                    join_fields=OPERATION_LEVEL_BK,
+                ),
+            ),
+            attribution='holder',
+        ),
     ),
     description='Registro de datos de los riesgos directos.',
     partition_columns=(),

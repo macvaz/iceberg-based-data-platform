@@ -117,6 +117,57 @@ class ColumnDefinition:
         raise KeyError(f"{self.name}: unknown code {code!r}")
 
 
+type JoinField = str | tuple[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class RelationshipTarget:
+    """One table joined from a relationship's containing source table."""
+
+    table: str
+    join_fields: tuple[JoinField, ...]
+    join_type: Literal["inner", "left", "right", "full"] = "left"
+
+    def __post_init__(self) -> None:
+        if not self.table:
+            raise ValueError("Relationship target table cannot be empty")
+        if not self.join_fields:
+            raise ValueError("A relationship target requires join fields")
+        for field in self.join_fields:
+            if isinstance(field, str):
+                valid = bool(field)
+            else:
+                valid = (
+                    isinstance(field, tuple)
+                    and len(field) == 2
+                    and all(isinstance(name, str) and name for name in field)
+                )
+            if not valid:
+                raise ValueError(
+                    "Join fields must be non-empty names or "
+                    "(source, target) pairs"
+                )
+        if self.join_type not in {"inner", "left", "right", "full"}:
+            raise ValueError(f"Unsupported relationship join type: {self.join_type}")
+
+
+@dataclass(frozen=True, slots=True)
+class RelationshipDefinition:
+    """A named relationship from its containing table to one or more targets."""
+
+    id: str
+    targets: tuple[RelationshipTarget, ...]
+    attribution: Literal["holder", "operation"]
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            raise ValueError("Relationship ID cannot be empty")
+        if not self.targets:
+            raise ValueError("A relationship requires at least one target")
+        if self.attribution not in {"holder", "operation"}:
+            raise ValueError(f"Unsupported relationship attribution: {self.attribution}")
+
+
 @dataclass(frozen=True, slots=True)
 class TableDefinition:
     """Named table definition, key columns, and identity partitions."""
@@ -127,6 +178,7 @@ class TableDefinition:
     description: str = ""
     partition_columns: tuple[str, ...] = ()
     records_per_business_key: int | None = None
+    relationships: tuple[RelationshipDefinition, ...] = ()
     format: Literal["iceberg"] = "iceberg"
 
     def __repr__(self) -> str:
@@ -181,5 +233,8 @@ __all__ = (
     "ColumnDefinition",
     "DomainValue",
     "FileField",
+    "JoinField",
+    "RelationshipDefinition",
+    "RelationshipTarget",
     "TableDefinition",
 )

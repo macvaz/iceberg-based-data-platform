@@ -33,6 +33,33 @@ class TableDescriptionStoreTests(unittest.TestCase):
         ):
             store.get_table_definition("missing_table")
 
+    def test_serialization_preserves_relationships(self):
+        definition = next(
+            definition
+            for definition in list_table_definitions()
+            if definition.relationships
+        )
+
+        serialized = json.loads(_serialize_definition(definition))
+        restored = _deserialize_definition(json.dumps(serialized))
+
+        self.assertEqual(restored.relationships, definition.relationships)
+        self.assertTrue(serialized["relationships"])
+        self.assertEqual(restored, definition)
+
+    def test_deserialization_defaults_missing_relationships_to_empty(self):
+        payload = {
+            "name": "legacy",
+            "description": "",
+            "format": "iceberg",
+            "business_key": [],
+            "records_per_business_key": None,
+            "partition_columns": [],
+            "columns": [],
+        }
+
+        self.assertEqual(_deserialize_definition(json.dumps(payload)).relationships, ())
+
     def test_serialization_uses_structured_project_types(self):
         definition = next(
             definition
@@ -43,7 +70,11 @@ class TableDescriptionStoreTests(unittest.TestCase):
         serialized = json.loads(_serialize_definition(definition))
         restored = _deserialize_definition(json.dumps(serialized))
 
-        array_type = serialized["columns"][2]["dtype"]
+        array_type = next(
+            column["dtype"]
+            for column in serialized["columns"]
+            if column["name"] == "validaciones_incumplidas"
+        )
         self.assertIsInstance(array_type, dict)
         self.assertEqual(array_type["kind"], "array")
         self.assertEqual(array_type["element_type"]["kind"], "string")

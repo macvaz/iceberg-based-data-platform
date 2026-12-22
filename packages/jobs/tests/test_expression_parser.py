@@ -6,6 +6,7 @@ from datamodel.tables.raw.di001 import DI001
 from datamodel.tables.raw.di002 import DI002
 from datamodel.tables.raw.di003 import DI003
 from jobs.validations.engine.parser import ColumnReference, parse_expression
+from jobs.validations.engine.validation import _load_relations
 from lark.exceptions import UnexpectedInput
 
 FORMULAS_PATH = (
@@ -16,11 +17,10 @@ FORMULAS_PATH = (
     / "formulas"
     / "module-level.csv"
 )
-RELATIONS_PATH = FORMULAS_PATH.with_name("module-level-relations.csv")
 
 
 class ExpressionParserTests(unittest.TestCase):
-    def test_module_level_integrity_rules_reference_named_relations(self):
+    def test_module_level_integrity_rules_reference_declared_relationships(self):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
@@ -33,16 +33,12 @@ class ExpressionParserTests(unittest.TestCase):
         )
         self.assertTrue(all(rule["MODULE_ID"] == "I" for rule in integrity_rules))
 
-        with RELATIONS_PATH.open(newline="", encoding="utf-8") as relations_file:
-            relations = {
-                row["RELATION_ID"]: row
-                for row in csv.DictReader(relations_file, delimiter=";")
-            }
+        relations = _load_relations()
 
         self.assertEqual(set(relations), {"direct", "indirect", "operation_has_holder"})
         for relation_id, relation in relations.items():
             with self.subTest(relation_id=relation_id):
-                parsed = parse_expression(relation["RELATION_EXPRESSION"])
+                parsed = relation.expression
                 self.assertEqual(len(parsed.joins), 2 if relation_id == "operation_has_holder" else 1)
                 join_columns = {
                     (reference.alias, reference.attribute)
@@ -56,7 +52,7 @@ class ExpressionParserTests(unittest.TestCase):
                     {"codigo_entidad", "proceso", "codigo_operacion"},
                 )
                 self.assertEqual(
-                    relation["ATTRIBUTION"],
+                    relation.attribution,
                     "operation" if relation_id == "operation_has_holder" else "holder",
                 )
 

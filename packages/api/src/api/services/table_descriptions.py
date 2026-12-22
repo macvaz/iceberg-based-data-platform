@@ -14,6 +14,8 @@ import duckdb
 from commons.datamodel.definitions import (
     ColumnDefinition,
     DomainValue,
+    RelationshipDefinition,
+    RelationshipTarget,
     TableDefinition,
 )
 from commons.datamodel.types import DataType
@@ -29,6 +31,21 @@ def _serialize_definition(definition: TableDefinition) -> str:
             "business_key": definition.business_key,
             "records_per_business_key": definition.records_per_business_key,
             "partition_columns": definition.partition_columns,
+            "relationships": [
+                {
+                    "id": relationship.id,
+                    "attribution": relationship.attribution,
+                    "targets": [
+                        {
+                            "table": target.table,
+                            "join_fields": target.join_fields,
+                            "join_type": target.join_type,
+                        }
+                        for target in relationship.targets
+                    ],
+                }
+                for relationship in definition.relationships
+            ],
             "columns": [
                 {
                     "name": column.name,
@@ -95,6 +112,30 @@ def _deserialize_definition(payload: str) -> TableDefinition:
         business_key=tuple(data["business_key"]),
         records_per_business_key=data["records_per_business_key"],
         partition_columns=tuple(data["partition_columns"]),
+        relationships=tuple(
+            RelationshipDefinition(
+                id=relationship["id"],
+                attribution=relationship["attribution"],
+                targets=tuple(
+                    RelationshipTarget(
+                        table=target["table"],
+                        join_fields=tuple(
+                            (
+                                (field["source"], field["target"])
+                                if isinstance(field, dict)
+                                else tuple(field)
+                                if isinstance(field, list)
+                                else field
+                            )
+                            for field in target["join_fields"]
+                        ),
+                        join_type=target["join_type"],
+                    )
+                    for target in relationship["targets"]
+                ),
+            )
+            for relationship in data.get("relationships", ())
+        ),
         columns=tuple(
             ColumnDefinition(
                 name=column["name"],

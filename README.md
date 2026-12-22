@@ -463,48 +463,6 @@ uv run --package jobs jobs validate-modules
 uv run --package jobs jobs merge riesgo_agregado --fproceso 202603 --seed 7
 ```
 
-`validate-modules` takes no formula-file argument; it runs the packaged
-`module-level.csv` rules.
-
-These commands run Spark locally in the current environment. Configure the
-Spark/Iceberg runtime and catalog settings for that environment before running
-them.
-
-`sync_tables` discovers definitions under `datamodel.tables` and creates any
-missing catalog tables in the namespace matching each definition's package
-(`raw`, `modeled`, or `exposed`). Existing tables are reported and skipped.
-
-`--fproceso` is required when generating data for a table partitioned by fproceso.
-The generation command supports `append`, `overwrite`, and `create` write modes
-(`append` is the default).
-The `merge` command generates 1,000 rows (including the default holder) and
-merges them into the registered table using its business key.
-`generate-fixed-width` builds CRG Module I records from the file-field
-definition in `datamodel.files.crg.module_i` and writes them under the bucket's
-`staging/` prefix. `--entity` supplies the DI000 entity code and `--module`
-sets the module identifier. For example, `--entity 1234` and `--module I` produce
-`staging/input/entidad/1234/modulo/i/`.
-`--records` sets the count for each of DI001, DI002, and DI003, so every
-`codigo_operacion` has one record of each type. The example generates 1,000,000
-complete operation groups, plus the header and trailer. DIB01 remains opt-in
-through the programmatic `detail_counts` option. When called programmatically
-without count options, it generates one DI001/DI002/DI003 group by default. It
-does not require a registered table; configure `ICEBERG_CATALOG_BUCKET` and the
-Spark Connect/catalog settings for the environment.
-`ingest` recursively discovers files under
-`s3://lakehouse/staging/input/` by default, or accepts an optional source file,
-local directory, or S3 prefix, and ingests each file separately into the
-corresponding `DI00X` tables in the `raw` namespace using append mode. For
-example, a narrower prefix is
-`s3://lakehouse/staging/input/entidad/0049/modulo/i/`. Failed records are
-excluded from those tables and written with a trailing `R`. Batch inputs are
-processed in sorted path order. By default, paths below
-`staging/input/` are mirrored below `staging/output/`; for example,
-`s3://lakehouse/staging/input/entidad/0049/modulo/i/` maps to
-`s3://lakehouse/staging/output/entidad/0049/modulo/i/`. Module I is currently
-the only supported module. The legacy
-`ingest-module-i <source>` command remains available as an alias.
-
 ### 6.4 Using REST endpoints
 
 All FastAPI REST endpoints are available here: [API documentation](http://localhost:8000/docs) 

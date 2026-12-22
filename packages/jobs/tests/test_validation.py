@@ -71,6 +71,8 @@ class ValidationRunnerTests(unittest.TestCase):
             [(field.name, field.dataType) for field in result.schema.fields],
             [
                 ("fproceso", IntegerType()),
+                ("entidad", StringType()),
+                ("codigo_operacion", StringType()),
                 ("codigo_titular", StringType()),
                 (
                     "validaciones_incumplidas",
@@ -80,12 +82,17 @@ class ValidationRunnerTests(unittest.TestCase):
         )
         self.assertEqual(
             {
-                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                (
+                    row.fproceso,
+                    row.entidad,
+                    row.codigo_operacion,
+                    row.codigo_titular,
+                ): row.validaciones_incumplidas
                 for row in rows
             },
             {
-                (202401, "holder-1"): ["RULE-1"],
-                (202402, "holder-2"): ["RULE-1"],
+                (202401, None, None, "holder-1"): ["RULE-1"],
+                (202402, None, None, "holder-2"): ["RULE-1"],
             },
         )
 
@@ -104,10 +111,16 @@ class ValidationRunnerTests(unittest.TestCase):
 
         self.assertEqual(
             [
-                (row.fproceso, row.codigo_titular, row.validaciones_incumplidas)
+                (
+                    row.fproceso,
+                    row.entidad,
+                    row.codigo_operacion,
+                    row.codigo_titular,
+                    row.validaciones_incumplidas,
+                )
                 for row in result.collect()
             ],
-            [(202401, "holder-1", ["RULE-1"])],
+            [(202401, None, None, "holder-1", ["RULE-1"])],
         )
 
     def test_attributes_di001_operation_failures_to_related_holders(self):
@@ -162,12 +175,17 @@ class ValidationRunnerTests(unittest.TestCase):
 
         self.assertEqual(
             {
-                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                (
+                    row.fproceso,
+                    row.entidad,
+                    row.codigo_operacion,
+                    row.codigo_titular,
+                ): row.validaciones_incumplidas
                 for row in result.collect()
             },
             {
-                (202401, "holder-1"): ["AR002"],
-                (202401, "holder-2"): ["AR002"],
+                (202401, "ENT1", "op-invalid", "holder-1"): ["AR002"],
+                (202401, "ENT1", "op-invalid", "holder-2"): ["AR002"],
             },
         )
 
@@ -312,7 +330,7 @@ class ValidationRunnerTests(unittest.TestCase):
             },
         )
 
-    def test_loads_named_relations_and_keeps_load_formulas_pair_contract(self):
+    def test_loads_declared_relationships_and_keeps_formula_pair_contract(self):
         formulas_path = (
             Path(__file__).parents[1]
             / "src"
@@ -322,7 +340,7 @@ class ValidationRunnerTests(unittest.TestCase):
             / "module-level.csv"
         )
         formulas = _load_formula_rules(formulas_path)
-        relations = _load_relations(formulas_path.with_name("module-level-relations.csv"))
+        relations = _load_relations()
 
         self.assertEqual(
             [(rule.validation_id, rule.relation_id) for rule in formulas if rule.relation_id],
@@ -406,13 +424,22 @@ class ValidationRunnerTests(unittest.TestCase):
 
         self.assertEqual(
             {
-                (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
+                (
+                    row.fproceso,
+                    row.entidad,
+                    row.codigo_operacion,
+                    row.codigo_titular,
+                ): row.validaciones_incumplidas
                 for row in result.collect()
             },
             {
-                (202401, "holder-direct-orphan"): ["ML003"],
-                (202401, "holder-indirect-orphan"): ["ML003"],
-                (202401, "__operation__:ENT1:op-uncovered"): ["ML003"],
+                (202401, "ENT1", "op-direct-orphan", "holder-direct-orphan"): [
+                    "ML003"
+                ],
+                (202401, "ENT1", "op-indirect-orphan", "holder-indirect-orphan"): [
+                    "ML003"
+                ],
+                (202401, "ENT1", "op-uncovered", None): ["ML003"],
             },
         )
 

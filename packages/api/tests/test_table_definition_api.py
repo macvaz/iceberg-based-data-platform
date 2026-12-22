@@ -90,9 +90,15 @@ class CatalogApiTests(unittest.TestCase):
 
         self.assertEqual(
             [column["name"] for column in response["columns"]],
-            ["fproceso", "codigo_titular", "validaciones_incumplidas"],
+            [
+                "fproceso",
+                "entidad",
+                "codigo_operacion",
+                "codigo_titular",
+                "validaciones_incumplidas",
+            ],
         )
-        validaciones_incumplidas = response["columns"][2]
+        validaciones_incumplidas = response["columns"][4]
         self.assertEqual(validaciones_incumplidas["type"], "array<string>")
         self.assertIsNone(response["record_size_bytes"])
 

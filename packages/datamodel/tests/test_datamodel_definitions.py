@@ -41,6 +41,52 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         definition = definitions_module.TableDefinition(name="example", columns=())
         self.assertEqual(definition.format, "iceberg")
 
+    def test_relationships_default_to_empty(self):
+        definition = definitions_module.TableDefinition(name="example", columns=())
+
+        self.assertEqual(definition.relationships, ())
+
+    def test_join_field_accepts_same_or_different_column_names(self):
+        target = definitions_module.RelationshipTarget(
+            table="example",
+            join_fields=("entity_id", ("source_id", "target_id")),
+        )
+
+        self.assertEqual(
+            target.join_fields, ("entity_id", ("source_id", "target_id"))
+        )
+
+    def test_join_fields_must_be_names_or_pairs(self):
+        with self.assertRaisesRegex(ValueError, "Join fields must be"):
+            definitions_module.RelationshipTarget(
+                table="example", join_fields=(("source_id",),)
+            )
+
+    def test_raw_relationships_reuse_operation_business_key(self):
+        operation_key = datamodel_module.get_table_definition("DI001").business_key
+        for table_name in ("DI001", "DI002", "DI003"):
+            definition = datamodel_module.get_table_definition(table_name)
+            with self.subTest(table=table_name):
+                self.assertEqual(
+                    definition.relationships[0].targets[0].join_fields,
+                    operation_key,
+                )
+
+    def test_di002_and_di003_reuse_holder_level_business_key(self):
+        holder_key = (
+            "codigo_entidad",
+            "proceso",
+            "codigo_operacion",
+            "codigo_titular_riesgo",
+        )
+
+        for table_name in ("DI002", "DI003"):
+            with self.subTest(table=table_name):
+                self.assertEqual(
+                    datamodel_module.get_table_definition(table_name).business_key,
+                    holder_key,
+                )
+
     def test_other_table_formats_are_rejected(self):
         definition = datamodel_module.get_table_definition("riesgo_agregado")
         for table_format in ("lance", "parquet", "", "unsupported"):
@@ -131,12 +177,22 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         self.assertEqual(
             [column.name for column in definition.columns],
-            ["fproceso", "codigo_titular", "validaciones_incumplidas"],
+            [
+                "fproceso",
+                "entidad",
+                "codigo_operacion",
+                "codigo_titular",
+                "validaciones_incumplidas",
+            ],
         )
-        self.assertEqual(definition.business_key, ("fproceso", "codigo_titular"))
+        self.assertEqual(
+            definition.business_key,
+            ("fproceso", "entidad", "codigo_operacion", "codigo_titular"),
+        )
+        self.assertTrue(definition.columns[3].nullable)
         self.assertEqual(definition.partition_columns, ("fproceso",))
         self.assertEqual(
-            definition.columns[2].dtype,
+            definition.columns[4].dtype,
             types_module.array(types_module.string()),
         )
 

@@ -10,6 +10,7 @@ from functools import reduce
 from operator import and_, or_
 from pathlib import Path
 
+from datamodel.registry import list_table_definitions
 from lark import Token, Tree
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.column import Column
@@ -37,7 +38,6 @@ from jobs.validations.engine.parser import (
 
 SPARK_CATALOG = "iceberg_catalog"
 REQUIRED_COLUMNS = ("VALIDATION_ID", "EXPRESSION")
-RELATION_COLUMNS = ("RELATION_ID", "RELATION_EXPRESSION", "OWNER_ALIAS", "ATTRIBUTION")
 
 
 @dataclass(frozen=True)
@@ -234,49 +234,45 @@ def _load_formula_rules(formulas_csv: str | Path) -> list[_FormulaRule]:
     return formulas
 
 
-def _load_relations(manifest_csv: str | Path) -> dict[str, _Relation]:
-    """Read and validate named, reusable join definitions."""
-    path = Path(manifest_csv)
-    with path.open(newline="", encoding="utf-8") as manifest_file:
-        reader = csv.DictReader(manifest_file, delimiter=";")
-        if reader.fieldnames is None:
-            raise ValueError(f"Relation manifest has no header: {path}")
-        missing = set(RELATION_COLUMNS) - set(reader.fieldnames)
-        if missing:
-            raise ValueError(
-                "Relation manifest is missing required column(s): "
-                f"{', '.join(sorted(missing))}"
-            )
-        rows = list(reader)
-
+def _load_relations() -> dict[str, _Relation]:
+    """Build named joins from the relationships declared on table definitions."""
     relations: dict[str, _Relation] = {}
-    for line_number, row in enumerate(rows, start=2):
-        relation_id = (row.get("RELATION_ID") or "").strip()
-        expression = (row.get("RELATION_EXPRESSION") or "").strip()
-        owner_alias = (row.get("OWNER_ALIAS") or "").strip()
-        attribution = (row.get("ATTRIBUTION") or "").strip()
-        if not all((relation_id, expression, owner_alias, attribution)):
-            raise ValueError(
-                f"Relation manifest line {line_number} requires "
-                "RELATION_ID, RELATION_EXPRESSION, OWNER_ALIAS, and ATTRIBUTION"
+    for source in list_table_definitions():
+        for relationship in source.relationships:
+            relation_id = relationship.id
+            if relation_id in relations:
+                raise ValueError(f"Duplicate relation ID: {relation_id}")
+
+            source_alias = source.name.lower()
+            bindings = [f"{source_alias} AS T({source.name})"]
+            joins = []
+            for target in relationship.targets:
+                target_alias = target.table.lower()
+                bindings.append(f"{target_alias} AS T({target.table})")
+                conditions = " AND ".join(
+                    f"{source_alias}.{source_field} = "
+                    f"{target_alias}.{target_field}"
+                    for field in target.join_fields
+                    for source_field, target_field in (
+                        ((field, field),) if isinstance(field, str) else (field,)
+                    )
+                )
+                joins.append(
+                    f"{target.join_type.upper()} JOIN {target_alias} ON {conditions}"
+                )
+
+            # Relationship metadata remains declarative; this DSL is assembled
+            # only at runtime to reuse the validation parser/compiler.
+            expression = (
+                f"WITH {', '.join(bindings)} "
+                f"{' '.join(joins)} CHECK TRUE"
             )
-        if relation_id in relations:
-            raise ValueError(f"Duplicate relation ID: {relation_id}")
-        if attribution not in {"holder", "operation"}:
-            raise ValueError(
-                f"Unsupported attribution for relation {relation_id}: {attribution}"
+            parsed = parse_expression(expression)
+            relations[relation_id] = _Relation(
+                relation_id, parsed, source_alias, relationship.attribution
             )
-        parsed = parse_expression(expression)
-        aliases = {alias for alias, _ in parsed.bindings}
-        if owner_alias not in aliases:
-            raise ValueError(
-                f"Relation {relation_id} has unknown owner alias: {owner_alias}"
-            )
-        relations[relation_id] = _Relation(
-            relation_id, parsed, owner_alias, attribution
-        )
     if not relations:
-        raise ValueError(f"Relation manifest contains no relations: {path}")
+        raise ValueError("Table definitions contain no relationships")
     return relations
 
 
@@ -395,6 +391,20 @@ def _run_rules(
                     col(_quote_identifier(process_column))
                     .cast("int")
                     .alias("fproceso"),
+                    (
+                        col(_quote_identifier("codigo_entidad"))
+                        if "codigo_entidad" in dataframe.columns
+                        else lit(None).cast("string")
+                    )
+                    .cast("string")
+                    .alias("entidad"),
+                    (
+                        col(_quote_identifier("codigo_operacion"))
+                        if "codigo_operacion" in dataframe.columns
+                        else lit(None).cast("string")
+                    )
+                    .cast("string")
+                    .alias("codigo_operacion"),
                     col(_quote_identifier(holder_column)).alias("codigo_titular"),
                     violated_validations.alias("validaciones_incumplidas"),
                 )
@@ -470,6 +480,8 @@ def _run_rules(
                 )
                 .select(
                     col("fproceso"),
+                    col("codigo_entidad").cast("string").alias("entidad"),
+                    col("codigo_operacion"),
                     col("codigo_titular"),
                     col("validaciones_incumplidas"),
                 )
@@ -525,6 +537,24 @@ def _run_rules(
                 col(_quote_identifier(column_names[(owner_alias, process_column)]))
                 .cast("int")
                 .alias("fproceso"),
+                (
+                    col(_quote_identifier(column_names[(owner_alias, "codigo_entidad")]))
+                    if "codigo_entidad" in owner_source.columns
+                    else lit(None).cast("string")
+                )
+                .cast("string")
+                .alias("entidad"),
+                (
+                    col(
+                        _quote_identifier(
+                            column_names[(owner_alias, "codigo_operacion")]
+                        )
+                    )
+                    if "codigo_operacion" in owner_source.columns
+                    else lit(None).cast("string")
+                )
+                .cast("string")
+                .alias("codigo_operacion"),
                 col(_quote_identifier(column_names[(owner_alias, holder_column)]))
                 .alias("codigo_titular"),
                 array(lit(validation_id)).alias("validaciones_incumplidas"),
@@ -583,17 +613,26 @@ def _run_rules(
                     f"Relation {relation_id} owner must contain "
                     "'codigo_entidad' and 'codigo_operacion'"
                 )
-            result_holder = concat(
-                lit("__operation__:"),
-                col(_quote_identifier(entity)).cast("string"),
-                lit(":"),
-                col(_quote_identifier(operation)).cast("string"),
-            )
+            result_holder = lit(None).cast("string")
         failures.append(
             joined.where(violation).select(
                 col(_quote_identifier(owner_process))
                 .cast("int")
                 .alias("fproceso"),
+                (
+                    col(_quote_identifier(owner_columns["codigo_entidad"]))
+                    if "codigo_entidad" in owner_columns
+                    else lit(None).cast("string")
+                )
+                .cast("string")
+                .alias("entidad"),
+                (
+                    col(_quote_identifier(owner_columns["codigo_operacion"]))
+                    if "codigo_operacion" in owner_columns
+                    else lit(None).cast("string")
+                )
+                .cast("string")
+                .alias("codigo_operacion"),
                 result_holder.alias("codigo_titular"),
                 array(lit(validation_id)).alias("validaciones_incumplidas"),
             )
@@ -605,7 +644,9 @@ def _run_rules(
     for failure_frame in failures[1:]:
         combined = combined.unionByName(failure_frame)
 
-    return combined.groupBy("fproceso", "codigo_titular").agg(
+    return combined.groupBy(
+        "fproceso", "entidad", "codigo_operacion", "codigo_titular"
+    ).agg(
         array_distinct(flatten(collect_list("validaciones_incumplidas"))).alias(
             "validaciones_incumplidas"
         )
@@ -652,8 +693,7 @@ def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
     formulas = _load_formula_rules(formulas_path)
     relations = None
     if any(formula.relation_id for formula in formulas):
-        manifest = formulas_path.with_name(f"{formulas_path.stem}-relations.csv")
-        relations = _load_relations(manifest)
+        relations = _load_relations()
     store_results(spark, _run_rules(spark, formulas, relations))
 
 

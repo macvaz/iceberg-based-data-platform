@@ -1,5 +1,12 @@
-from commons.datamodel.definitions import ColumnDefinition, TableDefinition
+from commons.datamodel.definitions import (
+    ColumnDefinition,
+    RelationshipDefinition,
+    RelationshipTarget,
+    TableDefinition,
+)
 from commons.datamodel.types import int8, int32, string
+
+from datamodel.tables.raw.business_keys import OPERATION_LEVEL_BK
 
 DI001 = TableDefinition(
     name='DI001',
@@ -24,10 +31,22 @@ DI001 = TableDefinition(
         ColumnDefinition('numero_referencia', int8(), length=2),
         ColumnDefinition('nombre_entidad', string(), length=60),
     ),
-    business_key=(
-        'codigo_entidad',
-        'proceso',
-        'codigo_operacion',
+    business_key=OPERATION_LEVEL_BK,
+    relationships=(
+        RelationshipDefinition(
+            id='operation_has_holder',
+            targets=(
+                RelationshipTarget(
+                    table='DI002',
+                    join_fields=OPERATION_LEVEL_BK,
+                ),
+                RelationshipTarget(
+                    table='DI003',
+                    join_fields=OPERATION_LEVEL_BK,
+                ),
+            ),
+            attribution='operation',
+        ),
     ),
     description='Registro de datos de los riesgos directos e indirectos de las entidades de crédito que operen en régimen de libre prestación de servicios y de los prestamistas inmobiliarios.',
     partition_columns=(),
