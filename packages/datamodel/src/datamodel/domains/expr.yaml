@@ -1,0 +1,5 @@
+domain_exprs:
+  TITULAR_EXPR: "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN"
+  OPERATION_EXPR: "OPN{58}"
+fixed_values:
+  RESERVADO_CORR_EXPR: '           '

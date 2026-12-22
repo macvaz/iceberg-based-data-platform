@@ -1,13 +1,14 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from datamodel.files.crg.module_i import (
-    MODULE_I_DETAIL_RECORD_TYPES,
-    MODULE_I_FIELDS,
-)
+from datamodel.modules.registry import get_module_definition
 from jobs.data_generator import generate_fixed_width_file
 from jobs.data_generator.fixed_width import _module_i_dataframe
 from pyspark.sql import SparkSession
+
+_MODULE_I = get_module_definition("module_i")
+MODULE_I_DETAIL_RECORD_TYPES = _MODULE_I.detail_record_types
+MODULE_I_FIELDS = _MODULE_I.fields
 
 
 class FixedWidthGeneratorTests(unittest.TestCase):
@@ -53,9 +54,12 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_di000_uses_the_declared_fixed_entity_name(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
 
-        header = _module_i_dataframe(
-            self.spark, counts, seed=1, entity="0049"
-        ).orderBy("sequence").first().value
+        header = (
+            _module_i_dataframe(self.spark, counts, seed=1, entity="0049")
+            .orderBy("sequence")
+            .first()
+            .value
+        )
 
         name_field = next(
             field
@@ -79,9 +83,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             if record_type not in {"DI001", "DI002", "DI003"}:
                 continue
             for field in MODULE_I_FIELDS:
-                if (
-                    field.record_type != record_type
-                ):
+                if field.record_type != record_type:
                     continue
                 value = line[field.start_position - 1 : field.end_position]
                 with self.subTest(record_type=record_type, field=field.field_name):
@@ -131,9 +133,11 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "DI002": 3,
             "DI003": 3,
         }
-        rows = _module_i_dataframe(
-            self.spark, counts, seed=11, entity="1234"
-        ).orderBy("sequence").collect()
+        rows = (
+            _module_i_dataframe(self.spark, counts, seed=11, entity="1234")
+            .orderBy("sequence")
+            .collect()
+        )
         operation_field = next(
             field
             for field in MODULE_I_FIELDS
@@ -154,9 +158,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         regex = (
             "^(?:"
             + "|".join(
-                pattern.strip()
-                .replace("N", r"\d")
-                .replace("L", "[A-Z]")
+                pattern.strip().replace("N", r"\d").replace("L", "[A-Z]")
                 for pattern in operation_field.domain_expr.split("||")
             )
             + ")$"
@@ -168,13 +170,17 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
 
     def test_wrong_records_are_unmatched_for_each_detail_type(self):
-        rows = _module_i_dataframe(
-            self.spark,
-            {"DI001": 3, "DI002": 3, "DI003": 3},
-            seed=11,
-            entity="1234",
-            wrong_records=1,
-        ).orderBy("sequence").collect()
+        rows = (
+            _module_i_dataframe(
+                self.spark,
+                {"DI001": 3, "DI002": 3, "DI003": 3},
+                seed=11,
+                entity="1234",
+                wrong_records=1,
+            )
+            .orderBy("sequence")
+            .collect()
+        )
         operation_field = next(
             field
             for field in MODULE_I_FIELDS
@@ -236,7 +242,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             ],
             [
                 first_triplet[0].value[
-                operation_field.start_position - 1 : operation_field.end_position
+                    operation_field.start_position - 1 : operation_field.end_position
                 ]
             ]
             * 3,
@@ -306,9 +312,11 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "DI002": 2,
             "DI003": 2,
         }
-        rows = _module_i_dataframe(
-            self.spark, counts, seed=1, entity="AB12"
-        ).orderBy("sequence").collect()
+        rows = (
+            _module_i_dataframe(self.spark, counts, seed=1, entity="AB12")
+            .orderBy("sequence")
+            .collect()
+        )
 
         self.assertEqual(rows[0].value[22:26], "AB12")
         self.assertEqual(

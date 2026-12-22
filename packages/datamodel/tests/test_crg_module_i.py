@@ -3,11 +3,11 @@ from collections import defaultdict
 
 from commons.datamodel.pic import mainframe_type_to_data_type
 from commons.datamodel.tables_from_file import tables_from_file
-from datamodel.files.crg.module_i import MODULE_I_FIELDS
-from datamodel.tables.exposed.riesgo_agregado import (
-    IDENTIFICADOR_TITULAR,
-    RIESGO_AGREGADO_TABLE,
-)
+from datamodel.defaults import IDENTIFICADOR_TITULAR
+from datamodel.modules.registry import get_module_definition
+from datamodel.tables.registry import get_table_definition
+
+MODULE_I_FIELDS = get_module_definition("module_i").fields
 
 
 class FileDefinitionTests(unittest.TestCase):
@@ -55,26 +55,21 @@ class FileDefinitionTests(unittest.TestCase):
         )
 
     def test_file_field_domains_match_riesgo_agregado_domains(self):
-        table_columns = {
-            column.name: column for column in RIESGO_AGREGADO_TABLE.columns
-        }
+        definition = get_table_definition("riesgo_agregado")
+        table_columns = {column.name: column for column in definition.columns}
         risk_fields = [
-            field for field in MODULE_I_FIELDS if field.record_type in {"DI002", "DI003"}
-        ]
-        domain_fields = [
             field
-            for field in risk_fields
-            if field.domain
+            for field in MODULE_I_FIELDS
+            if field.record_type in {"DI002", "DI003"}
         ]
+        domain_fields = [field for field in risk_fields if field.domain]
         expression_fields = [
             field
             for field in risk_fields
             if field.domain_expr and field.field_name != "codigo_operacion"
         ]
         operation_fields = [
-            field
-            for field in risk_fields
-            if field.field_name == "codigo_operacion"
+            field for field in risk_fields if field.field_name == "codigo_operacion"
         ]
 
         self.assertTrue(domain_fields)
@@ -89,8 +84,7 @@ class FileDefinitionTests(unittest.TestCase):
         self.assertEqual(len(expression_fields), 2)
         self.assertTrue(
             all(
-                field.domain_expr
-                == table_columns[IDENTIFICADOR_TITULAR].domain_expr
+                field.domain_expr == table_columns[IDENTIFICADOR_TITULAR].domain_expr
                 for field in expression_fields
             )
         )
@@ -107,6 +101,12 @@ class FileDefinitionTests(unittest.TestCase):
                 for field in operation_fields
             )
         )
+        operation_code_fields = [
+            field for field in MODULE_I_FIELDS if field.field_name == "codigo_operacion"
+        ]
+        self.assertTrue(
+            all(field.domain_expr == "OP" + "N" * 58 for field in operation_code_fields)
+        )
 
     def test_direct_and_indirect_risks_default_to_declaration_type_d(self):
         declaration_fields = [
@@ -117,9 +117,16 @@ class FileDefinitionTests(unittest.TestCase):
         ]
 
         self.assertEqual(len(declaration_fields), 2)
-        self.assertTrue(
-            all(field.fixed_value == "D" for field in declaration_fields)
+        self.assertTrue(all(field.fixed_value == "D" for field in declaration_fields))
+
+    def test_di003_reserved_field_resolves_its_named_fixed_value(self):
+        reserved_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.record_type == "DI003" and field.field_name == "reservado_corr"
         )
+
+        self.assertEqual(reserved_field.fixed_value, " " * 11)
 
     def test_each_record_has_contiguous_fields_through_character_500(self):
         fields_by_record = defaultdict(list)

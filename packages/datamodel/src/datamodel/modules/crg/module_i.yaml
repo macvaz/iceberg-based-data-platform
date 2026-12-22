@@ -1,0 +1,74 @@
+imports: [cirbe]
+module:
+  header_record_type: DI000
+  detail_record_types: [DI001, DI002, DI003]
+  trailer_record_type: ZI990
+  record_order: [DI000, DI001, DI002, DI003, ZI990]
+fields:
+  # DI000 — Declaration header
+  - {record: DI000, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: DI000, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
+  - {record: DI000, number: '3.1', name: fecha_referencia, format: 9(08), start: 7, length: 8, fixed_value: '20261010'}
+  - {record: DI000, number: '3.2', name: numero_referencia, format: 9(02), start: 15, length: 2, fixed_value: '00'}
+  - {record: DI000, number: '4', name: proceso, format: 9(06), start: 17, length: 6, fixed_value: '202609'}
+  - {record: DI000, number: '5', name: codigo_entidad, format: X(04), start: 23, length: 4, domain_expr: NNNN}
+  - {record: DI000, number: '6', name: nombre_entidad, format: X(60), start: 27, length: 60, fixed_value: BANCO SANTANDER S.A.}
+  - {record: DI000, number: '7', name: reservado_notif, format: X(05), start: 87, length: 5}
+  - {record: DI000, number: '8', name: reservado, format: X(409), start: 92, length: 409}
+
+  # DIB01 — Risk deletion
+  - {record: DIB01, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: DIB01, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
+  - {record: DIB01, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
+  - {record: DIB01, number: '6', name: codigo_operacion, format: X(60), start: 18, length: 60, domain_expr: OPERATION_EXPR}
+  - {record: DIB01, number: '7', name: reservado_notif, format: X(75), start: 78, length: 75}
+  - {record: DIB01, number: '8', name: reservado, format: X(348), start: 153, length: 348}
+
+  # DI001 — Credit entities operating under free provision of services
+  - {record: DI001, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: DI001, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
+  - {record: DI001, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
+  - {record: DI001, number: '6', name: codigo_operacion, format: X(60), start: 18, length: 60, domain_expr: OPERATION_EXPR}
+  - {record: DI001, number: '7', name: tipo_producto, format: X(03), start: 78, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
+  - {record: DI001, number: '8', name: moneda, format: X(03), start: 81, length: 3, domain: MONEDAS_VALORES}
+  - {record: DI001, number: '9', name: plazo_residual, format: X(03), start: 84, length: 3, domain: PLAZO_RESIDUAL_VALORES}
+  - {record: DI001, number: '10', name: tipo_garantia_real, format: X(03), start: 87, length: 3, domain: TIPO_GARANTIA_REAL_PRINCIPAL_VALORES}
+  - {record: DI001, number: '11', name: cobertura_garantia_real, format: X(03), start: 90, length: 3, domain: COBERTURA_GARANTIA_VALORES}
+  - {record: DI001, number: '12', name: tipo_garantia_personal, format: X(03), start: 93, length: 3, domain: TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES}
+  - {record: DI001, number: '13', name: cobertura_garantia_personal, format: X(03), start: 96, length: 3, domain: COBERTURA_GARANTIA_VALORES}
+  - {record: DI001, number: '14', name: situacion_operacion, format: X(03), start: 99, length: 3, domain: SITUACION_OPERACION_VALORES}
+  - {record: DI001, number: '15', name: reservado_notif, format: X(75), start: 102, length: 75}
+  - {record: DI001, number: '16', name: reservado, format: X(324), start: 177, length: 324}
+
+  # DI002 — Direct risks
+  - {record: DI002, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: DI002, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
+  - {record: DI002, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
+  - {record: DI002, number: '6', name: codigo_operacion, format: X(60), start: 18, length: 60, domain_expr: OPERATION_EXPR}
+  - {record: DI002, number: '7', name: codigo_titular_riesgo, format: X(11), start: 78, length: 11, domain_expr: TITULAR_EXPR}
+  - {record: DI002, number: '8', name: tipo_intervencion, format: X(03), start: 89, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
+  - {record: DI002, number: '9', name: directo_dispuesto_total, format: 9(12), start: 92, length: 12}
+  - {record: DI002, number: '10', name: directo_vencido, format: 9(12), start: 104, length: 12}
+  - {record: DI002, number: '11', name: directo_interes_mora, format: 9(12), start: 116, length: 12}
+  - {record: DI002, number: '12', name: directo_disponible, format: 9(12), start: 128, length: 12}
+  - {record: DI002, number: '13', name: reservado_notif, format: X(75), start: 140, length: 75}
+  - {record: DI002, number: '14', name: reservado, format: X(286), start: 215, length: 286}
+
+  # DI003 — Indirect risks
+  - {record: DI003, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: DI003, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
+  - {record: DI003, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
+  - {record: DI003, number: '6', name: codigo_operacion, format: X(60), start: 18, length: 60, domain_expr: OPERATION_EXPR}
+  - {record: DI003, number: '7', name: codigo_titular_riesgo, format: X(11), start: 78, length: 11, domain_expr: TITULAR_EXPR}
+  - {record: DI003, number: '8', name: tipo_intervencion, format: X(03), start: 89, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
+  - {record: DI003, number: '9', name: indirecto_dispuesto_total, format: 9(12), start: 92, length: 12}
+  - {record: DI003, number: '10', name: indirecto_vencido, format: 9(12), start: 104, length: 12}
+  - {record: DI003, number: '11', name: indirecto_interes_mora, format: 9(12), start: 116, length: 12}
+  - {record: DI003, number: '12', name: indirecto_disponible, format: 9(12), start: 128, length: 12}
+  - {record: DI003, number: '13', name: reservado_notif, format: X(75), start: 140, length: 75}
+  - {record: DI003, number: '14', name: reservado, format: X(286), start: 215, length: 286}
+
+  # ZI990 — Completion notification
+  - {record: ZI990, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
+  - {record: ZI990, number: '2', name: reservado_notif, format: X(75), start: 6, length: 75}
+  - {record: ZI990, number: '3', name: reservado, format: X(420), start: 81, length: 420}

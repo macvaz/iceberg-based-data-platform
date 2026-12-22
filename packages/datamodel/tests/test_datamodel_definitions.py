@@ -4,7 +4,7 @@ from dataclasses import replace
 
 definitions_module = importlib.import_module("commons.datamodel.definitions")
 types_module = importlib.import_module("commons.datamodel.types")
-datamodel_module = importlib.import_module("datamodel.registry")
+datamodel_module = importlib.import_module("datamodel.tables.registry")
 
 
 class DatamodelDefinitionsTests(unittest.TestCase):
@@ -31,6 +31,42 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             all(definition.format == "iceberg" for definition in definitions)
         )
 
+    def test_unknown_table_has_a_clear_error(self):
+        with self.assertRaisesRegex(KeyError, "Unknown table definition: missing"):
+            datamodel_module.get_table_definition("missing")
+
+    def test_yaml_namespaces_share_the_registered_definitions(self):
+        namespaced = datamodel_module.list_table_definitions_by_namespace()
+
+        self.assertEqual(
+            [(namespace, definition.name) for namespace, definition in namespaced],
+            [
+                ("exposed", "riesgo_agregado"),
+                ("modeled", "resultado_validaciones"),
+                ("raw", "DI001"),
+                ("raw", "DI002"),
+                ("raw", "DI003"),
+            ],
+        )
+        for _, definition in namespaced:
+            self.assertIs(
+                definition, datamodel_module.get_table_definition(definition.name)
+            )
+
+    def test_yaml_domains_resolve_to_shared_domain_definitions(self):
+        domains = importlib.import_module("datamodel.domains").DOMAIN_OPTIONS["cirbe"]
+        definition = datamodel_module.get_table_definition("riesgo_agregado")
+        columns = {column.name: column for column in definition.columns}
+
+        self.assertIs(columns["moneda"].domain, domains["MONEDAS_VALORES"])
+        self.assertIs(
+            columns["tipo_producto"].domain, domains["TIPO_DE_PRODUCTO_VALORES"]
+        )
+        self.assertIs(
+            columns["cobertura_garantia_real"].domain,
+            columns["cobertura_garantia_personal"].domain,
+        )
+
     def test_di_definitions_are_registered(self):
         for name in ("DI001", "DI002", "DI003"):
             with self.subTest(name=name):
@@ -52,9 +88,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             join_fields=("entity_id", ("source_id", "target_id")),
         )
 
-        self.assertEqual(
-            target.join_fields, ("entity_id", ("source_id", "target_id"))
-        )
+        self.assertEqual(target.join_fields, ("entity_id", ("source_id", "target_id")))
 
     def test_join_fields_must_be_names_or_pairs(self):
         with self.assertRaisesRegex(ValueError, "Join fields must be"):

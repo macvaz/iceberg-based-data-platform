@@ -68,6 +68,7 @@ class IcebergNotebookTests(unittest.TestCase):
                     "iceberg_scan",
                     "configure_duckdb_s3",
                     "commons.iceberg",
+                    "datamodel.tables.exposed.riesgo_agregado",
                     "to_arrow_table",
                 ):
                     self.assertNotIn(legacy, source)
@@ -131,6 +132,7 @@ class IcebergNotebookTests(unittest.TestCase):
                     ).fetchone()[0],
                     6,
                 )
+
 
 if __name__ == "__main__":
     unittest.main()

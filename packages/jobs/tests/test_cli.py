@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import Mock, patch
 
+from datamodel.tables.registry import get_table_definition
 from jobs.cli import MODULE_VALIDATION_FORMULAS, _table_definitions_by_namespace, main
 
 
@@ -38,7 +39,7 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
-    def test_table_definitions_use_their_package_namespace(self):
+    def test_table_definitions_use_their_yaml_namespace(self):
         definitions = _table_definitions_by_namespace()
 
         self.assertEqual(
@@ -51,6 +52,8 @@ class EtlCliTests(unittest.TestCase):
                 ("exposed", "riesgo_agregado"),
             },
         )
+        for _, definition in definitions:
+            self.assertIs(definition, get_table_definition(definition.name))
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli._table_definitions_by_namespace")
@@ -105,9 +108,7 @@ class EtlCliTests(unittest.TestCase):
             result = main(["truncate", "raw"])
 
         self.assertEqual(result, 0)
-        catalog_type.return_value.truncate_table.assert_called_once_with(
-            "DI001", "raw"
-        )
+        catalog_type.return_value.truncate_table.assert_called_once_with("DI001", "raw")
         self.assertIn("Truncated raw.DI001", output.getvalue())
 
     def test_truncate_requires_namespace(self):
@@ -254,12 +255,8 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(
             [call.args for call in ingest.call_args_list],
             [
-                (
-                    "input/first.txt",
-                ),
-                (
-                    "input/second.txt",
-                ),
+                ("input/first.txt",),
+                ("input/second.txt",),
             ],
         )
         self.assertEqual(

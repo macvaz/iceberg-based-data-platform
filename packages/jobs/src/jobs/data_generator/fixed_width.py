@@ -7,18 +7,14 @@ from collections.abc import Mapping
 from os import PathLike
 
 from commons.env import required_env
-from datamodel.files.crg.module_i import (
-    MODULE_I_DETAIL_RECORD_TYPES,
-    MODULE_I_FIELDS,
-    MODULE_I_HEADER_RECORD_TYPE,
-    MODULE_I_TRAILER_RECORD_TYPE,
-)
+from datamodel.modules.registry import get_module_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from jobs.catalog.spark_session import create_spark_connect_session
 from jobs.data_generator.helpers import expression_domain_value
 
+_MODULE_I = get_module_definition("module_i")
 _MAX_SPARK_SEED = (1 << 63) - 1
 
 
@@ -64,9 +60,7 @@ def generate_fixed_width_file(
     counts = _validated_detail_counts(detail_counts, risk_records, wrong_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
-    destination = (
-        f"s3a://{bucket}/staging/input/entidad/{entity}/{output_directory}"
-    )
+    destination = f"s3a://{bucket}/staging/input/entidad/{entity}/{output_directory}"
 
     (
         _module_i_dataframe(session, counts, seed, entity, wrong_records)
@@ -91,14 +85,14 @@ def _validated_detail_counts(
     ):
         raise ValueError("wrong_records must be a non-negative integer")
 
-    counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
+    counts = {record_type: 0 for record_type in _MODULE_I.detail_record_types}
     if detail_counts is None:
         counts["DI001"] = 1
         default_risk_count = 1 if risk_records is None else risk_records
         counts["DI002"] = counts["DI003"] = default_risk_count
 
     detail_counts = detail_counts or {}
-    unknown = set(detail_counts) - set(MODULE_I_DETAIL_RECORD_TYPES)
+    unknown = set(detail_counts) - set(_MODULE_I.detail_record_types)
     if unknown:
         raise ValueError(
             "Unknown Module I detail record types: " + ", ".join(sorted(unknown))
@@ -126,7 +120,7 @@ def _validated_detail_counts(
                 "one DI001, DI002, and DI003 record"
             )
         counts["DI001"] = counts["DI002"] = counts["DI003"] = risk_records
-    for record_type in MODULE_I_DETAIL_RECORD_TYPES:
+    for record_type in _MODULE_I.detail_record_types:
         counts[record_type] += wrong_records
     return counts
 
@@ -141,7 +135,7 @@ def _module_i_dataframe(
     """Build ordered record lines as Spark expressions, without driver rows."""
     sequence_start = 1
     record_type_ranges: list[tuple[str, int, int, int]] = []
-    for record_type in MODULE_I_DETAIL_RECORD_TYPES:
+    for record_type in _MODULE_I.detail_record_types:
         record_count = detail_counts.get(record_type, 0)
         sequence_end = sequence_start + record_count
         record_type_ranges.append(
@@ -176,11 +170,7 @@ def _module_i_dataframe(
     }
 
     line_by_type = None
-    record_types = (
-        MODULE_I_HEADER_RECORD_TYPE,
-        *MODULE_I_DETAIL_RECORD_TYPES,
-        MODULE_I_TRAILER_RECORD_TYPE,
-    )
+    record_types = _MODULE_I.record_order
     for record_index, record_type in enumerate(record_types):
         operation_index = None
         if record_type in {"DI001", "DI002", "DI003"}:
@@ -204,7 +194,7 @@ def _module_i_dataframe(
                     local_index < matched_count, matched_index
                 ).otherwise(unmatched_index)
         fields = sorted(
-            (field for field in MODULE_I_FIELDS if field.record_type == record_type),
+            (field for field in _MODULE_I.fields if field.record_type == record_type),
             key=lambda field: field.start_position,
         )
         line = F.concat(
@@ -236,14 +226,14 @@ def _record_type_expression(
     detail_ranges: list[tuple[str, int, int, int]],
     trailer_sequence: int,
 ):
-    expression = F.when(F.col("id") == 0, F.lit(MODULE_I_HEADER_RECORD_TYPE))
+    expression = F.when(F.col("id") == 0, F.lit(_MODULE_I.header_record_type))
     for record_type, start, end, _ in detail_ranges:
         if start < end:
             expression = expression.when(
                 (F.col("id") >= start) & (F.col("id") < end),
                 F.lit(record_type),
             )
-    return expression.otherwise(F.lit(MODULE_I_TRAILER_RECORD_TYPE))
+    return expression.otherwise(F.lit(_MODULE_I.trailer_record_type))
 
 
 def _field_expression(

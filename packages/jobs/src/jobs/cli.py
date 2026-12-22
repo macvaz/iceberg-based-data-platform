@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
-from importlib import import_module
 from pathlib import Path
-from pkgutil import iter_modules
 
-import datamodel.tables as tables_package
 from commons.datamodel.definitions import TableDefinition
 from commons.env import load_env_file
-from datamodel.registry import get_table_definition
-from datamodel.tables.exposed.riesgo_agregado import DEFAULT_FPROCESO
+from datamodel.defaults import DEFAULT_FPROCESO
+from datamodel.tables.registry import (
+    get_table_definition,
+    list_table_definitions_by_namespace,
+)
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.data_generator import (
@@ -146,24 +146,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _table_definitions_by_namespace() -> tuple[tuple[str, TableDefinition], ...]:
-    """Discover table definitions from the namespace packages under datamodel.tables."""
-    definitions = []
-    namespaces = sorted(
-        item.name for item in iter_modules(tables_package.__path__) if item.ispkg
-    )
-    for namespace in namespaces:
-        package_name = f"{tables_package.__name__}.{namespace}"
-        package = import_module(package_name)
-        for module in sorted(iter_modules(package.__path__), key=lambda item: item.name):
-            if module.ispkg:
-                continue
-            table_module = import_module(f"{package_name}.{module.name}")
-            definitions.extend(
-                (namespace, value)
-                for value in vars(table_module).values()
-                if isinstance(value, TableDefinition)
-            )
-    return tuple(definitions)
+    """Use the YAML registry's namespaces for table synchronization and truncation."""
+    return list_table_definitions_by_namespace()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -230,9 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             seed=args.seed,
             fproceso=args.fproceso,
         )
-        print(
-            f"Merged 1,000 generated rows into {args.namespace}.{args.table_name}"
-        )
+        print(f"Merged 1,000 generated rows into {args.namespace}.{args.table_name}")
     else:
         generate_and_write(
             args.table_name,

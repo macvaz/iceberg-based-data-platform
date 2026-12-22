@@ -10,6 +10,7 @@ from commons.datamodel.definitions import (
     TableDefinition,
 )
 from commons.datamodel.tables_from_file import tables_from_file
+from commons.datamodel.tables_from_yaml import table_from_yaml, tables_from_yaml
 
 __all__ = (
     "ColumnDefinition",
@@ -19,5 +20,7 @@ __all__ = (
     "RelationshipDefinition",
     "RelationshipTarget",
     "TableDefinition",
+    "table_from_yaml",
     "tables_from_file",
+    "tables_from_yaml",
 )

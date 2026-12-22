@@ -3,11 +3,8 @@ import re
 import unittest
 
 from commons.data_generator import generate_table
-from datamodel.registry import get_table_definition
-from datamodel.tables.exposed.riesgo_agregado import (
-    FECHA_HORA,
-    IDENTIFICADOR_TITULAR,
-)
+from datamodel.defaults import FECHA_HORA, IDENTIFICADOR_TITULAR
+from datamodel.tables.registry import get_table_definition
 
 
 class RegisteredTableDataGeneratorTests(unittest.TestCase):
@@ -49,15 +46,10 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
         )
 
         self.assertTrue(
-            all(
-                isinstance(value, datetime.datetime)
-                for value in table[FECHA_HORA]
-            )
+            all(isinstance(value, datetime.datetime) for value in table[FECHA_HORA])
         )
 
-        self.assertTrue(
-            any(value.hour != 0 for value in table[FECHA_HORA])
-        )
+        self.assertTrue(any(value.hour != 0 for value in table[FECHA_HORA]))
 
     def test_riesgo_agregado_declares_fproceso_partition(self):
 
@@ -79,8 +71,5 @@ class RegisteredTableDataGeneratorTests(unittest.TestCase):
         self.assertEqual(set(table["fproceso"]), {202603})
 
         self.assertTrue(
-            all(
-                value.year == 2026 and value.month == 3
-                for value in table[FECHA_HORA]
-            )
+            all(value.year == 2026 and value.month == 3 for value in table[FECHA_HORA])
         )

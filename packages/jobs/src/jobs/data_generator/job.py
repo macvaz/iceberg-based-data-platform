@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datamodel.registry import get_table_definition
-from datamodel.tables.exposed.riesgo_agregado import (
+from datamodel.defaults import (
     DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
     IDENTIFICADOR_TITULAR,
 )
+from datamodel.tables.registry import get_table_definition
 from pyspark.sql import SparkSession
 
 from jobs.catalog.catalog_management import SparkCatalog
@@ -43,10 +43,15 @@ def generate_and_write(
         year, month_number = divmod(fproceso, 100)
         if year < 1 or not 1 <= month_number <= 12:
             raise ValueError("fproceso must be in YYYYMM format")
-        field_values = {"fproceso": (fproceso,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)}
+        field_values = {
+            "fproceso": (fproceso,),
+            IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
+        }
     else:
         if fproceso is not None:
-            raise ValueError("fproceso can only be used with a fproceso-partitioned table")
+            raise ValueError(
+                "fproceso can only be used with a fproceso-partitioned table"
+            )
         field_values = {}
 
     catalog = SparkCatalog(spark)

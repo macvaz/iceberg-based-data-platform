@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from datamodel.tables.exposed.riesgo_agregado import RIESGO_AGREGADO_TABLE
+from datamodel.tables.registry import get_table_definition
 
 
 def _parse_value(raw_value: str) -> object:
@@ -23,7 +23,7 @@ def parse_column_value(column: str, raw_value: str) -> object:
     column_definition = next(
         (
             candidate
-            for candidate in RIESGO_AGREGADO_TABLE.columns
+            for candidate in get_table_definition("riesgo_agregado").columns
             if candidate.name == column
         ),
         None,

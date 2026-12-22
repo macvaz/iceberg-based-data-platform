@@ -2,9 +2,7 @@ import csv
 import unittest
 from pathlib import Path
 
-from datamodel.tables.raw.di001 import DI001
-from datamodel.tables.raw.di002 import DI002
-from datamodel.tables.raw.di003 import DI003
+from datamodel.tables.registry import get_table_definition
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 from jobs.validations.engine.validation import _load_relations
 from lark.exceptions import UnexpectedInput
@@ -24,9 +22,7 @@ class ExpressionParserTests(unittest.TestCase):
         with FORMULAS_PATH.open(newline="", encoding="utf-8") as rules_file:
             rules = list(csv.DictReader(rules_file, delimiter=";"))
 
-        integrity_rules = [
-            rule for rule in rules if rule["VALIDATION_ID"] == "ML003"
-        ]
+        integrity_rules = [rule for rule in rules if rule["VALIDATION_ID"] == "ML003"]
         self.assertEqual(
             {rule["RELATION_ID"] for rule in integrity_rules},
             {"direct", "indirect", "operation_has_holder"},
@@ -39,7 +35,9 @@ class ExpressionParserTests(unittest.TestCase):
         for relation_id, relation in relations.items():
             with self.subTest(relation_id=relation_id):
                 parsed = relation.expression
-                self.assertEqual(len(parsed.joins), 2 if relation_id == "operation_has_holder" else 1)
+                self.assertEqual(
+                    len(parsed.joins), 2 if relation_id == "operation_has_holder" else 1
+                )
                 join_columns = {
                     (reference.alias, reference.attribute)
                     for join in parsed.joins
@@ -59,7 +57,9 @@ class ExpressionParserTests(unittest.TestCase):
     def test_table_reference_defaults_to_raw_schema(self):
         parsed = parse_expression("T(riesgo_agregado).fproceso >= 202601")
 
-        references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
+        references = list(
+            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+        )
         self.assertEqual(
             references,
             [ColumnReference("raw", "riesgo_agregado", "fproceso")],
@@ -68,7 +68,9 @@ class ExpressionParserTests(unittest.TestCase):
     def test_table_reference_accepts_explicit_schema(self):
         parsed = parse_expression("T(staging.riesgo_agregado).fproceso = 202601")
 
-        references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
+        references = list(
+            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+        )
         self.assertEqual(
             references,
             [ColumnReference("staging", "riesgo_agregado", "fproceso")],
@@ -79,7 +81,9 @@ class ExpressionParserTests(unittest.TestCase):
             "WITH ar AS T(riesgo_agregado) CHECK ar.fproceso >= 202601"
         )
 
-        references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
+        references = list(
+            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+        )
         self.assertEqual(
             references,
             [ColumnReference("raw", "riesgo_agregado", "fproceso", "ar")],
@@ -93,7 +97,9 @@ class ExpressionParserTests(unittest.TestCase):
             "CHECK ar.holder_id = customer.holder_id"
         )
 
-        references = list(parsed.scan_values(lambda value: isinstance(value, ColumnReference)))
+        references = list(
+            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+        )
         self.assertEqual(
             references,
             [
@@ -106,7 +112,9 @@ class ExpressionParserTests(unittest.TestCase):
 
     def test_table_alias_must_be_declared_exactly_once(self):
         with self.assertRaisesRegex(ValueError, "Unknown table alias"):
-            parse_expression("WITH ar AS T(riesgo_agregado) CHECK other.fproceso >= 202601")
+            parse_expression(
+                "WITH ar AS T(riesgo_agregado) CHECK other.fproceso >= 202601"
+            )
 
         with self.assertRaisesRegex(ValueError, "Duplicate table alias"):
             parse_expression(
@@ -127,15 +135,15 @@ class ExpressionParserTests(unittest.TestCase):
             {rule["VALIDATION_ID"] for rule in rules},
             {"ML001", "ML002", "ML003"},
         )
-        tables = {"DI001": DI001, "DI002": DI002, "DI003": DI003}
+        tables = {
+            name: get_table_definition(name) for name in ("DI001", "DI002", "DI003")
+        }
         for rule in rules:
             with self.subTest(validation_id=rule["VALIDATION_ID"]):
                 self.assertEqual(rule["MODULE_ID"], "I")
                 parsed = parse_expression(rule["EXPRESSION"])
                 references = list(
-                    parsed.scan_values(
-                        lambda value: isinstance(value, ColumnReference)
-                    )
+                    parsed.scan_values(lambda value: isinstance(value, ColumnReference))
                 )
                 for reference in references:
                     self.assertEqual(reference.schema, "raw")

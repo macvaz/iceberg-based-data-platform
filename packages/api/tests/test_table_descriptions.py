@@ -7,7 +7,7 @@ from api.services.table_descriptions import (
     _serialize_definition,
 )
 from commons.datamodel.types import DataType
-from datamodel.registry import list_table_definitions
+from datamodel.tables.registry import list_table_definitions
 
 
 class TableDescriptionStoreTests(unittest.TestCase):

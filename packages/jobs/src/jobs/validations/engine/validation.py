@@ -10,7 +10,7 @@ from functools import reduce
 from operator import and_, or_
 from pathlib import Path
 
-from datamodel.registry import list_table_definitions
+from datamodel.tables.registry import list_table_definitions
 from lark import Token, Tree
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.column import Column

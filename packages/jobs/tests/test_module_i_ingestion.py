@@ -3,12 +3,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from datamodel.files.crg.module_i import MODULE_I_FIELDS
-from datamodel.registry import get_table_definition
+from datamodel.modules.registry import get_module_definition
+from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.ingestion import ingest_module_i
 from jobs.ingestion.module_i import _rejection_path, _spark_read_path
 from pyspark.sql import SparkSession
+
+MODULE_I_FIELDS = get_module_definition("module_i").fields
 
 
 class ModuleIIngestionTests(unittest.TestCase):
@@ -178,9 +180,7 @@ class ModuleIIngestionTests(unittest.TestCase):
 
             with patch.object(catalog, "write") as write:
                 rejected_root = Path(directory) / "staging" / "output"
-                counts = ingest_module_i(
-                    str(source), catalog=catalog
-                )
+                counts = ingest_module_i(str(source), catalog=catalog)
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(

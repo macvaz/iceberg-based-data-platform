@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 import duckdb
-from datamodel.tables.exposed.riesgo_agregado import (
+from datamodel.defaults import (
     DEFAULT_FILTER_COLUMNS,
     DEFAULT_FILTER_VALUES,
 )

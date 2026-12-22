@@ -19,7 +19,7 @@ from commons.datamodel.definitions import (
     TableDefinition,
 )
 from commons.datamodel.types import DataType
-from datamodel.registry import list_table_definitions as seed_definitions
+from datamodel.tables.registry import list_table_definitions as seed_definitions
 
 
 def _serialize_definition(definition: TableDefinition) -> str:

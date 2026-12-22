@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string
-from datamodel.tables.exposed.riesgo_agregado import (
+from datamodel.defaults import (
     FPROCESO,
     IDENTIFICADOR_TITULAR,
     TIPO_PRODUCTO,
@@ -133,7 +133,9 @@ class MergeTests(unittest.TestCase):
         dataframe.localCheckpoint.assert_called_once_with(eager=True)
         dataframe.unpersist.assert_called_once_with()
 
-    def test_merge_without_matching_target_rows_inserts_source_without_delete_file(self):
+    def test_merge_without_matching_target_rows_inserts_source_without_delete_file(
+        self,
+    ):
         dataframe = Mock()
         dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
         dataframe.localCheckpoint.return_value = dataframe
@@ -188,7 +190,9 @@ class MergeTests(unittest.TestCase):
             insert_result,
         ]
 
-        with self.assertRaisesRegex(RuntimeError, "did not commit an Iceberg delete file"):
+        with self.assertRaisesRegex(
+            RuntimeError, "did not commit an Iceberg delete file"
+        ):
             merge_dataframe(dataframe, self.definition)
 
         self.assertEqual(dataframe.sparkSession.sql.call_count, 6)

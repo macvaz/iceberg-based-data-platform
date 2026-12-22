@@ -1,13 +1,13 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from datamodel.tables.exposed.riesgo_agregado import (
+from datamodel.defaults import (
     DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
     FPROCESO,
     IDENTIFICADOR_TITULAR,
-    RIESGO_AGREGADO_TABLE,
 )
+from datamodel.tables.registry import get_table_definition
 from jobs.data_generator import generate_and_merge, generate_and_write
 
 
@@ -22,7 +22,9 @@ class DataGeneratorJobTests(unittest.TestCase):
 
     @patch("jobs.data_generator.job.generate_dataframe")
     @patch("jobs.data_generator.job.SparkCatalog")
-    def test_generates_and_writes_partitioned_data(self, catalog_type, generate_dataframe):
+    def test_generates_and_writes_partitioned_data(
+        self, catalog_type, generate_dataframe
+    ):
         catalog = catalog_type.return_value
         session = Mock()
         dataframe = Mock()
@@ -42,7 +44,9 @@ class DataGeneratorJobTests(unittest.TestCase):
         self.assertEqual(result, "written")
         catalog_type.assert_called_once_with(session)
         generate_dataframe.assert_called_once()
-        self.assertEqual(generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY))
+        self.assertEqual(
+            generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY)
+        )
         self.assertEqual(
             generate_dataframe.call_args.kwargs["field_values"],
             {"fproceso": (202603,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)},
@@ -58,31 +62,33 @@ class DataGeneratorJobTests(unittest.TestCase):
     def test_generates_1000_rows_with_default_holder_and_merges(
         self, catalog_type, generate_dataframe, merge_dataframe
     ):
+        definition = get_table_definition("riesgo_agregado")
         session = Mock()
         dataframe = Mock()
         generate_dataframe.return_value = dataframe
         with patch(
             "jobs.data_generator.job.get_table_definition",
-            return_value=RIESGO_AGREGADO_TABLE,
+            return_value=definition,
         ):
             result = generate_and_merge("riesgo_agregado", seed=11, spark=session)
 
         self.assertEqual(result, merge_dataframe.return_value)
         catalog_type.assert_called_once_with(session)
         self.assertEqual(
-            RIESGO_AGREGADO_TABLE.business_key,
+            definition.business_key,
             (IDENTIFICADOR_TITULAR, FPROCESO),
         )
         generate_dataframe.assert_called_once_with(
             session,
-            RIESGO_AGREGADO_TABLE,
+            definition,
             row_count=1000,
-            field_values={FPROCESO: (DEFAULT_FPROCESO,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)},
+            field_values={
+                FPROCESO: (DEFAULT_FPROCESO,),
+                IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
+            },
             seed=11,
         )
-        merge_dataframe.assert_called_once_with(
-            dataframe, RIESGO_AGREGADO_TABLE, "modeled"
-        )
+        merge_dataframe.assert_called_once_with(dataframe, definition, "modeled")
 
 
 if __name__ == "__main__":

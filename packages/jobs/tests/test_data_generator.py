@@ -1,11 +1,11 @@
 import unittest
 
-from datamodel.registry import get_table_definition
-from datamodel.tables.exposed.riesgo_agregado import (
+from datamodel.defaults import (
     DEFAULT_FPROCESO,
     DEFAULT_HOLDER_ID,
     IDENTIFICADOR_TITULAR,
 )
+from datamodel.tables.registry import get_table_definition
 
 
 class SparkDataGeneratorTests(unittest.TestCase):
@@ -74,7 +74,10 @@ class SparkDataGeneratorTests(unittest.TestCase):
 
             self.assertIn(
                 DEFAULT_HOLDER_ID,
-                {row[IDENTIFICADOR_TITULAR] for row in dataframe.select(IDENTIFICADOR_TITULAR).collect()},
+                {
+                    row[IDENTIFICADOR_TITULAR]
+                    for row in dataframe.select(IDENTIFICADOR_TITULAR).collect()
+                },
             )
             self.assertEqual(
                 {row["fproceso"] for row in dataframe.select("fproceso").collect()},

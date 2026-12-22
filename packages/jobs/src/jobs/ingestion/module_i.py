@@ -5,13 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from datamodel.files.crg.module_i import (
-    MODULE_I_DETAIL_RECORD_TYPES,
-    MODULE_I_FIELDS,
-    MODULE_I_HEADER_RECORD_TYPE,
-    MODULE_I_TRAILER_RECORD_TYPE,
-)
-from datamodel.registry import get_table_definition
+from datamodel.modules.registry import get_module_definition
+from datamodel.tables.registry import get_table_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
@@ -19,19 +14,16 @@ from pyspark.sql import types as T
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.validations.engine.validation import load_formulas, split_record_level
 
+_MODULE_I = get_module_definition("module_i")
 _RECORD_LEVEL_FORMULAS = (
     Path(__file__).parents[1] / "validations" / "formulas" / "record-level.csv"
 )
 _SOURCE_LINE_COLUMN = "__original_source_line"
-_RECORD_TYPES = (
-    MODULE_I_HEADER_RECORD_TYPE,
-    *MODULE_I_DETAIL_RECORD_TYPES,
-    MODULE_I_TRAILER_RECORD_TYPE,
-)
+_RECORD_TYPES = _MODULE_I.record_order
 _HEADER_FIELDS = {
     field.field_name: field
-    for field in MODULE_I_FIELDS
-    if field.record_type == MODULE_I_HEADER_RECORD_TYPE
+    for field in _MODULE_I.fields
+    if field.record_type == _MODULE_I.header_record_type
 }
 
 
@@ -53,16 +45,15 @@ def ingest_module_i(
         raise ValueError(f"Unsupported write mode: {mode}")
 
     destination = catalog or SparkCatalog(spark)
-    lines = destination.spark.read.text(_spark_read_path(source)).select(
-        F.col("value")
-    )
+    lines = destination.spark.read.text(_spark_read_path(source)).select(F.col("value"))
     _validate_lines(lines)
     header_fields = {
-        field.field_name: field for field in MODULE_I_FIELDS
-        if field.record_type == MODULE_I_HEADER_RECORD_TYPE
+        field.field_name: field
+        for field in _MODULE_I.fields
+        if field.record_type == _MODULE_I.header_record_type
     }
     header_rows = (
-        lines.where(F.substring("value", 1, 5) == MODULE_I_HEADER_RECORD_TYPE)
+        lines.where(F.substring("value", 1, 5) == _MODULE_I.header_record_type)
         .select(
             *(
                 _field_expression(field).alias(name)
@@ -79,7 +70,7 @@ def ingest_module_i(
         raise ValueError("DI000 header must contain codigo_entidad")
 
     trailer_count = lines.where(
-        F.substring("value", 1, 5) == MODULE_I_TRAILER_RECORD_TYPE
+        F.substring("value", 1, 5) == _MODULE_I.trailer_record_type
     ).count()
     if trailer_count != 1:
         raise ValueError("Module I file must contain exactly one ZI990 trailer")
@@ -87,7 +78,7 @@ def ingest_module_i(
     formulas = load_formulas(_RECORD_LEVEL_FORMULAS)
     counts: dict[str, int] = {}
     rejected = []
-    for record_type in MODULE_I_DETAIL_RECORD_TYPES:
+    for record_type in _MODULE_I.detail_record_types:
         frame = _parse_record(lines, record_type, header=header)
         frame, failed = split_record_level(frame, record_type, formulas)
         rejected.append(failed.select(_SOURCE_LINE_COLUMN))
@@ -140,16 +131,13 @@ def _parse_record(
     """Parse one detail record type and order columns by its table definition."""
     fields = {
         field.field_name: field
-        for field in MODULE_I_FIELDS
+        for field in _MODULE_I.fields
         if field.record_type == record_type
     }
     frame = lines.where(F.substring("value", 1, 5) == record_type)
-    expressions = {
-        name: _field_expression(field)
-        for name, field in fields.items()
-    }
+    expressions = {name: _field_expression(field) for name, field in fields.items()}
 
-    if record_type in MODULE_I_DETAIL_RECORD_TYPES:
+    if record_type in _MODULE_I.detail_record_types:
         if header is None:
             raise ValueError("A DI000 header is required to parse detail records")
         expressions.update(

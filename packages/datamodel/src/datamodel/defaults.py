@@ -1,0 +1,11 @@
+"""Shared defaults for synthetic data generation and query filters."""
+
+FECHA_HORA = "fecha_hora"
+FPROCESO = "fproceso"
+IDENTIFICADOR_TITULAR = "codigo_titular"
+TIPO_PRODUCTO = "tipo_producto"
+
+DEFAULT_FPROCESO = 202603
+DEFAULT_HOLDER_ID = "ESO12600332"
+DEFAULT_FILTER_COLUMNS = f"{FPROCESO},{IDENTIFICADOR_TITULAR}"
+DEFAULT_FILTER_VALUES = f"{DEFAULT_FPROCESO},{DEFAULT_HOLDER_ID}"

@@ -26,7 +26,7 @@ business tables through two distinct paths:
   manage Iceberg tables, generate data, apply changes, and check data against
   business rules.
 
-Tables are described by metadata-driven
+Tables are authored as YAML schemas and loaded into runtime
 [`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
 which capture column names and types, nullability, allowed domains and ranges,
 business keys, partition columns, and other table properties. The API uses
@@ -60,8 +60,9 @@ Dockerfiles build the query API and Spark images.
 
 ### 1.1 Project layout
 
-All project code is written in **Python** and organized as a **monorepo** with four
-distribution packages. `uv` is the selected project-management tool.
+Application code is written in **Python**, with table schemas in **YAML**, and
+organized as a **monorepo** with four distribution packages. `uv` is the selected
+project-management tool.
 
 The main source code, tests, and project configuration are organized as follows:
 
@@ -169,49 +170,76 @@ extra.
 
 ### 3.1 Metadata-driven table definitions
 
-A `TableDefinition` is the application-level metadata contract for a table. It
-describes the columns and their types and domains, the business key, and the
+A YAML schema is the source of truth for each registered table. The shared YAML
+loader converts it into a `TableDefinition`, the application-level metadata
+contract. It describes the columns and their types and domains, the business key, and the
 partitioning. Spark ETL tools use these definitions for schema-driven data
 generation and table creation; the API uses registered definitions for table
 discovery and query validation.
 
-For example, the `riesgo_agregado` definition declares its business key and
-fproceso partition, along with column metadata. Column types use the project's
-backend-independent type constructors:
+For example, this excerpt from `riesgo_agregado` declares its business key,
+fproceso partition, and column metadata:
 
-```python
-from commons.datamodel.definitions import ColumnDefinition, TableDefinition
-from commons.datamodel.types import int32, string, timestamp
-
-RIESGO_AGREGADO_TABLE = TableDefinition(
-    name="riesgo_agregado",
-    description=(
-        "CIR aggregated risk report: one row per holder, data date and combination "
-        "of the dimension columns. Amounts in thousand EUR."
-    ),
-    business_key=("holder_id", "fproceso"),
-    columns=(
-        ColumnDefinition(
-            "holder_id",
-            string(),
-            length=11,
-            domain_expr="ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
-        ),
-        ColumnDefinition("date_time", timestamp("us", timezone="UTC")),
-        ColumnDefinition("fproceso", int32()),
-        ColumnDefinition("risk_type", string(), length=32),
-        # The full definition also declares dimension and amount columns.
-    ),
-    partition_columns=("fproceso",),
-)
+```yaml
+name: riesgo_agregado
+description: CIR aggregated risk table.
+business_key: [codigo_titular, fproceso]
+partition_columns: [fproceso]
+records_per_business_key: 6
+columns:
+  - {name: fproceso, type: int32, description: Reporting period., min_value: 201001, max_value: 209912}
+  - {name: codigo_titular, type: string, length: 11, domain_expr: ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN}
+  - {name: fecha_hora, type: {kind: timestamp, unit: us, timezone: UTC}}
+  - {name: tipo_producto, type: string, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
 ```
 
-See the complete [`riesgo_agregado` TableDefinition](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.py)
-for all columns and their domains.
+See the complete [`riesgo_agregado` YAML schema](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.yaml)
+for all columns and domain references.
+
+To add a production table:
+
+1. Add a `.yaml` or `.yml` file under
+   `packages/datamodel/src/datamodel/tables/<namespace>/`. The directory name
+   supplies the namespace used by `jobs sync-tables` and `jobs truncate`.
+2. Declare a unique table `name`, ordered `columns`, and optional business keys,
+   partitions, descriptions, and relationships. Use flow-style columns and
+   targets, with multiline relationship structure:
+
+   ```yaml
+   relationships:
+     - id: direct
+       attribution: holder
+       targets:
+         - {table: DI001, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
+   ```
+
+3. Reference existing domain names, such as `TIPO_DE_PRODUCTO_VALORES`, rather
+   than expanding their values. Define reusable named options in
+   `packages/datamodel/src/datamodel/domains/*.yaml` and reference the relevant
+   domain file from each table schema with `imports: [cirbe]`. Inline
+   `domain_expr` patterns remain supported.
+4. Use scalar type names such as `string`, `int32`, and `int64`, or mappings for
+   parameterized types: `{kind: timestamp, unit: us, timezone: UTC}` and
+   `{kind: array, element_type: string}`. Integer bounds are supported for `int32`.
+   Column `description` is exposed as `ColumnDefinition.desc`.
+
+The registry discovers packaged YAML files automatically; no Python table module
+or manual registration is needed. Consumers use the existing registry API:
+
+```python
+from datamodel.tables.registry import get_table_definition, list_table_definitions
+
+definition = get_table_definition("riesgo_agregado")
+definitions = list_table_definitions()
+```
+
+Shared generation and query defaults live in `datamodel.defaults`, outside the
+schema files. Fixed-width file metadata and `tables_from_file` are separate from
+the YAML table registry.
 
 ### 3.2 Metadata-driven workflows and data flow
 
-A new or ad hoc table starts with a `TableDefinition` that follows the shared
+A new registered table starts with a YAML schema that follows the shared
 metadata contract: a table name and description, typed columns and domains,
 business keys, and partitioning. Registering a definition makes its schema and
 constraints available to reusable tooling, instead of embedding table-specific

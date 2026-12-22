@@ -5,7 +5,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 import duckdb
-from datamodel.registry import get_table_definition
+from datamodel.tables.registry import get_table_definition
 from fastapi import HTTPException
 
 queries_module = importlib.import_module("api.routes.queries")

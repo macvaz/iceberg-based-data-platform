@@ -1,0 +1,30 @@
+name: DI001
+description: Registro de datos de los riesgos directos e indirectos de las entidades de crédito que operen en régimen de libre prestación de servicios y de los prestamistas inmobiliarios.
+business_key: [codigo_entidad, proceso, codigo_operacion]
+partition_columns: []
+columns:
+  - {name: codigo_entidad, type: string, length: 4}
+  - {name: proceso, type: int32, length: 6}
+  - {name: codigo_operacion, type: string, length: 60}
+  - {name: tipo_registro, type: string, length: 5}
+  - {name: tipo_declaracion, type: string, length: 1}
+  - {name: reservado_corr, type: string, length: 11}
+  - {name: tipo_producto, type: string, length: 3}
+  - {name: moneda, type: string, length: 3}
+  - {name: plazo_residual, type: string, length: 3}
+  - {name: tipo_garantia_real, type: string, length: 3}
+  - {name: cobertura_garantia_real, type: string, length: 3}
+  - {name: tipo_garantia_personal, type: string, length: 3}
+  - {name: cobertura_garantia_personal, type: string, length: 3}
+  - {name: situacion_operacion, type: string, length: 3}
+  - {name: reservado_notif, type: string, length: 75}
+  - {name: reservado, type: string, length: 324}
+  - {name: fecha_referencia, type: int32, length: 8}
+  - {name: numero_referencia, type: int8, length: 2}
+  - {name: nombre_entidad, type: string, length: 60}
+relationships:
+  - id: operation_has_holder
+    attribution: operation
+    targets:
+      - {table: DI002, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
+      - {table: DI003, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
