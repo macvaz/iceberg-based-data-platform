@@ -214,7 +214,7 @@ flowchart LR
         Rejected["output/<br/>Rejected records"]
     end
 
-    Ingest(("Ingestion<br/><br/>Parse and <br/>record-level checks"))
+    Ingest(("Ingestion<br/><br/>Parse and <br/>record-level <br/> checks"))
 
     subgraph Raw["RAW · Iceberg"]
         DI["DI001 <br />DI002 <br /> DI003"]
