@@ -42,11 +42,7 @@ class ParsedExpression:
     def scan_values(self, predicate: Callable[[object], bool]) -> Iterator[object]:
         """Scan the check expression and join conditions for matching values."""
         nodes = [self.expression, *(join.condition for join in self.joins)]
-        return (
-            value
-            for node in nodes
-            for value in node.scan_values(predicate)
-        )
+        return (value for node in nodes for value in node.scan_values(predicate))
 
 
 @dataclass(frozen=True)
@@ -80,9 +76,7 @@ class _ReferenceTransformer(Transformer):
         kind, alias, condition = children
         return JoinClause(str(kind), str(alias), condition)
 
-    def column_ref(
-        self, children: list[tuple[str, str] | Token]
-    ) -> ColumnReference:
+    def column_ref(self, children: list[tuple[str, str] | Token]) -> ColumnReference:
         (schema, table), attribute = children
         return ColumnReference(schema, table, str(attribute))
 
@@ -135,9 +129,7 @@ class _ReferenceTransformer(Transformer):
                     "A join condition may reference only previously joined "
                     "aliases and its target alias"
                 )
-            resolved_joins.append(
-                JoinClause(join.kind, join.alias, condition)
-            )
+            resolved_joins.append(JoinClause(join.kind, join.alias, condition))
             joined_aliases.add(join.alias)
         if joined_aliases != set(aliases):
             raise ValueError("Every table alias must be joined")
