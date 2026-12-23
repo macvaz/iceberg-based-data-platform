@@ -10,10 +10,38 @@ from jobs.cli import (
     consolidate_risk_main,
     drop_tables_main,
     main,
+    reports_main,
 )
 
 
 class EtlCliTests(unittest.TestCase):
+    @patch("jobs.cli.generate_report")
+    def test_reports_command_forwards_holder_period_and_type(self, generate_report):
+        generate_report.return_value = (
+            "s3a://lakehouse/staging/reports/H1-202603-aggregated.report.parquet"
+        )
+
+        result = main(["reports", "202603", "H1", "aggregated"])
+
+        self.assertEqual(result, 0)
+        generate_report.assert_called_once_with(202603, "H1", "aggregated")
+
+    def test_reports_command_restricts_report_type(self):
+        with self.assertRaises(SystemExit):
+            main(["reports", "202603", "H1", "summary"])
+
+    @patch("jobs.cli.load_env_file")
+    @patch("jobs.cli.generate_report")
+    def test_standalone_reports_command_loads_environment_and_dispatches(
+        self, generate_report, load_environment
+    ):
+        generate_report.return_value = "local/report.parquet"
+
+        self.assertEqual(reports_main(["202603", "H1", "detailed"]), 0)
+
+        load_environment.assert_called_once_with()
+        generate_report.assert_called_once_with(202603, "H1", "detailed")
+
     @patch("jobs.cli.submit_validation")
     def test_validate_modules_subcommand_uses_module_formula_csv(
         self, submit_validation

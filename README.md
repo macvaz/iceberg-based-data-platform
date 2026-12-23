@@ -504,6 +504,10 @@ uv run --package jobs jobs ingest
 
 # Consolidates operations in exposed.operaciones_titular
 uv run --package jobs consolidate
+
+# Write detailed or risk-dimension-aggregated holder reports to staging/reports/
+uv run --package jobs reports <fproceso> <codigo_titular> detailed
+uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
 
 ### 6.4 Using REST endpoints

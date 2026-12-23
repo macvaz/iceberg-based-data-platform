@@ -22,6 +22,7 @@ from jobs.data_generator import (
     generate_fixed_width_file,
 )
 from jobs.etls.operaciones_titular import consolidate_risk
+from jobs.etls.reports import generate_report
 from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import submit as submit_validation
@@ -156,6 +157,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     detailed.add_argument("--source-namespace", default="raw")
     detailed.add_argument("--target-namespace", default="exposed")
+
+    reports = commands.add_parser(
+        "reports", help="Write a detailed or aggregated holder report as Parquet."
+    )
+    reports.add_argument("fproceso", type=int, help="Reporting period in YYYYMM format.")
+    reports.add_argument("codigo_titular", help="Holder code.")
+    reports.add_argument("type", choices=("detailed", "aggregated"))
     return parser
 
 
@@ -182,6 +190,14 @@ def _run_command(args: argparse.Namespace) -> int:
             target_namespace=args.target_namespace,
         )
         print(f"Merged validated risk into {args.target_namespace}.operaciones_titular")
+        return 0
+    if args.command == "reports":
+        destination = generate_report(
+            args.fproceso,
+            args.codigo_titular,
+            args.type,
+        )
+        print(f"Wrote {args.type} report to {destination}")
         return 0
     if args.command in ("ingest", "ingest-module-i"):
         # Module I is currently the only implemented fixed-width ingestion.
@@ -267,6 +283,11 @@ def _run_command(args: argparse.Namespace) -> int:
 def consolidate_risk_main(argv: Sequence[str] | None = None) -> int:
     """Run operation/holder-risk consolidation as a standalone console command."""
     return main(["consolidate", *(sys.argv[1:] if argv is None else argv)])
+
+
+def reports_main(argv: Sequence[str] | None = None) -> int:
+    """Run holder reporting as a standalone console command."""
+    return main(["reports", *(sys.argv[1:] if argv is None else argv)])
 
 
 def drop_tables_main(argv: Sequence[str] | None = None) -> int:
