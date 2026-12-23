@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from uuid import uuid4
 
 from commons.datamodel.definitions import TableDefinition
@@ -36,16 +37,13 @@ def build_merge_sql(
 ) -> str:
     """Build a MERGE statement using the definition's business key and columns."""
     if not definition.business_key:
-        raise ValueError(
-            f"Table {definition.name!r} needs a business key for MERGE"
-        )
+        raise ValueError(f"Table {definition.name!r} needs a business key for MERGE")
 
     column_names = tuple(column.name for column in definition.columns)
     unknown_keys = set(definition.business_key) - set(column_names)
     if unknown_keys:
         raise ValueError(
-            "Business key contains unknown columns: "
-            + ", ".join(sorted(unknown_keys))
+            "Business key contains unknown columns: " + ", ".join(sorted(unknown_keys))
         )
 
     match_condition = " AND ".join(
@@ -91,24 +89,19 @@ def _build_replace_groups_sql(
 ) -> tuple[str, str]:
     """Build statements that replace every target row for source business keys."""
     if not definition.business_key:
-        raise ValueError(
-            f"Table {definition.name!r} needs a business key for MERGE"
-        )
+        raise ValueError(f"Table {definition.name!r} needs a business key for MERGE")
     column_names = tuple(column.name for column in definition.columns)
     unknown_keys = set(definition.business_key) - set(column_names)
     if unknown_keys:
         raise ValueError(
-            "Business key contains unknown columns: "
-            + ", ".join(sorted(unknown_keys))
+            "Business key contains unknown columns: " + ", ".join(sorted(unknown_keys))
         )
 
     target = _qualified_table(namespace, definition.name, catalog)
     source = _quote_identifier(source_view)
-    key_columns = ", ".join(
-        _quote_identifier(name) for name in definition.business_key
-    )
+    key_columns = ", ".join(_quote_identifier(name) for name in definition.business_key)
     match_condition = " AND ".join(
-        f"{_quote_identifier('target')}.{_quote_identifier(name)} = "
+        f"{_quote_identifier('target')}.{_quote_identifier(name)} <=> "
         f"{_quote_identifier('source')}.{_quote_identifier(name)}"
         for name in definition.business_key
     )
@@ -120,8 +113,7 @@ def _build_replace_groups_sql(
     )
     quoted_columns = ", ".join(_quote_identifier(name) for name in column_names)
     insert_statement = (
-        f"INSERT INTO {target} ({quoted_columns}) "
-        f"SELECT {quoted_columns} FROM {source}"
+        f"INSERT INTO {target} ({quoted_columns}) SELECT {quoted_columns} FROM {source}"
     )
     return delete_statement, insert_statement
 
@@ -136,13 +128,11 @@ def _build_matching_rows_sql(
     target = _qualified_table(namespace, definition.name, catalog)
     source = _quote_identifier(source_view)
     match_condition = " AND ".join(
-        f"{_quote_identifier('target')}.{_quote_identifier(name)} = "
+        f"{_quote_identifier('target')}.{_quote_identifier(name)} <=> "
         f"{_quote_identifier('source')}.{_quote_identifier(name)}"
         for name in definition.business_key
     )
-    key_columns = ", ".join(
-        _quote_identifier(name) for name in definition.business_key
-    )
+    key_columns = ", ".join(_quote_identifier(name) for name in definition.business_key)
     return (
         f"SELECT 1 FROM {target} AS {_quote_identifier('target')} "
         f"INNER JOIN (SELECT DISTINCT {key_columns} FROM {source}) "
@@ -181,11 +171,18 @@ def merge_dataframe(
     definition: TableDefinition,
     namespace: str = DEFAULT_NAMESPACE,
     catalog: str = SPARK_CATALOG,
+    *,
+    replace_keys: DataFrame | None = None,
 ) -> DataFrame:
-    """Merge rows into the Iceberg table named by ``definition``."""
-    missing_columns = {
-        column.name for column in definition.columns
-    } - set(dataframe.columns)
+    """Replace target business-key groups and insert the supplied rows.
+
+    ``replace_keys`` may include groups with no output rows, so reruns can remove
+    stale data. Its columns define a non-empty subset of the table business key;
+    source groups are always included in the replacement scope.
+    """
+    missing_columns = {column.name for column in definition.columns} - set(
+        dataframe.columns
+    )
     if missing_columns:
         raise ValueError(
             "DataFrame is missing table columns: " + ", ".join(sorted(missing_columns))
@@ -195,20 +192,45 @@ def merge_dataframe(
     delete_statement, insert_statement = _build_replace_groups_sql(
         definition, source_view, namespace, catalog
     )
+    key_definition = definition
+    keys_view = source_view
+    if replace_keys is not None:
+        key_columns = tuple(replace_keys.columns)
+        if not key_columns or not set(key_columns).issubset(definition.business_key):
+            raise ValueError(
+                "replace_keys columns must be a non-empty subset of the business key"
+            )
+        key_definition = replace(definition, business_key=key_columns)
+        keys_view = f"__etl_merge_keys_{uuid4().hex}"
+        delete_statement, _ = _build_replace_groups_sql(
+            key_definition, keys_view, namespace, catalog
+        )
     spark = dataframe.sparkSession
     qualified_table = _qualified_table(namespace, definition.name, catalog)
     matching_rows_statement = _build_matching_rows_sql(
-        definition, source_view, namespace, catalog
+        key_definition, keys_view, namespace, catalog
     )
     merge_mode_statement = _build_merge_on_read_sql(qualified_table)
     checkpointed_dataframe = dataframe.localCheckpoint(eager=True)
+    checkpointed_keys = None
     view_registered = False
+    keys_registered = False
     try:
         # Iceberg's MERGE rewrite can reference the source more than once.
         # A checkpoint removes generated nondeterministic expressions
         # (such as seeded rand()) from the source plan.
         checkpointed_dataframe.createOrReplaceTempView(source_view)
         view_registered = True
+        if replace_keys is not None:
+            checkpointed_keys = (
+                replace_keys.unionByName(
+                    checkpointed_dataframe.select(*key_definition.business_key)
+                )
+                .distinct()
+                .localCheckpoint(eager=True)
+            )
+            checkpointed_keys.createOrReplaceTempView(keys_view)
+            keys_registered = True
         # The registered key can identify a group of records rather than a
         # single row. Delete those complete groups with distinct source keys,
         # then insert every staged source row without collapsing duplicates.
@@ -238,8 +260,12 @@ def merge_dataframe(
             )
         return result
     finally:
+        if keys_registered:
+            spark.catalog.dropTempView(keys_view)
         if view_registered:
             spark.catalog.dropTempView(source_view)
+        if checkpointed_keys is not None:
+            checkpointed_keys.unpersist()
         checkpointed_dataframe.unpersist()
 
 

@@ -148,7 +148,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
 
-    def test_detailed_risk_key_partitions_and_validation_ids(self):
+    def test_detailed_risk_contains_only_validated_risk(self):
         definition = datamodel_module.get_table_definition("riesgo_detallado")
         self.assertEqual(
             definition.business_key,
@@ -160,13 +160,11 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             datamodel_module.get_table_definition("riesgo_agregado").partition_columns,
         )
         columns = {column.name: column for column in definition.columns}
-        self.assertEqual(
-            columns["validaciones_incumplidas"].dtype,
-            datamodel_module.get_table_definition("resultado_validaciones")
-            .columns[-1]
-            .dtype,
-        )
-        self.assertTrue(columns["riesgo_directo_dispuesto_total"].nullable)
+        self.assertNotIn("validaciones_incumplidas", columns)
+        for name in (*definition.business_key, "riesgo_directo_dispuesto_total"):
+            self.assertFalse(columns[name].nullable)
+        for column in datamodel_module.get_table_definition("riesgo_agregado").columns:
+            self.assertEqual(columns[column.name], column)
 
     def test_definition_preserves_project_types_and_column_metadata(self):
         definition = datamodel_module.get_table_definition("riesgo_agregado")

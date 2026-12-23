@@ -39,10 +39,9 @@ against its referenced Spark/Iceberg tables and replaces
 `modeled.resultado_validaciones` with one row per failing
 holder or uncovered operation. Each row contains the IDs of the rules violated
 in that month.
-The same IDs are mirrored to `exposed.riesgo_detallado.validaciones_incumplidas`.
-Re-evaluated keys replace their previous IDs; passing keys clear old IDs.
-Existing dimensional rows are retained, and new failures get diagnostic rows
-without risk amounts.
+This table is the single source of validation failures. Replacing the batch
+removes resolved failures, including when every evaluated record passes.
+Validation execution does not write to either exposed risk table.
 Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
 
@@ -95,12 +94,23 @@ an `R` suffix. It does not write to `modeled.resultado_validaciones` or
 business keys.
 
 After ingestion and module validation, run
-`uv run --package jobs consolidate-risk` to populate
-the detailed risk amounts. An operation with any outstanding validation IDs is
-excluded together with its related holders; their diagnostics have null risk
-amounts. Other entities, periods, and operations remain independent.
+`uv run --package jobs consolidate-risk` to populate the detailed risk amounts.
+Consolidation reads `modeled.resultado_validaciones` directly and excludes an
+operation with any outstanding validation IDs together with its related holders.
+`exposed.riesgo_detallado` contains only validated risk amounts, not validation IDs
+or diagnostic rows. Reprocessing replaces complete evaluated operations, removing
+stale amounts when an operation fails. Other operations remain independent,
+including matching operation codes in different entities or reporting periods.
 
 Then run `uv run --package jobs jobs aggregate-risk` to sum validated
 `exposed.riesgo_detallado` amounts by holder, period, and risk dimensions into
-`exposed.riesgo_agregado`. Aggregation does not read the raw tables and excludes
-validation failures and amount-free diagnostics.
+`exposed.riesgo_agregado`. Aggregation does not read raw tables or validation
+results. It replaces existing aggregate groups, including removing groups that
+lost their last valid detailed row.
+
+### Existing catalogs
+
+`sync-tables` creates missing tables but does not migrate existing Iceberg schemas.
+Before rebuilding an existing `exposed.riesgo_detallado`, migrate it to the current
+YAML definition: remove the legacy `validaciones_incumplidas` column and diagnostic
+rows, and align required fields. No catalog migration is performed automatically.

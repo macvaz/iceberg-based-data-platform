@@ -206,10 +206,10 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 
 The zones are storage and curation boundaries for both Iceberg tables and files
 (modules). Ingestion writes valid records to `raw` and record-level rejections
-only to files in `staging/output/`. Module-level validation results are stored in
-`modeled` and mirrored to `exposed.riesgo_detallado`. Detailed-risk consolidation
-combines `raw` records with these diagnostics: valid operations receive risk amounts,
-while rejected operations and their holders retain amount-free diagnostics.
+only to files in `staging/output/`. Validation failures are stored only in
+`modeled.resultado_validaciones`. Detailed-risk consolidation reads those failures
+to exclude rejected operations and their holders, writing only validated risk
+amounts to `exposed.riesgo_detallado`.
 For simplicity, the diagram groups module- and system-level validations with
 detailed-risk consolidation in one step. Risk aggregation then reads validated
 amounts from `exposed.riesgo_detallado` to build `exposed.riesgo_agregado`.
@@ -245,8 +245,7 @@ flowchart LR
     Ingest -->|"rejected records"| Rejected
     DI --> Consolidate
     Consolidate -->|"rule violations"| Results
-    Detailed -.->|"existing validation IDs"| Consolidate
-    Consolidate -->|"valid risk amounts / rejected diagnostics"| Detailed
+    Consolidate -->|"validated risk amounts"| Detailed
     Detailed --> Aggregate
     Aggregate --> Risk
 ```
@@ -507,15 +506,16 @@ uv run --package jobs consolidate-risk
 uv run --package jobs jobs aggregate-risk
 ```
 
-`exposed.riesgo_detallado` retains operation/entity/holder keys and the current
-`validaciones_incumplidas` rule IDs. Rejected operations and all their related
-holders are excluded from risk amounts; amount-free diagnostic rows remain.
+`modeled.resultado_validaciones` is the single source of validation failures.
+Consolidation reads it alongside `raw`, excludes rejected operations and all their
+related holders, and writes only validated risk amounts to
+`exposed.riesgo_detallado`; this table has no validation IDs or diagnostic rows.
 Direct and indirect amounts stay with their respective holders, without
-cross-multiplying holders. Reprocessing a business key replaces its validation
-IDs rather than accumulating IDs from previous runs.
-`aggregate-risk` reads `exposed.riesgo_detallado` by default, excludes validation
-failures and amount-free diagnostics, and sums risk by holder, period, and risk
-dimensions across operations and entities.
+cross-multiplying holders. Reprocessing replaces evaluated operations, including
+removing earlier amounts when an operation becomes invalid.
+`aggregate-risk` reads `exposed.riesgo_detallado` by default and sums risk by
+holder, period, and risk dimensions across operations and entities. It also removes
+aggregate groups that no longer have any valid detailed risk.
 
 ### 6.4 Using REST endpoints
 

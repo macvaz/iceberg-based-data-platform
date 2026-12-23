@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from datamodel.tables.registry import get_table_definition
 from jobs.etls.riesgo_agregado import aggregate_risk, build_riesgo_agregado_dataframe
@@ -48,7 +48,6 @@ class RiesgoAgregadoTests(unittest.TestCase):
             "tipo_garantia_personal_principal": "G01",
             "cobertura_garantia_personal": "E15",
             "situacion_operacion": "I16",
-            "validaciones_incumplidas": [],
             **dict.fromkeys(RISK_COLUMNS, 0),
         }
         return self.spark.createDataFrame(
@@ -59,7 +58,6 @@ class RiesgoAgregadoTests(unittest.TestCase):
             "plazo_residual string, tipo_garantia_real_principal string, "
             "cobertura_garantia_real string, tipo_garantia_personal_principal string, "
             "cobertura_garantia_personal string, situacion_operacion string, "
-            "validaciones_incumplidas array<string>, "
             + ", ".join(f"{name} long" for name in RISK_COLUMNS),
         )
 
@@ -125,37 +123,13 @@ class RiesgoAgregadoTests(unittest.TestCase):
         )
         self.assertTrue(all(row[name] == 0 for row in rows for name in RISK_COLUMNS))
 
-    def test_excludes_validation_failures_and_amount_free_diagnostics(self):
-        detailed = self._detailed(
-            [
-                {"riesgo_directo_dispuesto_total": 10},
-                {
-                    "riesgo_directo_dispuesto_total": 999,
-                    "validaciones_incumplidas": ["ML001"],
-                },
-                {"codigo_titular": None, "validaciones_incumplidas": ["ML003"]},
-                {"codigo_titular": None, "riesgo_directo_dispuesto_total": 999},
-                {"validaciones_incumplidas": None},
-                {"codigo_titular": "CLEARED", **dict.fromkeys(RISK_COLUMNS)},
-            ]
+    def test_empty_details_produce_no_aggregates(self):
+        result = build_riesgo_agregado_dataframe(self._detailed([]))
+        self.assertEqual(result.count(), 0)
+        self.assertEqual(
+            result.columns,
+            [column.name for column in get_table_definition("riesgo_agregado").columns],
         )
-        rows = build_riesgo_agregado_dataframe(detailed).collect()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].codigo_titular, "H1")
-        self.assertEqual(rows[0].riesgo_directo_dispuesto_total, 10)
-
-    def test_empty_or_only_rejected_details_produce_no_aggregates(self):
-        for records in ([], [{"validaciones_incumplidas": ["ML001"]}]):
-            with self.subTest(records=records):
-                result = build_riesgo_agregado_dataframe(self._detailed(records))
-                self.assertEqual(result.count(), 0)
-                self.assertEqual(
-                    result.columns,
-                    [
-                        column.name
-                        for column in get_table_definition("riesgo_agregado").columns
-                    ],
-                )
 
     def test_reads_only_detailed_risk_and_merges_to_configured_namespace(self):
         detailed = self._detailed([{"riesgo_directo_dispuesto_total": 10}])
@@ -176,8 +150,12 @@ class RiesgoAgregadoTests(unittest.TestCase):
                 patch("jobs.etls.riesgo_agregado.merge_dataframe") as merge,
             ):
                 result = aggregate_risk(spark=self.spark, **options)
-                table.assert_called_once_with(
-                    f"`iceberg_catalog`.`{source}`.`riesgo_detallado`"
+                self.assertEqual(
+                    table.call_args_list,
+                    [
+                        call(f"`iceberg_catalog`.`{source}`.`riesgo_detallado`"),
+                        call(f"`iceberg_catalog`.`{target}`.`riesgo_agregado`"),
+                    ],
                 )
                 merge.assert_called_once()
                 self.assertIs(result, merge.return_value)
@@ -186,6 +164,30 @@ class RiesgoAgregadoTests(unittest.TestCase):
                 merged = merge.call_args.args[0].collect()
                 self.assertEqual(len(merged), 1)
                 self.assertEqual(merged[0].riesgo_directo_dispuesto_total, 10)
+                self.assertEqual(
+                    merge.call_args.kwargs["replace_keys"].columns,
+                    ["codigo_titular", "fproceso"],
+                )
+
+    def test_rerun_removes_aggregate_groups_without_valid_details(self):
+        previous = build_riesgo_agregado_dataframe(
+            self._detailed([{"codigo_titular": "REJECTED"}])
+        )
+        tables = {
+            "`iceberg_catalog`.`exposed`.`riesgo_detallado`": self._detailed([]),
+            "`iceberg_catalog`.`exposed`.`riesgo_agregado`": previous,
+        }
+        with (
+            patch.object(self.spark, "table", side_effect=tables.__getitem__),
+            patch("jobs.etls.riesgo_agregado.merge_dataframe") as merge,
+        ):
+            aggregate_risk(spark=self.spark)
+            self.assertEqual(merge.call_args.args[0].count(), 0)
+            keys = merge.call_args.kwargs["replace_keys"].collect()
+            self.assertEqual(
+                [(row.codigo_titular, row.fproceso) for row in keys],
+                [("REJECTED", 202603)],
+            )
 
 
 if __name__ == "__main__":

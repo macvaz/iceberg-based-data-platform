@@ -9,7 +9,6 @@ from pyspark.sql import functions as F
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.etls.merge import merge_dataframe
 from jobs.etls.riesgo_agregado import _table_identifier
-from jobs.validations.engine.persistence import group_failures
 
 _OPERATION_KEY = ["fproceso", "entidad", "codigo_operacion"]
 
@@ -77,7 +76,7 @@ def build_riesgo_detallado_dataframe(
     di003: DataFrame,
     validations: DataFrame,
 ) -> DataFrame:
-    """Return valid operation/holder risk; diagnostic rows are persisted separately."""
+    """Return only risk for operations without modeled validation failures."""
     failures = validations.where(F.size("validaciones_incumplidas") > 0)
     invalid_operations = failures.select(*_OPERATION_KEY).distinct()
     operations = di001.select(
@@ -106,7 +105,6 @@ def build_riesgo_detallado_dataframe(
         .withColumn("fecha_hora", F.current_timestamp())
         .withColumn("relacion_solidaria_colectiva", F.lit(None).cast("string"))
         .withColumn("numero_participantes", F.lit(None).cast("int"))
-        .withColumn("validaciones_incumplidas", F.array().cast("array<string>"))
         .select(
             *(
                 column.name
@@ -121,42 +119,28 @@ def consolidate_risk(
     target_namespace: str = "exposed",
     spark: SparkSession | None = None,
 ) -> DataFrame:
-    """Merge valid detailed risk and amount-free diagnostics for rejected operations."""
+    """Merge valid risk, consulting only the canonical modeled validation results."""
     session = spark or SparkCatalog().spark
     di001, di002, di003 = (
         session.table(_table_identifier(source_namespace, name))
         for name in ("DI001", "DI002", "DI003")
     )
-    # Read the diagnostics mirrored by validation batches, which replace
-    # modeled.resultado_validaciones. Ingestion rejections live only in staging/output.
-    diagnostics = session.table(
-        _table_identifier(target_namespace, "riesgo_detallado")
-    ).select(*_OPERATION_KEY, "codigo_titular", "validaciones_incumplidas")
-    failures = group_failures(diagnostics.where(F.size("validaciones_incumplidas") > 0))
-    valid = build_riesgo_detallado_dataframe(di001, di002, di003, failures)
-    operation_failures = group_failures(
-        failures.withColumn("codigo_titular", F.lit(None).cast("string"))
-    ).drop("codigo_titular")
-    holders = (
-        _holder_risk(di002, di003).select(*_OPERATION_KEY, "codigo_titular").distinct()
-    )
-    rejected = group_failures(
-        failures.unionByName(holders.join(operation_failures, _OPERATION_KEY, "inner"))
-    )
-    # Replacing the complete failed business-key groups removes any stale amounts
-    # from an earlier, successful consolidation without losing their diagnostics.
-    rejected = rejected.select(
-        *(
-            F.col(field.name)
-            if field.name in rejected.columns
-            else F.current_timestamp().alias(field.name)
-            if field.name == "fecha_hora"
-            else F.lit(None).cast(field.dataType).alias(field.name)
-            for field in valid.schema
+    validations = session.table(_table_identifier("modeled", "resultado_validaciones"))
+    valid = build_riesgo_detallado_dataframe(di001, di002, di003, validations)
+    # Replace complete evaluated operations, including those with no valid output.
+    # Otherwise earlier amounts (or legacy diagnostics) would survive a rejection.
+    operation_keys = validations.select(*_OPERATION_KEY)
+    for source in (di001, di002, di003):
+        operation_keys = operation_keys.unionByName(
+            source.select(
+                F.col("proceso").cast("int").alias("fproceso"),
+                F.col("codigo_entidad").alias("entidad"),
+                "codigo_operacion",
+            )
         )
-    )
     return merge_dataframe(
-        valid.unionByName(rejected),
+        valid,
         get_table_definition("riesgo_detallado"),
         target_namespace,
+        replace_keys=operation_keys.distinct(),
     )

@@ -29,8 +29,6 @@ def _run_rules(
     spark: SparkSession,
     formulas: Sequence[tuple[str, str] | _FormulaRule],
     relations: dict[str, _Relation] | None = None,
-    *,
-    include_passes: bool = False,
 ) -> DataFrame:
     """Evaluate rules together, sharing one table scan per source table."""
     rules_by_table: dict[tuple[str, str], list[tuple[str, Column]]] = {}
@@ -103,7 +101,7 @@ def _run_rules(
                         f"'{column}' to identify the reporting period and holder"
                     )
             failures.append(
-                dataframe.where(any_violation | lit(include_passes)).select(
+                dataframe.where(any_violation).select(
                     col(_quote_identifier(process_column))
                     .cast("int")
                     .alias("fproceso"),
@@ -145,9 +143,7 @@ def _run_rules(
                     f"'{column}' to attribute operation-level failures to holders"
                 )
         join_columns = ("codigo_entidad", "proceso", "codigo_operacion")
-        operation_failures = dataframe.where(
-            any_violation | lit(include_passes)
-        ).select(
+        operation_failures = dataframe.where(any_violation).select(
             *[
                 col(_quote_identifier(source_column)).alias(target_column)
                 for source_column, target_column in zip(
@@ -157,18 +153,6 @@ def _run_rules(
             col(_quote_identifier(process_column)).cast("int").alias("fproceso"),
             violated_validations.alias("validaciones_incumplidas"),
         )
-        if include_passes:
-            # Visit the operation diagnostic key too, so corrected records
-            # can clear an earlier operation-grain rejection.
-            failures.append(
-                operation_failures.select(
-                    "fproceso",
-                    col("codigo_entidad").cast("string").alias("entidad"),
-                    "codigo_operacion",
-                    lit(None).cast("string").alias("codigo_titular"),
-                    array().cast("array<string>").alias("validaciones_incumplidas"),
-                )
-            )
         for holder_table in ("DI002", "DI003"):
             holder_dataframe = spark.table(_table_identifier(schema, holder_table))
             holder_column = "codigo_titular_riesgo"
@@ -259,7 +243,7 @@ def _run_rules(
         predicate = _as_column(_compile(parsed.expression, column_names))
         violation = ~coalesce(predicate, lit(False))
         failures.append(
-            joined.where(violation | lit(include_passes)).select(
+            joined.where(violation).select(
                 col(_quote_identifier(column_names[(owner_alias, process_column)]))
                 .cast("int")
                 .alias("fproceso"),
@@ -342,7 +326,7 @@ def _run_rules(
                 )
             result_holder = lit(None).cast("string")
         failures.append(
-            joined.where(violation | lit(include_passes)).select(
+            joined.where(violation).select(
                 col(_quote_identifier(owner_process)).cast("int").alias("fproceso"),
                 (
                     col(_quote_identifier(owner_columns["codigo_entidad"]))

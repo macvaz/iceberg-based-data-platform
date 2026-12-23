@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from datamodel.tables.registry import get_table_definition
 from jobs.etls.riesgo_detallado import (
@@ -106,7 +106,8 @@ class RiesgoDetalladoTests(unittest.TestCase):
         self.assertEqual(holders["H2"].riesgo_indirecto_dispuesto_total, 0)
         self.assertEqual(holders["H3"].riesgo_directo_dispuesto_total, 0)
         self.assertEqual(holders["H3"].riesgo_indirecto_dispuesto_total, 7)
-        self.assertTrue(all(row.validaciones_incumplidas == [] for row in rows))
+        self.assertNotIn("validaciones_incumplidas", result.columns)
+        self.assertTrue(all(row.codigo_titular is not None for row in rows))
         self.assertFalse(
             any(
                 row.entidad == "E1"
@@ -116,26 +117,94 @@ class RiesgoDetalladoTests(unittest.TestCase):
             )
         )
 
-    def test_consolidation_replaces_invalid_holder_groups_with_diagnostics(self):
+    def test_consolidation_reads_modeled_failures_and_writes_only_valid_risk(self):
         tables = {
             "`iceberg_catalog`.`raw`.`DI001`": self.operations,
             "`iceberg_catalog`.`raw`.`DI002`": self.direct,
             "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
-            "`iceberg_catalog`.`exposed`.`riesgo_detallado`": self.failures,
+            "`iceberg_catalog`.`modeled`.`resultado_validaciones`": self.failures,
+        }
+        with (
+            patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
+            patch("jobs.etls.riesgo_detallado.merge_dataframe") as merge,
+        ):
+            consolidate_risk(spark=self.spark)
+            merged = merge.call_args.args[0].collect()
+            replace_keys = merge.call_args.kwargs["replace_keys"].collect()
+        self.assertEqual(table.call_args_list, [call(name) for name in tables])
+        self.assertEqual(len(merged), 5)
+        self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
+        self.assertTrue(
+            all(row.riesgo_directo_dispuesto_total is not None for row in merged)
+        )
+        self.assertFalse(
+            any(
+                (row.fproceso, row.entidad, row.codigo_operacion)
+                == (202603, "E1", "BAD")
+                for row in merged
+            )
+        )
+        self.assertEqual(
+            {(row.fproceso, row.entidad, row.codigo_operacion) for row in replace_keys},
+            {
+                (202603, "E1", "OK"),
+                (202603, "E1", "BAD"),
+                (202603, "E2", "BAD"),
+                (202604, "E1", "BAD"),
+                (202603, "E1", "ORPHAN"),
+            },
+        )
+        self.assertEqual(merge.call_args.args[1].name, "riesgo_detallado")
+        self.assertEqual(merge.call_args.args[2], "exposed")
+
+    def test_corrected_operations_return_without_clearing_mirrored_ids(self):
+        rows = build_riesgo_detallado_dataframe(
+            self.operations,
+            self.direct,
+            self.indirect,
+            self.failures.limit(0),
+        ).collect()
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(
+            {
+                row.codigo_titular
+                for row in rows
+                if (row.fproceso, row.entidad, row.codigo_operacion)
+                == (202603, "E1", "BAD")
+            },
+            {"H1", "H2", "H3"},
+        )
+
+    def test_all_rejected_operations_still_replace_stale_target_rows(self):
+        failures = self.spark.createDataFrame(
+            [
+                (202603, "E1", "OK", None, ["ML003"]),
+                (202603, "E1", "BAD", "H1", ["ML001"]),
+                (202603, "E2", "BAD", "H1", ["ML001"]),
+                (202604, "E1", "BAD", None, ["ML003"]),
+                (202602, "OLD", "REMOVED", None, ["ML003"]),
+            ],
+            self.failures.schema,
+        )
+        tables = {
+            "`iceberg_catalog`.`raw`.`DI001`": self.operations,
+            "`iceberg_catalog`.`raw`.`DI002`": self.direct,
+            "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
+            "`iceberg_catalog`.`modeled`.`resultado_validaciones`": failures,
         }
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__),
             patch("jobs.etls.riesgo_detallado.merge_dataframe") as merge,
         ):
             consolidate_risk(spark=self.spark)
-            merged = merge.call_args.args[0].collect()
-        rejected = [row for row in merged if row.validaciones_incumplidas]
-        self.assertEqual({row.codigo_titular for row in rejected}, {"H1", "H2", "H3"})
-        self.assertTrue(
-            all(row.validaciones_incumplidas == ["ML003"] for row in rejected)
-        )
-        self.assertTrue(
-            all(row.riesgo_directo_dispuesto_total is None for row in rejected)
-        )
-        self.assertEqual(merge.call_args.args[1].name, "riesgo_detallado")
-        self.assertEqual(merge.call_args.args[2], "exposed")
+            self.assertEqual(merge.call_args.args[0].count(), 0)
+            keys = merge.call_args.kwargs["replace_keys"]
+            self.assertEqual(keys.columns, ["fproceso", "entidad", "codigo_operacion"])
+            self.assertEqual(keys.count(), 6)
+            self.assertTrue(
+                any(
+                    (row.fproceso, row.entidad, row.codigo_operacion)
+                    == (202602, "OLD", "REMOVED")
+                    for row in keys.collect()
+                )
+            )

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
 from commons.datamodel.types import int32, string
@@ -205,6 +205,80 @@ class MergeTests(unittest.TestCase):
             merge_dataframe(dataframe, self.definition)
 
         dataframe.createOrReplaceTempView.assert_not_called()
+
+    @patch("jobs.etls.merge._latest_snapshot", side_effect=[(10, 0), (11, 1)])
+    def test_replacement_keys_can_delete_groups_without_output_rows(self, snapshots):
+        dataframe = Mock()
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
+        dataframe.localCheckpoint.return_value = dataframe
+        keys = Mock()
+        keys.columns = [FPROCESO]
+        staged_keys = keys.unionByName.return_value.distinct.return_value
+        staged_keys.localCheckpoint.return_value = staged_keys
+        matching_rows = Mock()
+        matching_rows.collect.return_value = [Mock()]
+        insert_result = Mock()
+        dataframe.sparkSession.sql.side_effect = [
+            Mock(),
+            matching_rows,
+            Mock(),
+            insert_result,
+        ]
+
+        result = merge_dataframe(
+            dataframe, self.definition, "exposed", replace_keys=keys
+        )
+
+        source_view = dataframe.createOrReplaceTempView.call_args.args[0]
+        keys_view = staged_keys.createOrReplaceTempView.call_args.args[0]
+        self.assertNotEqual(source_view, keys_view)
+        dataframe.select.assert_called_once_with(FPROCESO)
+        keys.unionByName.assert_called_once_with(dataframe.select.return_value)
+        staged_keys.localCheckpoint.assert_called_once_with(eager=True)
+        _, matching_statement, delete_statement, insert_statement = (
+            call.args[0] for call in dataframe.sparkSession.sql.call_args_list
+        )
+        for statement in (matching_statement, delete_statement):
+            self.assertIn(f"SELECT DISTINCT `{FPROCESO}` FROM `{keys_view}`", statement)
+            self.assertIn(f"`target`.`{FPROCESO}` <=> `source`.`{FPROCESO}`", statement)
+            self.assertNotIn(f"`target`.`{IDENTIFICADOR_TITULAR}`", statement)
+        self.assertIn("WHEN MATCHED THEN DELETE", delete_statement)
+        self.assertIn(f"FROM `{source_view}`", insert_statement)
+        self.assertNotIn(keys_view, insert_statement)
+        self.assertIs(result, insert_result)
+        self.assertEqual(snapshots.call_count, 2)
+        dataframe.unpersist.assert_called_once_with()
+        staged_keys.unpersist.assert_called_once_with()
+        self.assertEqual(dataframe.sparkSession.catalog.dropTempView.call_count, 2)
+
+    def test_replacement_keys_must_be_a_nonempty_subset_of_business_key(self):
+        dataframe = Mock()
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
+        for columns in ([], [TIPO_PRODUCTO], ["unknown"]):
+            with self.subTest(columns=columns):
+                keys = Mock()
+                keys.columns = columns
+                with self.assertRaisesRegex(ValueError, "subset of the business key"):
+                    merge_dataframe(dataframe, self.definition, replace_keys=keys)
+        dataframe.localCheckpoint.assert_not_called()
+
+    def test_replacement_key_checkpoint_failure_cleans_up_source(self):
+        dataframe = Mock()
+        dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]
+        dataframe.localCheckpoint.return_value = dataframe
+        keys = Mock()
+        keys.columns = [FPROCESO]
+        staged_keys = keys.unionByName.return_value.distinct.return_value
+        staged_keys.localCheckpoint.side_effect = RuntimeError("checkpoint failed")
+
+        with self.assertRaisesRegex(RuntimeError, "checkpoint failed"):
+            merge_dataframe(dataframe, self.definition, replace_keys=keys)
+
+        dataframe.sparkSession.sql.assert_not_called()
+        dataframe.sparkSession.catalog.dropTempView.assert_called_once_with(
+            dataframe.createOrReplaceTempView.call_args.args[0]
+        )
+        dataframe.unpersist.assert_called_once_with()
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import lit, size
+from pyspark.sql.functions import lit
 
 from jobs.catalog.spark_session import (
     create_spark_connect_session as _create_spark_connect_session,
@@ -37,7 +37,6 @@ from jobs.validations.engine.parser import (
     ParsedExpression,
     parse_expression,
 )
-from jobs.validations.engine.persistence import store_detailed_failures
 from jobs.validations.engine.record_level import split_record_level
 
 __all__ = [
@@ -89,31 +88,16 @@ def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
     relations = (
         _load_relations() if any(rule.relation_id for rule in formulas) else None
     )
-    outcomes = _run_rules(
-        spark, formulas, relations, include_passes=True
-    ).localCheckpoint(eager=True)
-    try:
-        store_results(
-            spark,
-            outcomes.where(size("validaciones_incumplidas") > 0),
-            evaluated_results=outcomes,
-        )
-    finally:
-        outcomes.unpersist()
+    store_results(spark, _run_rules(spark, formulas, relations))
 
 
 def store_results(
     spark: SparkSession,
     results: DataFrame,
-    *,
-    evaluated_results: DataFrame | None = None,
 ) -> None:
-    """Keep modeled writes and also persist diagnostic IDs in detailed risk."""
+    """Replace the canonical modeled validation results, without writing risk tables."""
     results.writeTo(_table_identifier("modeled", "resultado_validaciones")).overwrite(
         lit(True)
-    )
-    store_detailed_failures(
-        evaluated_results if evaluated_results is not None else results
     )
 
 

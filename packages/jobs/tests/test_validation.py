@@ -26,8 +26,7 @@ class ValidationRunnerTests(unittest.TestCase):
 
         create_session.assert_called_once_with(app_name="Running validations")
 
-    @patch("jobs.validations.engine.validation.store_detailed_failures")
-    def test_stores_results_in_modeled_namespace(self, store_detailed):
+    def test_stores_results_only_in_modeled_namespace(self):
         results = Mock()
         writer = results.writeTo.return_value
 
@@ -37,7 +36,10 @@ class ValidationRunnerTests(unittest.TestCase):
             "`iceberg_catalog`.`modeled`.`resultado_validaciones`"
         )
         writer.overwrite.assert_called_once()
-        store_detailed.assert_called_once_with(results)
+        self.assertEqual(
+            [name for name, _, _ in results.mock_calls],
+            ["writeTo", "writeTo().overwrite"],
+        )
 
     @classmethod
     def setUpClass(cls):
@@ -315,9 +317,6 @@ class ValidationRunnerTests(unittest.TestCase):
                 result = run_formulas(self.spark, formulas_path)
                 results = store_results.call_args.args[1]
                 rows = results.collect()
-                evaluated = store_results.call_args.kwargs[
-                    "evaluated_results"
-                ].collect()
 
         self.assertIsNone(result)
         table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
@@ -332,14 +331,26 @@ class ValidationRunnerTests(unittest.TestCase):
                 (202402, "holder-2"): ["R1", "R2"],
             },
         )
-        self.assertEqual(
-            next(
-                row.validaciones_incumplidas
-                for row in evaluated
-                if row.codigo_titular == "holder-3"
-            ),
-            [],
-        )
+        self.assertEqual(store_results.call_args.kwargs, {})
+
+    def test_all_passing_batch_still_overwrites_previous_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            formulas_path = Path(directory) / "formulas.csv"
+            formulas_path.write_text(
+                "VALIDATION_ID;EXPRESSION\nR1;T(orders).amount > 0\n",
+                encoding="utf-8",
+            )
+            passing = self.spark.createDataFrame(
+                [(202401, "holder-1", 5)],
+                ["fproceso", "codigo_titular", "amount"],
+            )
+            with (
+                patch.object(self.spark, "table", return_value=passing),
+                patch("jobs.validations.engine.validation.store_results") as store,
+            ):
+                run_formulas(self.spark, formulas_path)
+                store.assert_called_once()
+                self.assertEqual(store.call_args.args[1].count(), 0)
 
     def test_loads_declared_relationships_and_keeps_formula_pair_contract(self):
         formulas_path = (
