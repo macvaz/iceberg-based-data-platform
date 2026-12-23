@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from jobs.data_generator import (
     generate_fixed_width_file,
 )
 from jobs.etls.riesgo_agregado import aggregate_risk
+from jobs.etls.riesgo_detallado import consolidate_risk
 from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.validations.engine.validation import submit as submit_validation
 
@@ -146,10 +148,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     aggregate = commands.add_parser(
         "aggregate-risk",
-        help="Aggregate DI001, DI002, and DI003 risk by holder.",
+        help="Aggregate validated riesgo_detallado risk by holder.",
     )
-    aggregate.add_argument("--source-namespace", default="raw")
+    aggregate.add_argument("--source-namespace", default="exposed")
     aggregate.add_argument("--target-namespace", default="exposed")
+    detailed = commands.add_parser(
+        "consolidate-risk", help="Consolidate validated operation/holder detailed risk."
+    )
+    detailed.add_argument("--source-namespace", default="raw")
+    detailed.add_argument("--target-namespace", default="exposed")
     return parser
 
 
@@ -164,6 +171,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     load_env_file()
     if args.command == "validate-modules":
         return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
+    if args.command == "consolidate-risk":
+        consolidate_risk(
+            source_namespace=args.source_namespace,
+            target_namespace=args.target_namespace,
+        )
+        print(f"Merged detailed risk into {args.target_namespace}.riesgo_detallado")
+        return 0
     if args.command == "aggregate-risk":
         aggregate_risk(
             source_namespace=args.source_namespace,
@@ -246,6 +260,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{args.namespace}.{args.table_name}"
         )
     return 0
+
+
+def consolidate_risk_main(argv: Sequence[str] | None = None) -> int:
+    """Run detailed-risk consolidation as a standalone console command."""
+    return main(["consolidate-risk", *(sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

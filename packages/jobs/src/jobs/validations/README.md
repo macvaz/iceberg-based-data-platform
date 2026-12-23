@@ -39,6 +39,10 @@ against its referenced Spark/Iceberg tables and replaces
 `modeled.resultado_validaciones` with one row per failing
 holder or uncovered operation. Each row contains the IDs of the rules violated
 in that month.
+The same IDs are mirrored to `exposed.riesgo_detallado.validaciones_incumplidas`.
+Re-evaluated keys replace their previous IDs; passing keys clear old IDs.
+Existing dimensional rows are retained, and new failures get diagnostic rows
+without risk amounts.
 Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
 
@@ -83,3 +87,20 @@ Record-level validation still does not allow multi-table joins. Python callers
 can use `run_formulas(spark, path)` with an existing `SparkSession` to persist
 the batch results. `run_validation(spark, id, expression)` remains a lower-level
 single-rule evaluator that returns a Spark DataFrame for internal use and tests.
+
+Module I ingestion writes valid records to `raw` and record-level rejections
+only to files under `staging/output/`, preserving each rejected source line with
+an `R` suffix. It does not write to `modeled.resultado_validaciones` or
+`exposed.riesgo_detallado`, so rejected records do not need usable diagnostic
+business keys.
+
+After ingestion and module validation, run
+`uv run --package jobs consolidate-risk` to populate
+the detailed risk amounts. An operation with any outstanding validation IDs is
+excluded together with its related holders; their diagnostics have null risk
+amounts. Other entities, periods, and operations remain independent.
+
+Then run `uv run --package jobs jobs aggregate-risk` to sum validated
+`exposed.riesgo_detallado` amounts by holder, period, and risk dimensions into
+`exposed.riesgo_agregado`. Aggregation does not read the raw tables and excludes
+validation failures and amount-free diagnostics.

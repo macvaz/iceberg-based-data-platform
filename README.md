@@ -179,7 +179,8 @@ by its `namespace.table_name`:
 s3://lakehouse/
 ├── iceberg/                 # Iceberg tables
 │   ├── exposed/
-│   │   └── riesgo_agregado/
+│   │   ├── riesgo_agregado/
+│   │   └── riesgo_detallado/
 │   ├── modeled/
 │   │   └── resultado_validaciones/
 │   └── raw/
@@ -193,7 +194,7 @@ s3://lakehouse/
     └── parquet/
 ```
 
-The supported catalog tables are `exposed.riesgo_agregado`,
+The supported catalog tables are `exposed.riesgo_agregado`, `exposed.riesgo_detallado`,
 `modeled.resultado_validaciones`, `raw.DI001`, `raw.DI002`, and `raw.DI003`.
 The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
 ingestion files, while `lab/` holds temporary experimental and benchmark data.
@@ -203,9 +204,15 @@ Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire
 
 ### 3.2 Data pipelines
 
-The zones are storage and curation boundaries for both Iceberg tables and files (modules). The implemented flows branch
-from `raw`: validation results are stored in `modeled`, while the risk
-aggregation is built independently for `exposed`.
+The zones are storage and curation boundaries for both Iceberg tables and files
+(modules). Ingestion writes valid records to `raw` and record-level rejections
+only to files in `staging/output/`. Module-level validation results are stored in
+`modeled` and mirrored to `exposed.riesgo_detallado`. Detailed-risk consolidation
+combines `raw` records with these diagnostics: valid operations receive risk amounts,
+while rejected operations and their holders retain amount-free diagnostics.
+For simplicity, the diagram groups module- and system-level validations with
+detailed-risk consolidation in one step. Risk aggregation then reads validated
+amounts from `exposed.riesgo_detallado` to build `exposed.riesgo_agregado`.
 
 ```mermaid
 flowchart LR
@@ -220,7 +227,7 @@ flowchart LR
         DI["DI001 <br />DI002 <br /> DI003"]
     end
 
-    Validate(("Validations <br/><br/>Module-level and <br/>System-level"))
+    Consolidate(("Risk consolidation<br/><br/>Module- and system-level<br/>validations"))
 
     subgraph Modeled["MODELED · Iceberg"]
         Results["resultado_<br />validaciones"]
@@ -229,15 +236,18 @@ flowchart LR
     Aggregate(("Risk aggregation <br/> ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
+        Detailed["riesgo_detallado"]
         Risk["riesgo_agregado"]
     end
 
     Input --> Ingest
     Ingest -->|"valid records"| DI
     Ingest -->|"rejected records"| Rejected
-    DI --> Validate
-    Validate -->|"rule violations"| Results
-    DI --> Aggregate
+    DI --> Consolidate
+    Consolidate -->|"rule violations"| Results
+    Detailed -.->|"existing validation IDs"| Consolidate
+    Consolidate -->|"valid risk amounts / rejected diagnostics"| Detailed
+    Detailed --> Aggregate
     Aggregate --> Risk
 ```
 
@@ -488,12 +498,24 @@ uv run --package jobs jobs generate-fixed-width \
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest
 
-# Validating staging tables (module-level)
-uv run --package jobs jobs validate-modules
+# Detailed risk ETL (inclusing module and system validations)
+# Consolidates in exposed.riesgo_detallado
+uv run --package jobs consolidate-risk
 
 # Aggregate holder risk ETL
+# Writes into exposed.riesgo_agregado
 uv run --package jobs jobs aggregate-risk
 ```
+
+`exposed.riesgo_detallado` retains operation/entity/holder keys and the current
+`validaciones_incumplidas` rule IDs. Rejected operations and all their related
+holders are excluded from risk amounts; amount-free diagnostic rows remain.
+Direct and indirect amounts stay with their respective holders, without
+cross-multiplying holders. Reprocessing a business key replaces its validation
+IDs rather than accumulating IDs from previous runs.
+`aggregate-risk` reads `exposed.riesgo_detallado` by default, excludes validation
+failures and amount-free diagnostics, and sums risk by holder, period, and risk
+dimensions across operations and entities.
 
 ### 6.4 Using REST endpoints
 

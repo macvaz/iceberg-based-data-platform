@@ -4,7 +4,12 @@ from io import StringIO
 from unittest.mock import Mock, patch
 
 from datamodel.tables.registry import get_table_definition
-from jobs.cli import MODULE_VALIDATION_FORMULAS, _table_definitions_by_namespace, main
+from jobs.cli import (
+    MODULE_VALIDATION_FORMULAS,
+    _table_definitions_by_namespace,
+    consolidate_risk_main,
+    main,
+)
 
 
 class EtlCliTests(unittest.TestCase):
@@ -28,7 +33,7 @@ class EtlCliTests(unittest.TestCase):
             [
                 "aggregate-risk",
                 "--source-namespace",
-                "staging.raw",
+                "staging.exposed",
                 "--target-namespace",
                 "analytics",
             ]
@@ -36,8 +41,15 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         aggregate_risk.assert_called_once_with(
-            source_namespace="staging.raw",
+            source_namespace="staging.exposed",
             target_namespace="analytics",
+        )
+
+    @patch("jobs.cli.aggregate_risk")
+    def test_aggregate_risk_defaults_to_exposed_source(self, aggregate_risk):
+        self.assertEqual(main(["aggregate-risk"]), 0)
+        aggregate_risk.assert_called_once_with(
+            source_namespace="exposed", target_namespace="exposed"
         )
 
     @patch("jobs.cli.SparkCatalog")
@@ -57,6 +69,24 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
+    @patch("jobs.cli.consolidate_risk")
+    def test_consolidate_risk_passes_namespaces(self, consolidate):
+        self.assertEqual(
+            main(
+                [
+                    "consolidate-risk",
+                    "--source-namespace",
+                    "staging.raw",
+                    "--target-namespace",
+                    "analytics",
+                ]
+            ),
+            0,
+        )
+        consolidate.assert_called_once_with(
+            source_namespace="staging.raw", target_namespace="analytics"
+        )
+
     def test_table_definitions_use_their_yaml_namespace(self):
         definitions = _table_definitions_by_namespace()
 
@@ -68,10 +98,39 @@ class EtlCliTests(unittest.TestCase):
                 ("raw", "DI003"),
                 ("modeled", "resultado_validaciones"),
                 ("exposed", "riesgo_agregado"),
+                ("exposed", "riesgo_detallado"),
             },
         )
         for _, definition in definitions:
             self.assertIs(definition, get_table_definition(definition.name))
+
+    @patch("jobs.cli.load_env_file")
+    @patch("jobs.cli.consolidate_risk")
+    def test_standalone_consolidation_uses_defaults_and_loads_environment(
+        self, consolidate, load_environment
+    ):
+        self.assertEqual(consolidate_risk_main([]), 0)
+        load_environment.assert_called_once_with()
+        consolidate.assert_called_once_with(
+            source_namespace="raw", target_namespace="exposed"
+        )
+
+    @patch(
+        "jobs.cli.sys.argv",
+        [
+            "consolidate-risk",
+            "--source-namespace",
+            "staging.raw",
+            "--target-namespace",
+            "analytics",
+        ],
+    )
+    @patch("jobs.cli.consolidate_risk")
+    def test_standalone_consolidation_forwards_command_line_options(self, consolidate):
+        self.assertEqual(consolidate_risk_main(), 0)
+        consolidate.assert_called_once_with(
+            source_namespace="staging.raw", target_namespace="analytics"
+        )
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli._table_definitions_by_namespace")

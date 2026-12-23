@@ -1,11 +1,9 @@
 """Apply record-scoped validation predicates to parsed records."""
 
 from collections.abc import Sequence
-from functools import reduce
-from operator import and_
 
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import coalesce, lit
+from pyspark.sql import functions as F
 
 from jobs.validations.engine.expressions import (
     _as_column,
@@ -20,8 +18,8 @@ def split_record_level(
     formulas: Sequence[tuple[str, str]],
 ) -> tuple[DataFrame, DataFrame]:
     """Split parsed records into those passing/failing their record-level rules."""
-    predicates = []
-    for _, expression in formulas:
+    violations = []
+    for validation_id, expression in formulas:
         parsed, predicate = _expression_column(expression)
         references = list(
             parsed.scan_values(lambda value: isinstance(value, ColumnReference))
@@ -32,10 +30,24 @@ def split_record_level(
                 raise ValueError(
                     "Record-level validations cannot join multiple source tables"
                 )
-            predicates.append(_as_column(predicate))
+            violations.append(
+                F.when(
+                    ~F.coalesce(_as_column(predicate), F.lit(False)),
+                    F.lit(validation_id),
+                )
+            )
 
-    if not predicates:
-        return dataframe, dataframe.limit(0)
-
-    passes = reduce(and_, (coalesce(predicate, lit(False)) for predicate in predicates))
-    return dataframe.where(passes), dataframe.where(~passes)
+    validation_ids = (
+        F.array_distinct(
+            F.filter(F.array(*violations), lambda value: value.isNotNull())
+        )
+        if violations
+        else F.array().cast("array<string>")
+    )
+    checked = dataframe.withColumn("validaciones_incumplidas", validation_ids)
+    return (
+        checked.where(F.size("validaciones_incumplidas") == 0).drop(
+            "validaciones_incumplidas"
+        ),
+        checked.where(F.size("validaciones_incumplidas") > 0),
+    )

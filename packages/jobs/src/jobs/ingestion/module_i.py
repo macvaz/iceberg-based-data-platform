@@ -39,6 +39,7 @@ def ingest_module_i(
 
     The DI000 header supplies ``codigo_entidad`` and ``proceso`` for detail
     tables. The ZI990 trailer is validated but is not ingested as a table.
+    Record-level rejections go only to staging/output, not diagnostic tables.
     """
     if mode not in {"append", "overwrite", "create"}:
         raise ValueError(f"Unsupported write mode: {mode}")

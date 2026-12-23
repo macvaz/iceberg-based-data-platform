@@ -120,6 +120,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                     "jobs.ingestion.module_i.get_table_definition",
                     wraps=get_table_definition,
                 ) as get_definition,
+                patch.object(self.spark, "sql") as sql,
             ):
                 counts = ingest_module_i(
                     str(source),
@@ -127,6 +128,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                     mode="overwrite",
                     catalog=catalog,
                 )
+                sql.assert_not_called()
 
             self.assertEqual(
                 counts,
@@ -144,6 +146,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                 self.assertEqual(call.args[1], "analytics")
                 self.assertEqual(call.kwargs["mode"], "overwrite")
                 self.assertEqual(call.args[2].count(), 1)
+                self.assertNotIn("validaciones_incumplidas", call.args[2].columns)
 
             written = {
                 call.args[0]: call.args[2].first().asDict()
@@ -153,6 +156,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(written["DI002"]["proceso"], 202603)
             self.assertEqual(written["DI002"]["codigo_titular_riesgo"], "ES12345678A")
             self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
+            self.assertEqual(self.spark.read.text(_output_path(str(source))).count(), 0)
 
     def test_routes_invalid_detail_records_to_output(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -170,8 +174,12 @@ class ModuleIIngestionTests(unittest.TestCase):
             source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
             catalog = SparkCatalog(self.spark)
 
-            with patch.object(catalog, "write") as write:
+            with (
+                patch.object(catalog, "write") as write,
+                patch.object(self.spark, "sql") as sql,
+            ):
                 counts = ingest_module_i(str(source), catalog=catalog)
+                sql.assert_not_called()
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(
@@ -208,6 +216,72 @@ class ModuleIIngestionTests(unittest.TestCase):
                     str(source),
                     spark=self.spark,
                 )
+
+    def test_rejected_operation_is_only_written_to_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = self._module_i_file(directory)
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+            field = next(
+                field
+                for field in MODULE_I_FIELDS
+                if field.record_type == "DI001" and field.field_name == "tipo_producto"
+            )
+            start = field.start_position - 1
+            line = source_lines[1]
+            source_lines[1] = line[:start] + "BAD" + line[start + field.length :]
+            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+            catalog = SparkCatalog(self.spark)
+            with (
+                patch.object(catalog, "write") as write,
+                patch.object(self.spark, "sql") as sql,
+            ):
+                counts = ingest_module_i(str(source), catalog=catalog)
+                sql.assert_not_called()
+            self.assertEqual(counts, {"DI001": 0, "DI002": 1, "DI003": 1})
+            self.assertEqual(
+                [call.args[0] for call in write.call_args_list], ["DI002", "DI003"]
+            )
+            self.assertEqual(
+                [
+                    row.value
+                    for row in self.spark.read.text(_output_path(str(source))).collect()
+                ],
+                [f"{source_lines[1]}R"],
+            )
+
+    def test_rejects_records_without_diagnostic_keys_to_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = self._module_i_file(directory)
+            source_lines = source.read_text(encoding="utf-8").splitlines()
+            invalid_line = self._record(
+                "DI002", {"tipo_declaracion": "A", "tipo_intervencion": "T11"}
+            )
+            source_lines.insert(-1, invalid_line)
+            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+            catalog = SparkCatalog(self.spark)
+
+            with (
+                patch.object(catalog, "write") as write,
+                patch.object(self.spark, "sql") as sql,
+            ):
+                counts = ingest_module_i(str(source), catalog=catalog)
+                sql.assert_not_called()
+
+            self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
+            self.assertEqual(
+                [call.args[0] for call in write.call_args_list],
+                ["DI001", "DI002", "DI003"],
+            )
+            self.assertTrue(
+                all(call.args[2].count() == 1 for call in write.call_args_list)
+            )
+            self.assertEqual(
+                [
+                    row.value
+                    for row in self.spark.read.text(_output_path(str(source))).collect()
+                ],
+                [f"{invalid_line}R"],
+            )
 
     def test_requires_one_header_and_trailer(self):
         with tempfile.TemporaryDirectory() as directory:

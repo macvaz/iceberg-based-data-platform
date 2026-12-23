@@ -26,7 +26,8 @@ class ValidationRunnerTests(unittest.TestCase):
 
         create_session.assert_called_once_with(app_name="Running validations")
 
-    def test_stores_results_in_modeled_namespace(self):
+    @patch("jobs.validations.engine.validation.store_detailed_failures")
+    def test_stores_results_in_modeled_namespace(self, store_detailed):
         results = Mock()
         writer = results.writeTo.return_value
 
@@ -36,6 +37,7 @@ class ValidationRunnerTests(unittest.TestCase):
             "`iceberg_catalog`.`modeled`.`resultado_validaciones`"
         )
         writer.overwrite.assert_called_once()
+        store_detailed.assert_called_once_with(results)
 
     @classmethod
     def setUpClass(cls):
@@ -105,9 +107,7 @@ class ValidationRunnerTests(unittest.TestCase):
             ["proceso", "codigo_titular_riesgo", "amount"],
         )
         with patch.object(self.spark, "table", return_value=dataframe):
-            result = run_validation(
-                self.spark, "RULE-1", "T(DI002).amount > 0"
-            )
+            result = run_validation(self.spark, "RULE-1", "T(DI002).amount > 0")
 
         self.assertEqual(
             [
@@ -315,6 +315,9 @@ class ValidationRunnerTests(unittest.TestCase):
                 result = run_formulas(self.spark, formulas_path)
                 results = store_results.call_args.args[1]
                 rows = results.collect()
+                evaluated = store_results.call_args.kwargs[
+                    "evaluated_results"
+                ].collect()
 
         self.assertIsNone(result)
         table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
@@ -328,6 +331,14 @@ class ValidationRunnerTests(unittest.TestCase):
                 (202401, "holder-1"): ["R1"],
                 (202402, "holder-2"): ["R1", "R2"],
             },
+        )
+        self.assertEqual(
+            next(
+                row.validaciones_incumplidas
+                for row in evaluated
+                if row.codigo_titular == "holder-3"
+            ),
+            [],
         )
 
     def test_loads_declared_relationships_and_keeps_formula_pair_contract(self):
@@ -343,7 +354,11 @@ class ValidationRunnerTests(unittest.TestCase):
         relations = _load_relations()
 
         self.assertEqual(
-            [(rule.validation_id, rule.relation_id) for rule in formulas if rule.relation_id],
+            [
+                (rule.validation_id, rule.relation_id)
+                for rule in formulas
+                if rule.relation_id
+            ],
             [
                 ("ML003", "direct"),
                 ("ML003", "indirect"),
@@ -355,11 +370,16 @@ class ValidationRunnerTests(unittest.TestCase):
             {"direct", "indirect", "operation_has_holder"},
         )
         self.assertEqual(
-            [(validation_id, expression) for validation_id, expression in load_formulas(formulas_path)],
+            [
+                (validation_id, expression)
+                for validation_id, expression in load_formulas(formulas_path)
+            ],
             [(rule.validation_id, rule.expression) for rule in formulas],
         )
 
-    def test_module_relations_attribute_orphans_and_missing_coverage_at_correct_grains(self):
+    def test_module_relations_attribute_orphans_and_missing_coverage_at_correct_grains(
+        self,
+    ):
         formulas_path = (
             Path(__file__).parents[1]
             / "src"
@@ -379,7 +399,16 @@ class ValidationRunnerTests(unittest.TestCase):
         di002 = self.spark.createDataFrame(
             [
                 ("ENT1", 202401, "op-direct", "holder-direct", 1, 1, 1, 1),
-                ("ENT1", 202401, "op-direct-orphan", "holder-direct-orphan", 1, 1, 1, 1),
+                (
+                    "ENT1",
+                    202401,
+                    "op-direct-orphan",
+                    "holder-direct-orphan",
+                    1,
+                    1,
+                    1,
+                    1,
+                ),
             ],
             [
                 "codigo_entidad",
@@ -395,7 +424,16 @@ class ValidationRunnerTests(unittest.TestCase):
         di003 = self.spark.createDataFrame(
             [
                 ("ENT1", 202401, "op-indirect", "holder-indirect", 1, 1, 1, 1),
-                ("ENT1", 202401, "op-indirect-orphan", "holder-indirect-orphan", 1, 1, 1, 1),
+                (
+                    "ENT1",
+                    202401,
+                    "op-indirect-orphan",
+                    "holder-indirect-orphan",
+                    1,
+                    1,
+                    1,
+                    1,
+                ),
             ],
             [
                 "codigo_entidad",
@@ -433,9 +471,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 for row in result.collect()
             },
             {
-                (202401, "ENT1", "op-direct-orphan", "holder-direct-orphan"): [
-                    "ML003"
-                ],
+                (202401, "ENT1", "op-direct-orphan", "holder-direct-orphan"): ["ML003"],
                 (202401, "ENT1", "op-indirect-orphan", "holder-indirect-orphan"): [
                     "ML003"
                 ],

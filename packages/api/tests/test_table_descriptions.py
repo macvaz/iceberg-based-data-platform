@@ -16,14 +16,12 @@ class TableDescriptionStoreTests(unittest.TestCase):
         store = TableDescriptionStore(definitions=definitions)
 
         self.assertEqual(store.list_table_definitions(), definitions)
-        self.assertEqual(
-            store.get_table_definition("riesgo_agregado"),
-            definitions[0],
-        )
-        self.assertEqual(
-            store.get_table_definition("resultado_validaciones"),
-            definitions[1],
-        )
+        for definition in definitions:
+            with self.subTest(table=definition.name):
+                self.assertEqual(
+                    store.get_table_definition(definition.name),
+                    definition,
+                )
 
     def test_unknown_table_uses_existing_error_message(self):
         store = TableDescriptionStore(definitions=())

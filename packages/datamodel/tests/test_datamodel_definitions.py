@@ -21,6 +21,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             [definition.name for definition in definitions],
             [
                 "riesgo_agregado",
+                "riesgo_detallado",
                 "resultado_validaciones",
                 "DI001",
                 "DI002",
@@ -42,6 +43,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             [(namespace, definition.name) for namespace, definition in namespaced],
             [
                 ("exposed", "riesgo_agregado"),
+                ("exposed", "riesgo_detallado"),
                 ("modeled", "resultado_validaciones"),
                 ("raw", "DI001"),
                 ("raw", "DI002"),
@@ -145,6 +147,26 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             ),
             "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
         )
+
+    def test_detailed_risk_key_partitions_and_validation_ids(self):
+        definition = datamodel_module.get_table_definition("riesgo_detallado")
+        self.assertEqual(
+            definition.business_key,
+            ("codigo_titular", "fproceso", "codigo_operacion", "entidad"),
+        )
+        self.assertEqual(definition.records_per_business_key, 6)
+        self.assertEqual(
+            definition.partition_columns,
+            datamodel_module.get_table_definition("riesgo_agregado").partition_columns,
+        )
+        columns = {column.name: column for column in definition.columns}
+        self.assertEqual(
+            columns["validaciones_incumplidas"].dtype,
+            datamodel_module.get_table_definition("resultado_validaciones")
+            .columns[-1]
+            .dtype,
+        )
+        self.assertTrue(columns["riesgo_directo_dispuesto_total"].nullable)
 
     def test_definition_preserves_project_types_and_column_metadata(self):
         definition = datamodel_module.get_table_definition("riesgo_agregado")
