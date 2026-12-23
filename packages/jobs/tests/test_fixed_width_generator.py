@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from datamodel.defaults import DEFAULT_HOLDER_ID
 from datamodel.modules.registry import get_module_definition
 from jobs.data_generator import generate_fixed_width_file
 from jobs.data_generator.fixed_width import _module_i_dataframe
@@ -168,6 +169,39 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                 self.assertRegex(code.strip(), regex)
         self.assertEqual(codes_by_type["DI002"], codes_by_type["DI001"])
         self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
+
+    def test_risk_records_generate_random_holders_including_the_default(self):
+        rows = (
+            _module_i_dataframe(
+                self.spark,
+                {"DI001": 12, "DI002": 12, "DI003": 12},
+                seed=11,
+                entity="1234",
+            )
+            .orderBy("sequence")
+            .collect()
+        )
+        holder_field = next(
+            field
+            for field in MODULE_I_FIELDS
+            if field.field_name == "codigo_titular_riesgo"
+        )
+
+        holder_values_by_type = {
+            record_type: [
+                row.value[
+                    holder_field.start_position - 1 : holder_field.end_position
+                ].strip()
+                for row in rows
+                if row.value.startswith(record_type)
+            ]
+            for record_type in ("DI002", "DI003")
+        }
+
+        for record_type, holder_values in holder_values_by_type.items():
+            with self.subTest(record_type=record_type):
+                self.assertIn(DEFAULT_HOLDER_ID, holder_values)
+                self.assertGreater(len(set(holder_values)), 1)
 
     def test_wrong_records_are_unmatched_for_each_detail_type(self):
         rows = (

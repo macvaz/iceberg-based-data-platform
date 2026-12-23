@@ -24,7 +24,7 @@ fields:
   - {record: DIB01, number: '7', name: reservado_notif, format: X(75), start: 78, length: 75}
   - {record: DIB01, number: '8', name: reservado, format: X(348), start: 153, length: 348}
 
-  # DI001 — Credit entities operating under free provision of services
+  # DI001 — Credit operation description
   - {record: DI001, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
   - {record: DI001, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
   - {record: DI001, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
@@ -40,7 +40,7 @@ fields:
   - {record: DI001, number: '15', name: reservado_notif, format: X(75), start: 102, length: 75}
   - {record: DI001, number: '16', name: reservado, format: X(324), start: 177, length: 324}
 
-  # DI002 — Direct risks
+  # DI002 — Direct risk holder
   - {record: DI002, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
   - {record: DI002, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
   - {record: DI002, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}
@@ -54,7 +54,7 @@ fields:
   - {record: DI002, number: '13', name: reservado_notif, format: X(75), start: 140, length: 75}
   - {record: DI002, number: '14', name: reservado, format: X(286), start: 215, length: 286}
 
-  # DI003 — Indirect risks
+  # DI003 — Indirect risk holder
   - {record: DI003, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
   - {record: DI003, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
   - {record: DI003, number: '3,4,5', name: reservado_corr, format: X(11), start: 7, length: 11, fixed_value: RESERVADO_CORR_EXPR}

@@ -7,8 +7,8 @@ from typing import Any
 from commons.datamodel.definitions import TableDefinition
 from fastapi import APIRouter, HTTPException
 
+from ..services.iceberg_catalog import iceberg_rest_catalog
 from ..services.table_descriptions import get_table_definition
-from .queries import duckdb_query
 
 router = APIRouter()
 
@@ -46,16 +46,28 @@ def serialize_table_definition(definition: TableDefinition) -> dict[str, Any]:
 
 
 def require_catalog_definition(table_name: str) -> TableDefinition:
+    unqualified_name = table_name.removeprefix("exposed.")
+    if (
+        not unqualified_name
+        or "." in unqualified_name
+        or f"exposed.{unqualified_name}"
+        not in iceberg_rest_catalog.list_tables(namespace="exposed")
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Table not found in exposed namespace: {table_name}",
+        )
+
     try:
-        return get_table_definition(table_name)
+        return get_table_definition(unqualified_name)
     except KeyError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @router.get("/catalog", tags=["Catalog"])
 def table_definitions() -> dict[str, list[str]]:
-    """List tables currently present in every namespace of the Iceberg catalog."""
-    return {"table_definitions": duckdb_query.list_tables()}
+    """List tables currently present in the exposed Iceberg namespace."""
+    return {"tables": iceberg_rest_catalog.list_tables(namespace="exposed")}
 
 
 @router.get("/catalog/definition", tags=["Catalog"])

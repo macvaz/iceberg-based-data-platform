@@ -245,28 +245,40 @@ class IcebergApiTests(unittest.TestCase):
                 queries_module, "require_table_definition", return_value=definition
             ),
             patch.object(
+                queries_module.iceberg_rest_catalog,
+                "list_tables",
+                return_value=["exposed.riesgo_agregado"],
+            ),
+            patch.object(
                 queries_module.duckdb_query,
                 "query",
                 return_value=(native_rows, native_columns, 0.012),
             ) as duckdb_query,
         ):
             response = queries_module.execute_query(
-                "riesgo_agregado", ["fproceso"], ["202603"], None, 20, "custom"
+                "riesgo_agregado", ["fproceso"], ["202603"], None, 20
             )
 
         duckdb_query.assert_called_once_with(
             table_name="riesgo_agregado",
-            namespace="custom",
+            namespace="exposed",
             column_values={"fproceso": 202603},
             fields=None,
             limit=20,
         )
         self.assertEqual(response.iceberg_filter, "fproceso == 202603")
-        self.assertEqual(response.rows, [{"fproceso": 202603, "holder_id": "US123456789"}])
+        self.assertEqual(
+            response.rows, [{"fproceso": 202603, "holder_id": "US123456789"}]
+        )
 
     def test_query_rejects_unregistered_table(self):
         with (
             patch.object(queries_module, "require_table_definition"),
+            patch.object(
+                queries_module.iceberg_rest_catalog,
+                "list_tables",
+                return_value=["exposed.riesgo_agregado"],
+            ),
             patch.object(
                 queries_module.duckdb_query,
                 "query",
@@ -289,6 +301,11 @@ class IcebergApiTests(unittest.TestCase):
             with (
                 self.subTest(error=error),
                 patch.object(queries_module, "require_table_definition"),
+                patch.object(
+                    queries_module.iceberg_rest_catalog,
+                    "list_tables",
+                    return_value=["exposed.riesgo_agregado"],
+                ),
                 patch.object(queries_module.duckdb_query, "query", side_effect=error),
                 self.assertRaises(HTTPException) as raised,
             ):
@@ -298,6 +315,25 @@ class IcebergApiTests(unittest.TestCase):
 
             self.assertEqual(raised.exception.status_code, 422)
             self.assertEqual(raised.exception.detail, str(error))
+
+    def test_query_rejects_tables_outside_exposed_before_definition_lookup(self):
+        with (
+            patch.object(
+                queries_module.iceberg_rest_catalog,
+                "list_tables",
+                return_value=["exposed.riesgo_agregado"],
+            ),
+            patch.object(queries_module, "require_table_definition") as definition,
+            patch.object(queries_module.duckdb_query, "query") as duckdb_query,
+            self.assertRaises(HTTPException) as raised,
+        ):
+            queries_module.execute_query(
+                "raw.riesgo_agregado", ["fproceso"], ["202603"], None, 20
+            )
+
+        self.assertEqual(raised.exception.status_code, 404)
+        definition.assert_not_called()
+        duckdb_query.assert_not_called()
 
 
 if __name__ == "__main__":

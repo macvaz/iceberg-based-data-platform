@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from os import PathLike
 
 from commons.env import required_env
+from datamodel.defaults import DEFAULT_HOLDER_ID
 from datamodel.modules.registry import get_module_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -205,6 +206,7 @@ def _module_i_dataframe(
                     spark_seed,
                     entity,
                     operation_index,
+                    record_starts.get(record_type),
                 )
                 for index, field in enumerate(fields)
             )
@@ -237,7 +239,12 @@ def _record_type_expression(
 
 
 def _field_expression(
-    field, field_index: int, seed: int, entity: str, operation_index=None
+    field,
+    field_index: int,
+    seed: int,
+    entity: str,
+    operation_index=None,
+    default_holder_sequence: int | None = None,
 ):
     if field.field_name == "tipo_registro":
         return F.lit(field.record_type)
@@ -269,6 +276,14 @@ def _field_expression(
         return F.rpad(value, field.length, " ")
     if field.domain_expr:
         value = expression_domain_value(field.domain_expr, random_index, seed)
+        if (
+            field.field_name == "codigo_titular_riesgo"
+            and default_holder_sequence is not None
+        ):
+            value = F.when(
+                F.col("id") == default_holder_sequence,
+                F.lit(DEFAULT_HOLDER_ID),
+            ).otherwise(value)
         return F.rpad(value, field.length, " ")
     if field.field_format.startswith("9"):
         return F.lpad(

@@ -189,7 +189,7 @@ s3://lakehouse/
 ├── staging/                 # Module files
 │    ├── input/entidad/<entity>/modulo/<module>/
 │    └── output/entidad/<entity>/modulo/<module>/
-└── lab/                     # Experimental data; not Iceberg catalog tables
+└── lab/                     # Experimental data
     └── parquet/
 ```
 
@@ -395,10 +395,10 @@ the way to access them, for services without an HTTP API) are:
 
 | Docker service | Purpose | Local endpoints / access |
 |---|---|---|
-| `query-api` | Catalog discovery and Iceberg query API | [API docs](http://localhost:8000/docs); API base `http://localhost:8000` |
-| `iceberg-catalog` | Apache Iceberg REST catalog | REST API `http://localhost:8181` |
-| `seaweedfs` | S3-compatible object storage and management interfaces | S3 API `http://localhost:8333`; filer UI [http://localhost:8888](http://localhost:8888); master UI/API [http://localhost:9333](http://localhost:9333); volume server `http://localhost:18080` |
-| `spark` | Spark Connect server configured for the Iceberg REST catalog and SeaweedFS | Connect URL `sc://localhost:15002`; [Spark UI](http://localhost:4040) |
+| `query-api` | Catalog discovery and Iceberg query API | [API docs](http://localhost:8000/docs) |
+| `iceberg-catalog` | Apache Iceberg REST catalog | [Iceberg REST API](http://localhost:8181/v1/config) |
+| `seaweedfs` | S3-compatible object storage and management interfaces | [S3 UI](http://localhost:8888) |
+| `spark` | Spark Connect server configured for the Iceberg REST catalog and SeaweedFS | [Spark UI](http://localhost:4040) |
 
 Compose reads a `.env` file for the SeaweedFS credentials. The disposable
 `.env` values stored in the repo can be reused for simplicity.

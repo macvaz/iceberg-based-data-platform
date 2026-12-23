@@ -14,10 +14,8 @@ from fastapi import APIRouter, HTTPException, Query
 from ..models import QueryResponse
 from ..queries.duckdb_query import DuckDBQuery
 from ..queries.helpers import parse_column_value
-from ..services.common import (
-    CATALOG_NAMESPACE,
-    require_table_definition,
-)
+from ..services.common import require_table_definition
+from ..services.iceberg_catalog import iceberg_rest_catalog
 
 router = APIRouter()
 duckdb_query = DuckDBQuery()
@@ -49,9 +47,20 @@ def execute_query(
     raw_values: list[str],
     requested_columns: list[str] | None,
     limit: int,
-    namespace: str = CATALOG_NAMESPACE,
 ) -> QueryResponse:
-    require_table_definition(table_name)
+    unqualified_name = table_name.removeprefix("exposed.")
+    if (
+        not unqualified_name
+        or "." in unqualified_name
+        or f"exposed.{unqualified_name}"
+        not in iceberg_rest_catalog.list_tables(namespace="exposed")
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Table not found in exposed namespace: {table_name}",
+        )
+
+    require_table_definition(unqualified_name)
     column_values: dict[str, object] = {}
     for column, raw_value in zip(filter_columns, raw_values, strict=True):
         if not raw_value:
@@ -59,7 +68,9 @@ def execute_query(
                 status_code=422, detail=f"The value for '{column}' must not be empty"
             )
         try:
-            column_values[column] = parse_column_value(table_name, column, raw_value)
+            column_values[column] = parse_column_value(
+                unqualified_name, column, raw_value
+            )
         except SystemExit as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -71,8 +82,8 @@ def execute_query(
     )
     try:
         result_rows, result_columns, elapsed = duckdb_query.query(
-            table_name=table_name,
-            namespace=namespace,
+            table_name=unqualified_name,
+            namespace="exposed",
             column_values=column_values,
             fields=columns,
             limit=limit,
@@ -112,7 +123,6 @@ def query_table_get(
     ),
     fields: str = Query("*", description="Comma-separated returned columns, or '*'"),
     limit: int = Query(100, ge=1, le=10_000),
-    namespace: str = Query(CATALOG_NAMESPACE),
 ) -> QueryResponse:
     filter_column_names = [
         item.strip() for item in filter_columns.split(",") if item.strip()
@@ -147,5 +157,4 @@ def query_table_get(
         raw_values,
         requested_columns,
         limit,
-        namespace,
     )
