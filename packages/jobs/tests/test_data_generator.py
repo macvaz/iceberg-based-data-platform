@@ -22,11 +22,13 @@ class SparkDataGeneratorTests(unittest.TestCase):
         try:
             dataframe = generate_dataframe(
                 spark,
-                get_table_definition("riesgo_agregado"),
+                get_table_definition("operaciones_titular"),
                 row_count=10_000_000,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),
                     IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
+                    "codigo_operacion": ("OP" + "0" * 58,),
+                    "entidad": ("0049",),
                 },
                 seed=7,
             )
@@ -55,7 +57,7 @@ class SparkDataGeneratorTests(unittest.TestCase):
 
             dataframe = generate_dataframe(
                 spark,
-                get_table_definition("riesgo_agregado"),
+                get_table_definition("operaciones_titular"),
                 row_count=10,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),

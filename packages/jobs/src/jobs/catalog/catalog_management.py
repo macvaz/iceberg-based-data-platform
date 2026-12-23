@@ -103,6 +103,24 @@ class SparkCatalog:
             )
         spark.sql(f"DROP TABLE {qualified_table}")
 
+    def drop_tables(self, namespace: str) -> tuple[str, ...]:
+        """Drop every table and its data in a namespace."""
+        spark = self.spark
+        qualified_namespace = ".".join(
+            _quote_identifier(part) for part in namespace.split(".")
+        )
+        rows = spark.sql(
+            f"SHOW TABLES IN `{SPARK_CATALOG}`.{qualified_namespace}"
+        ).collect()
+        table_names = tuple(
+            row.asDict()["tableName"]
+            for row in rows
+            if row.asDict().get("tableName")
+        )
+        for table_name in table_names:
+            spark.sql(f"DROP TABLE {_qualified_table(namespace, table_name)} PURGE")
+        return table_names
+
     def truncate_table(self, table_name: str, namespace: str) -> None:
         """Remove rows and attempt orphan cleanup without dropping the table."""
         qualified_table = _qualified_table(namespace, table_name)

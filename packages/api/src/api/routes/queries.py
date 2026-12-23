@@ -113,7 +113,7 @@ def execute_query(
     response_model_exclude_none=True,
 )
 def query_table_get(
-    table_name: str = "riesgo_agregado",
+    table_name: str = "operaciones_titular",
     filter_columns: str = Query(
         DEFAULT_FILTER_COLUMNS, description="Comma-separated columns to filter by"
     ),

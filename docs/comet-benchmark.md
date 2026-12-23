@@ -8,7 +8,8 @@ baseline Spark and Apache DataFusion Comet. The benchmark notebook is
 
 The default `module-level.csv` (13 rules) was run through `run_formulas()`. Each
 measured run reads the source Iceberg data, evaluates the rules, and waits for
-the overwrite of `iceberg_catalog.modeled.resultado_validaciones` to complete.
+the overwrite of the Parquet dataset at
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/module-level-validations` to complete.
 Each run produced 79 holder/fproceso result rows.
 
 | Spark mode | Run 1 | Run 2 | Run 3 | Mean |

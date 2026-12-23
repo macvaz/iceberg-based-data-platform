@@ -66,6 +66,30 @@ class SparkCatalogTests(unittest.TestCase):
         with self.assertRaises(CatalogTableNotFoundError):
             SparkCatalog().drop_table("events", "modeled")
 
+    def test_drop_tables_drops_every_table_in_namespace(self):
+        session = Mock()
+        tables = Mock()
+        tables.collect.return_value = [
+            Mock(**{"asDict.return_value": {"tableName": "DI001"}}),
+            Mock(**{"asDict.return_value": {"tableName": "DI002"}}),
+        ]
+        session.sql.return_value = tables
+
+        dropped = SparkCatalog(session).drop_tables("analytics.raw")
+
+        self.assertEqual(dropped, ("DI001", "DI002"))
+        self.assertEqual(
+            session.sql.call_args_list[0].args[0],
+            "SHOW TABLES IN `iceberg_catalog`.`analytics`.`raw`",
+        )
+        self.assertEqual(
+            [call.args[0] for call in session.sql.call_args_list[1:]],
+            [
+                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`DI001` PURGE",
+                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`DI002` PURGE",
+            ],
+        )
+
     def test_truncate_table_rewrites_expires_and_removes_orphans(self):
         session = Mock()
         session.catalog.tableExists.return_value = True

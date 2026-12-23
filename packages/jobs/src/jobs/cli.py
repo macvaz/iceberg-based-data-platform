@@ -21,8 +21,7 @@ from jobs.data_generator import (
     generate_and_write,
     generate_fixed_width_file,
 )
-from jobs.etls.riesgo_agregado import aggregate_risk
-from jobs.etls.riesgo_detallado import consolidate_risk
+from jobs.etls.operaciones_titular import consolidate_risk
 from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import submit as submit_validation
@@ -52,6 +51,11 @@ def _parser() -> argparse.ArgumentParser:
     drop = commands.add_parser("drop-table", help="Drop a catalog table.")
     drop.add_argument("table_name", help="Name of the catalog table to drop.")
     drop.add_argument("--namespace", default="modeled")
+
+    drop_all = commands.add_parser(
+        "drop-tables", help="Drop every catalog table and its data in a namespace."
+    )
+    drop_all.add_argument("namespace", help="Namespace whose catalog tables to drop.")
 
     truncate = commands.add_parser(
         "truncate",
@@ -147,14 +151,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "validate-modules", help="Execute module-level formula validations."
     )
-    aggregate = commands.add_parser(
-        "aggregate-risk",
-        help="Aggregate validated riesgo_detallado risk by holder.",
-    )
-    aggregate.add_argument("--source-namespace", default="exposed")
-    aggregate.add_argument("--target-namespace", default="exposed")
     detailed = commands.add_parser(
-        "consolidate-risk", help="Consolidate validated operation/holder detailed risk."
+        "consolidate-risk", help="Consolidate validated operation/holder risk."
     )
     detailed.add_argument("--source-namespace", default="raw")
     detailed.add_argument("--target-namespace", default="exposed")
@@ -183,17 +181,7 @@ def _run_command(args: argparse.Namespace) -> int:
             source_namespace=args.source_namespace,
             target_namespace=args.target_namespace,
         )
-        print(f"Merged detailed risk into {args.target_namespace}.riesgo_detallado")
-        return 0
-    if args.command == "aggregate-risk":
-        aggregate_risk(
-            source_namespace=args.source_namespace,
-            target_namespace=args.target_namespace,
-        )
-        print(
-            "Merged aggregated holder risk into "
-            f"{args.target_namespace}.riesgo_agregado"
-        )
+        print(f"Merged validated risk into {args.target_namespace}.operaciones_titular")
         return 0
     if args.command in ("ingest", "ingest-module-i"):
         # Module I is currently the only implemented fixed-width ingestion.
@@ -220,6 +208,13 @@ def _run_command(args: argparse.Namespace) -> int:
                 continue
             location = catalog.create_table(definition, namespace)
             print(f"Created {namespace}.{definition.name} at {location}")
+        return 0
+    if args.command == "drop-tables":
+        table_names = SparkCatalog().drop_tables(args.namespace)
+        for table_name in table_names:
+            print(f"Dropped {args.namespace}.{table_name}")
+        if not table_names:
+            print(f"No tables found in {args.namespace}")
         return 0
     if args.command == "truncate":
         catalog = SparkCatalog()
@@ -270,8 +265,13 @@ def _run_command(args: argparse.Namespace) -> int:
 
 
 def consolidate_risk_main(argv: Sequence[str] | None = None) -> int:
-    """Run detailed-risk consolidation as a standalone console command."""
+    """Run operation/holder-risk consolidation as a standalone console command."""
     return main(["consolidate-risk", *(sys.argv[1:] if argv is None else argv)])
+
+
+def drop_tables_main(argv: Sequence[str] | None = None) -> int:
+    """Drop every catalog table and its data as a standalone console command."""
+    return main(["drop-tables", *(sys.argv[1:] if argv is None else argv)])
 
 
 if __name__ == "__main__":

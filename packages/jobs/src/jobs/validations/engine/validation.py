@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import lit
 
 from jobs.catalog.spark_session import (
     create_spark_connect_session as _create_spark_connect_session,
@@ -84,7 +84,7 @@ def run_validation(
 
 
 def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
-    """Run a formula batch and replace the modeled validation results table."""
+    """Run a formula batch and replace the staged validation results dataset."""
     formulas = _load_formula_rules(Path(formulas_csv))
     relations = (
         _load_relations() if any(rule.relation_id for rule in formulas) else None
@@ -96,9 +96,10 @@ def store_results(
     spark: SparkSession,
     results: DataFrame,
 ) -> None:
-    """Replace the canonical modeled validation results, without writing risk tables."""
-    results.writeTo(_table_identifier("modeled", "resultado_validaciones")).overwrite(
-        lit(True)
+    """Replace staged validation results, without writing risk tables."""
+    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    results.write.mode("overwrite").parquet(
+        f"s3a://{bucket}/staging/temp/module-level-validations"
     )
 
 
@@ -111,7 +112,7 @@ def _argument_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run validations and store holder/fproceso violations in Iceberg."""
+    """Run validations and store holder/fproceso violations as Parquet."""
     args = _argument_parser().parse_args(argv)
     with report_execution_time():
         spark = create_spark_session()
@@ -120,7 +121,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             run_formulas(spark, args.formulas_csv)
             print(
                 "Stored holder/fproceso validation violations in "
-                "modeled.resultado_validaciones"
+                f"s3a://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}"
+                "/staging/temp/module-level-validations"
             )
             return 0
         finally:

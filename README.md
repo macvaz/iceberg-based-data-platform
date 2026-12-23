@@ -179,75 +179,73 @@ by its `namespace.table_name`:
 s3://lakehouse/
 ├── iceberg/                 # Iceberg tables
 │   ├── exposed/
-│   │   ├── riesgo_agregado/
-│   │   └── riesgo_detallado/
-│   ├── modeled/
-│   │   └── resultado_validaciones/
+│   │   └── operaciones_titular/
 │   └── raw/
 │       ├── DI001/
 │       ├── DI002/
 │       └── DI003/
-├── staging/                 # Module files
-│    ├── input/entidad/<entity>/modulo/<module>/
-│    └── output/entidad/<entity>/modulo/<module>/
+├── staging/                 # Module files and validation results
+│   ├── input/entidad/<entity>/modulo/<module>/
+│   └── temp/
+│       ├── entity/<entity>/module/<module>/record-level-validations/
+│       └── module-level-validations/ # Overwritten validation-results Parquet
 └── lab/                     # Experimental data
     └── parquet/
 ```
 
-The supported catalog tables are `exposed.riesgo_agregado`, `exposed.riesgo_detallado`,
-`modeled.resultado_validaciones`, `raw.DI001`, `raw.DI002`, and `raw.DI003`.
+The supported catalog tables are `exposed.operaciones_titular`,
+`raw.DI001`, `raw.DI002`, and `raw.DI003`.
 The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
-ingestion files, while `lab/` holds temporary experimental and benchmark data.
-Neither prefix contains catalog-managed tables.
+ingestion files and the validation-results dataset, while `lab/` holds temporary
+experimental and benchmark data. Neither prefix contains catalog-managed tables.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
 ### 3.2 Data pipelines
 
 The zones are storage and curation boundaries for both Iceberg tables and files
-(modules). Ingestion writes valid records to `raw` and record-level rejections
-only to files in `staging/output/`. Validation failures are stored only in
-`modeled.resultado_validaciones`. Detailed-risk consolidation reads those failures
-to exclude rejected operations and their holders, writing only validated risk
-amounts to `exposed.riesgo_detallado`.
+(modules). Ingestion writes valid records to `raw`, preserves rejected lines
+without modification under `staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
+Module-level validation failures are stored separately in the overwritten
+Parquet dataset at `staging/temp/module-level-validations/`.
+Consolidation reads that dataset to exclude rejected operations and their holders,
+writing only validated risk amounts to `exposed.operaciones_titular`.
 For simplicity, the diagram groups module- and system-level validations with
-detailed-risk consolidation in one step. Risk aggregation then reads validated
-amounts from `exposed.riesgo_detallado` to build `exposed.riesgo_agregado`.
+operation/holder-risk consolidation in one step.
+In the diagram, `staging/temp/` represents internal pipeline state shared by
+ingestion and consolidation: original record-level rejection lines and the
+overwritten module-level validation-results Parquet dataset.
 
 ```mermaid
-flowchart LR
+    flowchart TB
     subgraph Staging["STAGING"]
-        Input["input/<br/>Source files"]
-        Rejected["output/<br/>Rejected records"]
+        Input["input/<br/>Input files from entities"]
+        State["temp/<br/>Temporary files"]
+        RiskReports["reports/<br/>Computed risk reports"]
     end
 
-    Ingest(("Ingestion<br/><br/>Parse and <br/>record-level <br/> checks"))
+    Ingest(("Ingestion<br/> ETL"))
 
     subgraph Raw["RAW · Iceberg"]
         DI["DI001 <br />DI002 <br /> DI003"]
     end
 
-    Consolidate(("Consolidation <br>ETL<br/><br/>Module and  <br />system <br/>validations"))
-
-    subgraph Modeled["MODELED · Iceberg"]
-        Results["resultado_<br />validaciones"]
-    end
-
-    Aggregate(("Aggregation <br/> ETL"))
+    Consolidate(("Consolidation <br>ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
-        Detailed["riesgo_detallado"]
-        Risk["riesgo_agregado"]
+        Detailed["operaciones_titular"]
     end
 
+    Reports(("Reports<br/>ETL"))
+
     Input --> Ingest
+    Ingest -->|"record-level validation errors"| State
     Ingest -->|"valid records"| DI
-    Ingest -->|"rejected records"| Rejected
     DI --> Consolidate
-    Consolidate -->|"rule violations"| Results
-    Consolidate -->|"validated risk amounts"| Detailed
-    Detailed --> Aggregate
-    Aggregate --> Risk
+    Consolidate -->|"module-level validation errors <br /> system-level validation errors"| State
+    Consolidate -->|"Write operation data"| Detailed
+    Detailed --> Reports
+    Reports --> RiskReports
 ```
 
 ### 3.3 Metadata-driven definitions
@@ -262,23 +260,25 @@ types and domains, business key, and partitioning. Spark ETL tools use table
 definitions for schema-driven data generation and table creation; the API uses
 them for table discovery and query validation.
 
-For example, this excerpt from `riesgo_agregado` declares its business key,
+For example, this excerpt from `operaciones_titular` declares its business key,
 fproceso partition, and column metadata:
 
 ```yaml
-name: riesgo_agregado
-description: CIR aggregated risk table.
-business_key: [codigo_titular, fproceso]
+name: operaciones_titular
+description: Validated CIR operation/holder risk.
+business_key: [codigo_titular, fproceso, codigo_operacion, entidad]
 partition_columns: [fproceso]
 records_per_business_key: 6
 columns:
   - {name: fproceso, type: int32, description: Reporting period., min_value: 201001, max_value: 209912}
   - {name: codigo_titular, type: string, length: 11, domain_expr: ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN}
+  - {name: codigo_operacion, type: string, length: 60}
+  - {name: entidad, type: string}
   - {name: fecha_hora, type: {kind: timestamp, unit: us, timezone: UTC}}
   - {name: tipo_producto, type: string, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
 ```
 
-See the complete [`riesgo_agregado` YAML schema](packages/datamodel/src/datamodel/tables/exposed/riesgo_agregado.yaml)
+See the complete [`operaciones_titular` YAML schema](packages/datamodel/src/datamodel/tables/exposed/operaciones_titular.yaml)
 for all columns and domain references.
 
 The **table registry** discovers packaged YAML files automatically; no Python table module
@@ -287,7 +287,7 @@ or manual registration is needed. Consumers use the existing registry API:
 ```python
 from datamodel.tables.registry import get_table_definition, list_table_definitions
 
-table = get_table_definition("riesgo_agregado")
+table = get_table_definition("operaciones_titular")
 tables = list_table_definitions()
 ```
 
@@ -434,7 +434,7 @@ and validating data:
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the module-level formula CSV and inspects holder/fproceso-level rule violations. |
 
-The query and Parquet notebooks use the `modeled.riesgo_agregado` catalog entry
+The query and Parquet notebooks use the `exposed.operaciones_titular` catalog entry
 and S3-backed storage. Their sample month and holder ID are set in the cells,
 so adjust them to match the data you have loaded. Displayed elapsed times are
 useful for exploring the access paths, but results depend on data size, cache
@@ -444,7 +444,8 @@ The validation notebook calls the existing `jobs` validation engine directly
 and configures a local Spark session with the Iceberg runtime jars. It requires
 Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
-`run_formulas()` overwrites `iceberg_catalog.modeled.resultado_validaciones`; see
+`run_formulas()` overwrites the Parquet dataset at
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/module-level-validations`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
 
 The root project's optional `notebooks` extra provides the notebook
@@ -491,35 +492,31 @@ Spark session startup, but excluding `uv` setup and Python import time.
 # Catalog
 uv run --package jobs jobs sync_tables
 uv run --package jobs jobs truncate <namespace>
-uv run --package jobs jobs create-table riesgo_agregado --namespace exposed
-uv run --package jobs jobs drop-table riesgo_agregado --namespace exposed
+uv run --package jobs jobs drop-table operaciones_titular --namespace exposed
+uv run --package jobs jobs drop-tables <namespace>  # drops tables and their data
 
 # Generating mocked fixed-width files
 uv run --package jobs jobs generate-fixed-width \
-  --entity <entity_id> --module I --records 10000000 --wrong-records 200 --seed 1
+  --entity <entity_id> --module I --records 5000000 --wrong-records 200 --seed 1
 
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest
 
 # Detailed risk ETL (inclusing module and system validations)
-# Consolidates in exposed.riesgo_detallado
+# Consolidates in exposed.operaciones_titular
 uv run --package jobs consolidate-risk
-
-# Aggregate holder risk ETL
-# Writes into exposed.riesgo_agregado
-uv run --package jobs jobs aggregate-risk
 ```
 
-`modeled.resultado_validaciones` is the single source of validation failures.
-Consolidation reads it alongside `raw`, excludes rejected operations and all their
-related holders, and writes only validated risk amounts to
-`exposed.riesgo_detallado`; this table has no validation IDs or diagnostic rows.
+The Parquet dataset at `staging/temp/module-level-validations/` stores module-level
+validation failures. Module I record-level failures are also copied as original
+text lines under `staging/temp/entity/<entity>/module/<module>/record-level-validations/`;
+these copies are not read by consolidation. Consolidation reads the module-level
+dataset alongside `raw`, excludes rejected operations and all their related
+holders, and writes only validated risk amounts to `exposed.operaciones_titular`;
+this table has no validation IDs or diagnostic rows.
 Direct and indirect amounts stay with their respective holders, without
 cross-multiplying holders. Reprocessing replaces evaluated operations, including
 removing earlier amounts when an operation becomes invalid.
-`aggregate-risk` reads `exposed.riesgo_detallado` by default and sums risk by
-holder, period, and risk dimensions across operations and entities. It also removes
-aggregate groups that no longer have any valid detailed risk.
 
 ### 6.4 Using REST endpoints
 

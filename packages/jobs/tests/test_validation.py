@@ -26,19 +26,19 @@ class ValidationRunnerTests(unittest.TestCase):
 
         create_session.assert_called_once_with(app_name="Running validations")
 
-    def test_stores_results_only_in_modeled_namespace(self):
+    def test_overwrites_validation_results_dataset_in_staging(self):
         results = Mock()
-        writer = results.writeTo.return_value
+        writer = results.write.mode.return_value
 
         store_results(self.spark, results)
 
-        results.writeTo.assert_called_once_with(
-            "`iceberg_catalog`.`modeled`.`resultado_validaciones`"
+        results.write.mode.assert_called_once_with("overwrite")
+        writer.parquet.assert_called_once_with(
+            "s3a://lakehouse/staging/temp/module-level-validations"
         )
-        writer.overwrite.assert_called_once()
         self.assertEqual(
             [name for name, _, _ in results.mock_calls],
-            ["writeTo", "writeTo().overwrite"],
+            ["write.mode", "write.mode().parquet"],
         )
 
     @classmethod

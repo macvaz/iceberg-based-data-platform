@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
+
 from datamodel.tables.registry import get_table_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from jobs.catalog.catalog_management import SparkCatalog
+from jobs.catalog.catalog_management import SPARK_CATALOG, SparkCatalog
 from jobs.etls.merge import merge_dataframe
-from jobs.etls.riesgo_agregado import _table_identifier
 
 _OPERATION_KEY = ["fproceso", "entidad", "codigo_operacion"]
 
@@ -46,6 +47,14 @@ _DIMENSIONS = (
 )
 
 
+def _table_identifier(namespace: str, table_name: str) -> str:
+    """Return a quoted identifier for a table in the configured Spark catalog."""
+    quoted_namespace = ".".join(
+        f"`{part.replace('`', '``')}`" for part in namespace.split(".")
+    )
+    return f"`{SPARK_CATALOG}`.{quoted_namespace}.`{table_name.replace('`', '``')}`"
+
+
 def _holder_risk(di002: DataFrame, di003: DataFrame) -> DataFrame:
     """Keep each risk amount with its own holder, avoiding cross-holder products."""
     frames = []
@@ -70,7 +79,7 @@ def _holder_risk(di002: DataFrame, di003: DataFrame) -> DataFrame:
     return frames[0].unionByName(frames[1])
 
 
-def build_riesgo_detallado_dataframe(
+def build_operaciones_titular_dataframe(
     di001: DataFrame,
     di002: DataFrame,
     di003: DataFrame,
@@ -108,7 +117,7 @@ def build_riesgo_detallado_dataframe(
         .select(
             *(
                 column.name
-                for column in get_table_definition("riesgo_detallado").columns
+                for column in get_table_definition("operaciones_titular").columns
             )
         )
     )
@@ -119,14 +128,17 @@ def consolidate_risk(
     target_namespace: str = "exposed",
     spark: SparkSession | None = None,
 ) -> DataFrame:
-    """Merge valid risk, consulting only the canonical modeled validation results."""
+    """Merge valid risk, consulting the staged validation results dataset."""
     session = spark or SparkCatalog().spark
     di001, di002, di003 = (
         session.table(_table_identifier(source_namespace, name))
         for name in ("DI001", "DI002", "DI003")
     )
-    validations = session.table(_table_identifier("modeled", "resultado_validaciones"))
-    valid = build_riesgo_detallado_dataframe(di001, di002, di003, validations)
+    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    validations = session.read.parquet(
+        f"s3a://{bucket}/staging/temp/module-level-validations"
+    )
+    valid = build_operaciones_titular_dataframe(di001, di002, di003, validations)
     # Replace complete evaluated operations, including those with no valid output.
     # Otherwise earlier amounts (or legacy diagnostics) would survive a rejection.
     operation_keys = validations.select(*_OPERATION_KEY)
@@ -140,7 +152,7 @@ def consolidate_risk(
         )
     return merge_dataframe(
         valid,
-        get_table_definition("riesgo_detallado"),
+        get_table_definition("operaciones_titular"),
         target_namespace,
         replace_keys=operation_keys.distinct(),
     )

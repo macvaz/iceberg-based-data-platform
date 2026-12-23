@@ -62,20 +62,12 @@ class TableDescriptionStoreTests(unittest.TestCase):
         definition = next(
             definition
             for definition in list_table_definitions()
-            if definition.name == "resultado_validaciones"
+            if definition.name == "operaciones_titular"
         )
 
         serialized = json.loads(_serialize_definition(definition))
         restored = _deserialize_definition(json.dumps(serialized))
 
-        array_type = next(
-            column["dtype"]
-            for column in serialized["columns"]
-            if column["name"] == "validaciones_incumplidas"
-        )
-        self.assertIsInstance(array_type, dict)
-        self.assertEqual(array_type["kind"], "array")
-        self.assertEqual(array_type["element_type"]["kind"], "string")
         self.assertNotIn("label", serialized["columns"][0])
         self.assertEqual(restored, definition)
 

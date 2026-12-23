@@ -20,9 +20,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(
             [definition.name for definition in definitions],
             [
-                "riesgo_agregado",
-                "riesgo_detallado",
-                "resultado_validaciones",
+                "operaciones_titular",
                 "DI001",
                 "DI002",
                 "DI003",
@@ -42,9 +40,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(
             [(namespace, definition.name) for namespace, definition in namespaced],
             [
-                ("exposed", "riesgo_agregado"),
-                ("exposed", "riesgo_detallado"),
-                ("modeled", "resultado_validaciones"),
+                ("exposed", "operaciones_titular"),
                 ("raw", "DI001"),
                 ("raw", "DI002"),
                 ("raw", "DI003"),
@@ -57,7 +53,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
     def test_yaml_domains_resolve_to_shared_domain_definitions(self):
         domains = importlib.import_module("datamodel.domains").DOMAIN_OPTIONS["cirbe"]
-        definition = datamodel_module.get_table_definition("riesgo_agregado")
+        definition = datamodel_module.get_table_definition("operaciones_titular")
         columns = {column.name: column for column in definition.columns}
 
         self.assertIs(columns["moneda"].domain, domains["MONEDAS_VALORES"])
@@ -124,7 +120,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
                 )
 
     def test_other_table_formats_are_rejected(self):
-        definition = datamodel_module.get_table_definition("riesgo_agregado")
+        definition = datamodel_module.get_table_definition("operaciones_titular")
         for table_format in ("lance", "parquet", "", "unsupported"):
             with (
                 self.subTest(format=table_format),
@@ -132,12 +128,12 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             ):
                 replace(definition, format=table_format)
 
-    def test_riesgo_agregado_definition_exposes_business_key_and_domain(self):
-        definition = datamodel_module.get_table_definition("riesgo_agregado")
+    def test_detailed_risk_definition_exposes_business_key_and_domain(self):
+        definition = datamodel_module.get_table_definition("operaciones_titular")
         self.assertEqual(definition.records_per_business_key, 6)
         self.assertEqual(
             definition.business_key,
-            ("codigo_titular", "fproceso"),
+            ("codigo_titular", "fproceso", "codigo_operacion", "entidad"),
         )
         self.assertEqual(
             next(
@@ -149,25 +145,20 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         )
 
     def test_detailed_risk_contains_only_validated_risk(self):
-        definition = datamodel_module.get_table_definition("riesgo_detallado")
+        definition = datamodel_module.get_table_definition("operaciones_titular")
         self.assertEqual(
             definition.business_key,
             ("codigo_titular", "fproceso", "codigo_operacion", "entidad"),
         )
         self.assertEqual(definition.records_per_business_key, 6)
-        self.assertEqual(
-            definition.partition_columns,
-            datamodel_module.get_table_definition("riesgo_agregado").partition_columns,
-        )
+        self.assertEqual(definition.partition_columns, ("fproceso",))
         columns = {column.name: column for column in definition.columns}
         self.assertNotIn("validaciones_incumplidas", columns)
         for name in (*definition.business_key, "riesgo_directo_dispuesto_total"):
             self.assertFalse(columns[name].nullable)
-        for column in datamodel_module.get_table_definition("riesgo_agregado").columns:
-            self.assertEqual(columns[column.name], column)
 
     def test_definition_preserves_project_types_and_column_metadata(self):
-        definition = datamodel_module.get_table_definition("riesgo_agregado")
+        definition = datamodel_module.get_table_definition("operaciones_titular")
         columns = {column.name: column for column in definition.columns}
         self.assertEqual(columns["fproceso"].dtype, types_module.int32())
         self.assertEqual(
@@ -179,9 +170,22 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertFalse(hasattr(columns["tipo_producto"], "label"))
 
     def test_record_size_sums_column_widths(self):
-        definition = datamodel_module.get_table_definition("riesgo_agregado")
+        definition = datamodel_module.get_table_definition("operaciones_titular")
 
-        self.assertEqual(definition.record_size_bytes, 121)
+        definition = replace(
+            definition,
+            columns=tuple(
+                replace(column, length=4) if column.name == "entidad" else column
+                for column in definition.columns
+            ),
+        )
+        self.assertEqual(definition.record_size_bytes, 185)
+
+    def test_detailed_risk_record_size_requires_entity_length(self):
+        definition = datamodel_module.get_table_definition("operaciones_titular")
+
+        with self.assertRaisesRegex(ValueError, "needs a declared length"):
+            _ = definition.record_size_bytes
 
     def test_column_size_uses_type_width_or_declared_string_length(self):
         column_definition = definitions_module.ColumnDefinition
@@ -225,31 +229,6 @@ class DatamodelDefinitionsTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "needs a declared length"):
             _ = column.size_bytes
-
-    def test_resultado_validaciones_definition_has_expected_fields(self):
-        definition = datamodel_module.get_table_definition("resultado_validaciones")
-
-        self.assertEqual(
-            [column.name for column in definition.columns],
-            [
-                "fproceso",
-                "entidad",
-                "codigo_operacion",
-                "codigo_titular",
-                "validaciones_incumplidas",
-            ],
-        )
-        self.assertEqual(
-            definition.business_key,
-            ("fproceso", "entidad", "codigo_operacion", "codigo_titular"),
-        )
-        self.assertTrue(definition.columns[3].nullable)
-        self.assertEqual(definition.partition_columns, ("fproceso",))
-        self.assertEqual(
-            definition.columns[4].dtype,
-            types_module.array(types_module.string()),
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

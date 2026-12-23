@@ -39,7 +39,7 @@ def ingest_module_i(
 
     The DI000 header supplies ``codigo_entidad`` and ``proceso`` for detail
     tables. The ZI990 trailer is validated but is not ingested as a table.
-    Record-level rejections go only to staging/output, not diagnostic tables.
+    Rejected source lines are copied to staging/temp, not diagnostic tables.
     """
     if mode not in {"append", "overwrite", "create"}:
         raise ValueError(f"Unsupported write mode: {mode}")
@@ -95,11 +95,9 @@ def ingest_module_i(
     for failed in invalid_records[1:]:
         invalid_lines = invalid_lines.unionByName(failed)
     (
-        invalid_lines.select(
-            F.concat(F.col(_SOURCE_LINE_COLUMN), F.lit("R")).alias("value")
-        )
+        invalid_lines.select(F.col(_SOURCE_LINE_COLUMN).alias("value"))
         .write.mode("overwrite")
-        .text(_output_path(source))
+        .text(_record_level_validation_path(source))
     )
 
     return counts
@@ -161,15 +159,33 @@ def _parse_record(
     )
 
 
-def _output_path(source: str) -> str:
-    """Resolve the output path by replacing the input staging prefix."""
+def _record_level_validation_path(source: str) -> str:
+    """Resolve the per-entity/module text dataset for rejected source lines."""
     source_path = _spark_read_path(source).rstrip("/")
     marker = "/staging/input/"
     if marker not in source_path:
         raise ValueError(
-            "Cannot infer output path: source must include '/staging/input/'"
+            "Cannot infer record-level validation path: source must include "
+            "'/staging/input/'"
         )
-    return source_path.replace(marker, "/staging/output/", 1)
+    prefix, relative_path = source_path.split(marker, 1)
+    parts = relative_path.split("/")
+    if (
+        len(parts) < 5
+        or parts[0] != "entidad"
+        or not parts[1]
+        or parts[2] != "modulo"
+        or not parts[3]
+    ):
+        raise ValueError(
+            "Cannot infer record-level validation path: source must follow "
+            "'/staging/input/entidad/<entity>/modulo/<module>/'"
+        )
+    entity_id, module_id = parts[1], parts[3]
+    return (
+        f"{prefix}/staging/temp/entity/{entity_id}/module/{module_id}"
+        "/record-level-validations"
+    )
 
 
 def _field_expression(field):

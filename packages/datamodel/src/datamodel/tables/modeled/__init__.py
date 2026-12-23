@@ -1,1 +1,0 @@
-"""Modeled table definitions."""

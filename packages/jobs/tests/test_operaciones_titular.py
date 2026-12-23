@@ -2,19 +2,19 @@ import unittest
 from unittest.mock import call, patch
 
 from datamodel.tables.registry import get_table_definition
-from jobs.etls.riesgo_detallado import (
-    build_riesgo_detallado_dataframe,
+from jobs.etls.operaciones_titular import (
+    build_operaciones_titular_dataframe,
     consolidate_risk,
 )
 from pyspark.sql import SparkSession
 
 
-class RiesgoDetalladoTests(unittest.TestCase):
+class OperacionesTitularTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.spark = (
             SparkSession.builder.master("local[1]")
-            .appName("riesgo-detallado-tests")
+            .appName("operaciones-titular-tests")
             .config("spark.sql.shuffle.partitions", "1")
             .getOrCreate()
         )
@@ -85,7 +85,7 @@ class RiesgoDetalladoTests(unittest.TestCase):
         )
 
     def test_consolidates_own_holder_amounts_and_excludes_invalid_operations(self):
-        result = build_riesgo_detallado_dataframe(
+        result = build_operaciones_titular_dataframe(
             self.operations, self.direct, self.indirect, self.failures
         )
         rows = result.collect()
@@ -93,7 +93,7 @@ class RiesgoDetalladoTests(unittest.TestCase):
             result.columns,
             [
                 column.name
-                for column in get_table_definition("riesgo_detallado").columns
+                for column in get_table_definition("operaciones_titular").columns
             ],
         )
         self.assertEqual(len(rows), 5)
@@ -117,21 +117,28 @@ class RiesgoDetalladoTests(unittest.TestCase):
             )
         )
 
-    def test_consolidation_reads_modeled_failures_and_writes_only_valid_risk(self):
+    def test_consolidation_reads_staged_failures_and_writes_only_valid_risk(self):
         tables = {
             "`iceberg_catalog`.`raw`.`DI001`": self.operations,
             "`iceberg_catalog`.`raw`.`DI002`": self.direct,
             "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
-            "`iceberg_catalog`.`modeled`.`resultado_validaciones`": self.failures,
         }
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
-            patch("jobs.etls.riesgo_detallado.merge_dataframe") as merge,
+            patch.object(
+                type(self.spark.read),
+                "parquet",
+                return_value=self.failures,
+            ) as parquet,
+            patch("jobs.etls.operaciones_titular.merge_dataframe") as merge,
         ):
             consolidate_risk(spark=self.spark)
             merged = merge.call_args.args[0].collect()
             replace_keys = merge.call_args.kwargs["replace_keys"].collect()
         self.assertEqual(table.call_args_list, [call(name) for name in tables])
+        parquet.assert_called_once_with(
+            "s3a://lakehouse/staging/temp/module-level-validations"
+        )
         self.assertEqual(len(merged), 5)
         self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
         self.assertTrue(
@@ -154,11 +161,11 @@ class RiesgoDetalladoTests(unittest.TestCase):
                 (202603, "E1", "ORPHAN"),
             },
         )
-        self.assertEqual(merge.call_args.args[1].name, "riesgo_detallado")
+        self.assertEqual(merge.call_args.args[1].name, "operaciones_titular")
         self.assertEqual(merge.call_args.args[2], "exposed")
 
     def test_corrected_operations_return_without_clearing_mirrored_ids(self):
-        rows = build_riesgo_detallado_dataframe(
+        rows = build_operaciones_titular_dataframe(
             self.operations,
             self.direct,
             self.indirect,
@@ -190,11 +197,13 @@ class RiesgoDetalladoTests(unittest.TestCase):
             "`iceberg_catalog`.`raw`.`DI001`": self.operations,
             "`iceberg_catalog`.`raw`.`DI002`": self.direct,
             "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
-            "`iceberg_catalog`.`modeled`.`resultado_validaciones`": failures,
         }
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__),
-            patch("jobs.etls.riesgo_detallado.merge_dataframe") as merge,
+            patch.object(
+                type(self.spark.read), "parquet", return_value=failures
+            ),
+            patch("jobs.etls.operaciones_titular.merge_dataframe") as merge,
         ):
             consolidate_risk(spark=self.spark)
             self.assertEqual(merge.call_args.args[0].count(), 0)

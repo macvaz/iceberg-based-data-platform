@@ -3,10 +3,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import duckdb
 from api.queries.duckdb_query import DuckDBQuery
+from datamodel.defaults import DEFAULT_FPROCESO
+from datamodel.tables.registry import get_table_definition
 
 NOTEBOOKS = Path(__file__).resolve().parents[3] / "notebooks"
 
@@ -18,16 +20,19 @@ class IcebergNotebookTests(unittest.TestCase):
         self.connection.execute("ATTACH ':memory:' AS iceberg_catalog")
         self.connection.execute('CREATE SCHEMA iceberg_catalog."bench""namespace"')
         self.connection.execute(
-            """
-            CREATE TABLE iceberg_catalog."bench""namespace".riesgo_agregado AS
+            f"""
+            CREATE TABLE iceberg_catalog."bench""namespace".operaciones_titular AS
             SELECT * FROM (VALUES
-                (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
-                (202603, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
-                (202603, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
-                (202603, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
-                (202603, 'US768685479', TIMESTAMP '2026-03-03', 'P3', 200),
+                ({DEFAULT_FPROCESO}, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
+                ({DEFAULT_FPROCESO}, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
+                ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
+                ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
+                ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-03', 'P3', 200),
                 (202602, 'US768685479', TIMESTAMP '2026-02-01', 'P4', 300)
-            ) AS data(fproceso, holder_id, date_time, product_type, d_drawn_total)
+            ) AS data(
+                fproceso, codigo_titular, fecha_hora, tipo_producto,
+                riesgo_directo_dispuesto_total
+            )
             """
         )
         self.enterContext(
@@ -68,12 +73,13 @@ class IcebergNotebookTests(unittest.TestCase):
                     "iceberg_scan",
                     "configure_duckdb_s3",
                     "commons.iceberg",
-                    "datamodel.tables.exposed.riesgo_agregado",
+                    "datamodel.tables.exposed.",
                     "to_arrow_table",
                 ):
                     self.assertNotIn(legacy, source)
                 if path.name == "validation_engine.ipynb":
-                    self.assertIn("run_formulas(spark, FORMULAS_CSV)", source)
+                    self.assertIn('spark.read.parquet(', source)
+                    self.assertIn("/staging/temp", source)
                     self.assertIn("spark.stop()", source)
                 elif path.name == "comet_benchmark.ipynb":
                     self.assertIn("run_formulas(spark, FORMULAS_CSV)", source)
@@ -109,11 +115,12 @@ class IcebergNotebookTests(unittest.TestCase):
         cells = self.code_cells("prepare_parquet_datasets.ipynb")
         state = {}
         self.execute_cell(cells[0], state)
-        self.assertEqual(state["FPROCESO_VALUE"], 202603)
+        self.assertEqual(state["TABLE_NAME"], "operaciones_titular")
+        self.assertEqual(state["FPROCESO_VALUE"], DEFAULT_FPROCESO)
         self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],
-            "s3://notebook-bucket/lab/parquet/riesgo_agregado.parquet",
+            "s3://notebook-bucket/lab/parquet/operaciones_titular.parquet",
         )
         with tempfile.TemporaryDirectory() as directory:
             for variant in ("unordered", "ordered", "random"):
@@ -132,6 +139,22 @@ class IcebergNotebookTests(unittest.TestCase):
                     ).fetchone()[0],
                     6,
                 )
+
+    def test_iceberg_benchmark_queries_detailed_risk_columns(self):
+        state = {}
+        cells = self.code_cells("iceberg_engine_benchmark.ipynb")
+        with patch.dict("sys.modules", {"polars": Mock()}):
+            self.execute_cell(cells[0], state)
+        try:
+            self.assertEqual(state["TABLE_NAME"], "operaciones_titular")
+            self.assertEqual(len(state["duckdb_iceberg_lookup"]()), 2)
+            column_names = {
+                column.name
+                for column in get_table_definition("operaciones_titular").columns
+            }
+            self.assertTrue(set(state["COLUMNS"]).issubset(column_names))
+        finally:
+            state["duckdb_runner"].close()
 
 
 if __name__ == "__main__":

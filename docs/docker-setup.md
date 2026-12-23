@@ -30,7 +30,7 @@ Run a packaged job directly with Spark, using `SPARK_LOCAL_CORES` from `.env`:
 
 ```bash
 docker compose -f docker/compose.yaml exec spark sh -c \
-  'exec /opt/spark/bin/spark-submit --master "local[$SPARK_LOCAL_CORES]" /app/packages/jobs/src/jobs/cli.py create-table riesgo_agregado --namespace modeled'
+  'exec /opt/spark/bin/spark-submit --master "local[$SPARK_LOCAL_CORES]" /app/packages/jobs/src/jobs/cli.py create-table operaciones_titular --namespace exposed'
 ```
 
 The Spark image includes Apache DataFusion Comet 1.2.0 for Spark 4.1 / Scala 2.13, but Comet is disabled by default. To benchmark the Spark Connect validation workload without changing `.env`, create a temporary Compose override:
@@ -182,15 +182,15 @@ The read-only credentials are configured in `.env` using `SEAWEEDFS_S3_READONLY_
 
 ## Upload the Parquet dataset
 
-Load the project S3 settings and upload `datasets/riesgo_agregado.parquet` to the configured SeaweedFS bucket:
+Load the project S3 settings and upload a local `datasets/operaciones_titular.parquet` export to the configured SeaweedFS bucket:
 
 ```bash
 set -a
 source .env
 set +a
 
-aws s3 cp datasets/riesgo_agregado.parquet \
-  "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/riesgo_agregado.parquet" \
+aws s3 cp datasets/operaciones_titular.parquet \
+  "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/operaciones_titular.parquet" \
   --endpoint-url "$AWS_ENDPOINT_URL_S3"
 
 aws s3 ls "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/" \
@@ -200,10 +200,11 @@ aws s3 ls "s3://${ICEBERG_CATALOG_BUCKET}/lab/parquet/" \
 This writes the object to:
 
 ```text
-s3://lakehouse/lab/parquet/riesgo_agregado.parquet
+s3://lakehouse/lab/parquet/operaciones_titular.parquet
 ```
 
-The Parquet upload is optional; the primary aggregated-risk workflow writes Iceberg data through `generate_and_write`.
+The Parquet upload is optional; operation/holder-risk consolidation writes
+Iceberg data to `exposed.operaciones_titular` through `consolidate-risk`.
 
 Generate a CRG Module I fixed-width file directly in the same staging prefix
 with Spark:

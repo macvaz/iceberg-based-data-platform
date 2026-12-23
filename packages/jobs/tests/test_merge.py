@@ -14,7 +14,7 @@ from jobs.etls.merge import build_merge_sql, merge_dataframe
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.definition = TableDefinition(
-            name="riesgo_agregado",
+            name="example_risk",
             columns=(
                 ColumnDefinition(IDENTIFICADOR_TITULAR, string()),
                 ColumnDefinition(TIPO_PRODUCTO, string()),
@@ -27,7 +27,7 @@ class MergeTests(unittest.TestCase):
         statement = build_merge_sql(self.definition, "incoming", "modeled")
 
         self.assertIn(
-            "MERGE INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`", statement
+            "MERGE INTO `iceberg_catalog`.`modeled`.`example_risk`", statement
         )
         self.assertIn(
             f"ON `target`.`{IDENTIFICADOR_TITULAR}` = `source`.`{IDENTIFICADOR_TITULAR}` "
@@ -108,7 +108,7 @@ class MergeTests(unittest.TestCase):
             matching_statement,
         )
         self.assertIn(
-            "MERGE INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`",
+            "MERGE INTO `iceberg_catalog`.`modeled`.`example_risk`",
             delete_statement,
         )
         self.assertIn(
@@ -117,7 +117,7 @@ class MergeTests(unittest.TestCase):
         )
         self.assertIn("WHEN MATCHED THEN DELETE", delete_statement)
         self.assertIn(
-            "INSERT INTO `iceberg_catalog`.`modeled`.`riesgo_agregado`",
+            "INSERT INTO `iceberg_catalog`.`modeled`.`example_risk`",
             insert_statement,
         )
         self.assertIn(

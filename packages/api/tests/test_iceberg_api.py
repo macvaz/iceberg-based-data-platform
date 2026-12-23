@@ -88,7 +88,7 @@ class IcebergApiTests(unittest.TestCase):
         ):
             try:
                 query.query(
-                    table_name="riesgo_agregado",
+                    table_name="operaciones_titular",
                     column_values={"fproceso": 202603},
                     fields=None,
                     limit=None,
@@ -97,7 +97,7 @@ class IcebergApiTests(unittest.TestCase):
                 query.close()
 
         sql = connection.execute.call_args.args[0]
-        self.assertIn('SELECT * FROM iceberg_catalog."exposed"."riesgo_agregado"', sql)
+        self.assertIn('SELECT * FROM iceberg_catalog."exposed"."operaciones_titular"', sql)
         self.assertNotIn("LIMIT", sql)
         self.assertEqual(connection.execute.call_args.args[1], [202603])
 
@@ -187,7 +187,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
+                query.query("operaciones_titular", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -206,7 +206,7 @@ class IcebergApiTests(unittest.TestCase):
             ),
         ):
             try:
-                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
+                query.query("operaciones_titular", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -226,9 +226,9 @@ class IcebergApiTests(unittest.TestCase):
             side_effect=[failed_connection, connection],
         ):
             with self.assertRaisesRegex(RuntimeError, "REST"):
-                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
+                query.query("operaciones_titular", {"fproceso": 202603}, None, None)
             try:
-                query.query("riesgo_agregado", {"fproceso": 202603}, None, None)
+                query.query("operaciones_titular", {"fproceso": 202603}, None, None)
             finally:
                 query.close()
 
@@ -237,7 +237,7 @@ class IcebergApiTests(unittest.TestCase):
         connection.close.assert_called_once()
 
     def test_query_routes_to_duckdb_and_returns_format_specific_filter(self):
-        definition = replace(get_table_definition("riesgo_agregado"), format="iceberg")
+        definition = replace(get_table_definition("operaciones_titular"), format="iceberg")
         native_rows = [(202603, "US123456789")]
         native_columns = ["fproceso", "holder_id"]
         with (
@@ -247,7 +247,7 @@ class IcebergApiTests(unittest.TestCase):
             patch.object(
                 queries_module.iceberg_rest_catalog,
                 "list_tables",
-                return_value=["exposed.riesgo_agregado"],
+                return_value=["exposed.operaciones_titular"],
             ),
             patch.object(
                 queries_module.duckdb_query,
@@ -256,11 +256,11 @@ class IcebergApiTests(unittest.TestCase):
             ) as duckdb_query,
         ):
             response = queries_module.execute_query(
-                "riesgo_agregado", ["fproceso"], ["202603"], None, 20
+                "operaciones_titular", ["fproceso"], ["202603"], None, 20
             )
 
         duckdb_query.assert_called_once_with(
-            table_name="riesgo_agregado",
+            table_name="operaciones_titular",
             namespace="exposed",
             column_values={"fproceso": 202603},
             fields=None,
@@ -277,7 +277,7 @@ class IcebergApiTests(unittest.TestCase):
             patch.object(
                 queries_module.iceberg_rest_catalog,
                 "list_tables",
-                return_value=["exposed.riesgo_agregado"],
+                return_value=["exposed.operaciones_titular"],
             ),
             patch.object(
                 queries_module.duckdb_query,
@@ -287,7 +287,7 @@ class IcebergApiTests(unittest.TestCase):
             self.assertRaises(HTTPException) as raised,
         ):
             queries_module.execute_query(
-                "riesgo_agregado", ["fproceso"], ["202603"], None, 20
+                "operaciones_titular", ["fproceso"], ["202603"], None, 20
             )
 
         self.assertEqual(raised.exception.status_code, 404)
@@ -304,13 +304,13 @@ class IcebergApiTests(unittest.TestCase):
                 patch.object(
                     queries_module.iceberg_rest_catalog,
                     "list_tables",
-                    return_value=["exposed.riesgo_agregado"],
+                    return_value=["exposed.operaciones_titular"],
                 ),
                 patch.object(queries_module.duckdb_query, "query", side_effect=error),
                 self.assertRaises(HTTPException) as raised,
             ):
                 queries_module.execute_query(
-                    "riesgo_agregado", ["fproceso"], ["202603"], ["unknown"], 20
+                    "operaciones_titular", ["fproceso"], ["202603"], ["unknown"], 20
                 )
 
             self.assertEqual(raised.exception.status_code, 422)
@@ -321,14 +321,14 @@ class IcebergApiTests(unittest.TestCase):
             patch.object(
                 queries_module.iceberg_rest_catalog,
                 "list_tables",
-                return_value=["exposed.riesgo_agregado"],
+                return_value=["exposed.operaciones_titular"],
             ),
             patch.object(queries_module, "require_table_definition") as definition,
             patch.object(queries_module.duckdb_query, "query") as duckdb_query,
             self.assertRaises(HTTPException) as raised,
         ):
             queries_module.execute_query(
-                "raw.riesgo_agregado", ["fproceso"], ["202603"], None, 20
+                "raw.operaciones_titular", ["fproceso"], ["202603"], None, 20
             )
 
         self.assertEqual(raised.exception.status_code, 404)

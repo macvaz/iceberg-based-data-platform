@@ -38,7 +38,7 @@ def generate_and_write(
             )
         if fproceso is None:
             raise ValueError(
-                "A fproceso value is required for the partitioned riesgo_agregado table"
+                f"A fproceso value is required for the partitioned {table_name} table"
             )
         year, month_number = divmod(fproceso, 100)
         if year < 1 or not 1 <= month_number <= 12:

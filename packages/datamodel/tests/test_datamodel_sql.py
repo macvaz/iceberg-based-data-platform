@@ -42,7 +42,7 @@ class IcebergSqlTests(unittest.TestCase):
 
     def test_create_table_ddl_supports_array_columns(self):
         definition = TableDefinition(
-            name="resultado_validaciones",
+            name="event_results",
             columns=(
                 ColumnDefinition("fproceso", int32()),
                 ColumnDefinition("holder_id", string()),
@@ -51,8 +51,8 @@ class IcebergSqlTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            create_table_ddl(definition, "modeled", catalog="iceberg_catalog"),
-            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`modeled`.`resultado_validaciones` "
+            create_table_ddl(definition, "staging", catalog="iceberg_catalog"),
+            "CREATE TABLE IF NOT EXISTS `iceberg_catalog`.`staging`.`event_results` "
             "(`fproceso` INT NOT NULL, `holder_id` STRING NOT NULL, "
             "`violated_validations` ARRAY<STRING> NOT NULL) USING iceberg",
         )

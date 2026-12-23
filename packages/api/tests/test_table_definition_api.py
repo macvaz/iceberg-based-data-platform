@@ -24,7 +24,7 @@ class CatalogApiTests(unittest.TestCase):
         self.assertEqual(paths["/tables/query"]["get"]["tags"], ["Queries"])
         self.assertEqual(
             paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
-            "riesgo_agregado",
+            "operaciones_titular",
         )
         query_parameters = {
             parameter["name"]
@@ -36,6 +36,7 @@ class CatalogApiTests(unittest.TestCase):
             parameter["name"]: parameter["schema"].get("default")
             for parameter in paths["/tables/query"]["get"]["parameters"]
         }
+        self.assertEqual(query_defaults["table_name"], "operaciones_titular")
         self.assertEqual(query_defaults["filter_columns"], "fproceso,codigo_titular")
         self.assertEqual(query_defaults["values"], "202609,ESO12600332")
         self.assertNotIn("namespace", query_parameters)
@@ -118,14 +119,17 @@ class CatalogApiTests(unittest.TestCase):
         with patch.object(
             catalog_module.iceberg_rest_catalog,
             "list_tables",
-            return_value=["exposed.riesgo_agregado"],
+            return_value=["exposed.operaciones_titular"],
         ):
-            response = catalog_module.table_definition("riesgo_agregado")
+            response = catalog_module.table_definition("operaciones_titular")
 
         self.assertEqual(response["format"], "iceberg")
-        self.assertEqual(response["business_key"], ["codigo_titular", "fproceso"])
+        self.assertEqual(
+            response["business_key"],
+            ["codigo_titular", "fproceso", "codigo_operacion", "entidad"],
+        )
         self.assertEqual(response["partition_columns"], ["fproceso"])
-        self.assertEqual(response["record_size_bytes"], 121)
+        self.assertIsNone(response["record_size_bytes"])
         codigo_titular = next(
             column
             for column in response["columns"]
@@ -150,28 +154,6 @@ class CatalogApiTests(unittest.TestCase):
         self.assertNotIn("domain", fproceso)
         self.assertNotIn("length", fproceso)
 
-    def test_resultado_validaciones_definition_exposes_array_column(self):
-        with patch.object(
-            catalog_module.iceberg_rest_catalog,
-            "list_tables",
-            return_value=["exposed.resultado_validaciones"],
-        ):
-            response = catalog_module.table_definition("resultado_validaciones")
-
-        self.assertEqual(
-            [column["name"] for column in response["columns"]],
-            [
-                "fproceso",
-                "entidad",
-                "codigo_operacion",
-                "codigo_titular",
-                "validaciones_incumplidas",
-            ],
-        )
-        validaciones_incumplidas = response["columns"][4]
-        self.assertEqual(validaciones_incumplidas["type"], "array<string>")
-        self.assertIsNone(response["record_size_bytes"])
-
     def test_unknown_definition_is_not_available(self):
         with (
             patch.object(
@@ -190,12 +172,12 @@ class CatalogApiTests(unittest.TestCase):
             patch.object(
                 catalog_module.iceberg_rest_catalog,
                 "list_tables",
-                return_value=["exposed.riesgo_agregado"],
+                return_value=["exposed.operaciones_titular"],
             ),
             patch.object(catalog_module, "get_table_definition") as get_definition,
             self.assertRaises(HTTPException) as raised,
         ):
-            catalog_module.table_definition("raw.riesgo_agregado")
+            catalog_module.table_definition("raw.operaciones_titular")
 
         self.assertEqual(raised.exception.status_code, 404)
         get_definition.assert_not_called()
@@ -204,9 +186,9 @@ class CatalogApiTests(unittest.TestCase):
         with patch.object(
             catalog_module.iceberg_rest_catalog,
             "list_tables",
-            return_value=["exposed.riesgo_agregado"],
+            return_value=["exposed.operaciones_titular"],
         ):
-            response = catalog_module.table_definition("riesgo_agregado")
+            response = catalog_module.table_definition("operaciones_titular")
 
         self.assertEqual(response["format"], "iceberg")
 

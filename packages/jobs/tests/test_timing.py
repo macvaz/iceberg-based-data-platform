@@ -79,10 +79,11 @@ class ExecutionTimingTests(unittest.TestCase):
 class CommandTimingTests(unittest.TestCase):
     def test_all_spark_job_subcommands_report_execution_time(self):
         commands = (
-            ["create-table", "riesgo_agregado"],
+            ["create-table", "operaciones_titular"],
             ["sync-tables"],
             ["sync_tables"],
-            ["drop-table", "riesgo_agregado"],
+            ["drop-table", "operaciones_titular"],
+            ["drop-tables", "raw"],
             ["truncate", "raw"],
             ["generate-data", "DI001", "--row-count", "1"],
             [
@@ -98,7 +99,6 @@ class CommandTimingTests(unittest.TestCase):
             ["ingest-module-i"],
             ["merge", "DI001"],
             ["validate-modules"],
-            ["aggregate-risk"],
             ["consolidate-risk"],
         )
         for argv in commands:
@@ -173,16 +173,16 @@ class CommandTimingTests(unittest.TestCase):
         self.assertEqual(clock.call_count, 2)
 
     @patch("jobs.timing.perf_counter", side_effect=[10.0, 12.5])
-    @patch("jobs.cli.aggregate_risk", side_effect=RuntimeError("Spark job failed"))
-    def test_failed_job_still_reports_execution_time(self, aggregate, clock):
+    @patch("jobs.cli.consolidate_risk", side_effect=RuntimeError("Spark job failed"))
+    def test_failed_job_still_reports_execution_time(self, consolidate, clock):
         with (
             redirect_stdout(StringIO()) as output,
             self.assertRaisesRegex(RuntimeError, "Spark job failed"),
         ):
-            main(["aggregate-risk"])
+            main(["consolidate-risk"])
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
-        aggregate.assert_called_once()
+        consolidate.assert_called_once()
         self.assertEqual(clock.call_count, 2)
 
     @patch("jobs.timing.perf_counter", side_effect=[10.0, 12.5])

@@ -8,6 +8,7 @@ from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
     _table_definitions_by_namespace,
     consolidate_risk_main,
+    drop_tables_main,
     main,
 )
 
@@ -27,30 +28,9 @@ class EtlCliTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             main(["validate-modules", "formulas.csv"])
 
-    @patch("jobs.cli.aggregate_risk")
-    def test_aggregate_risk_passes_source_and_target_namespaces(self, aggregate_risk):
-        result = main(
-            [
-                "aggregate-risk",
-                "--source-namespace",
-                "staging.exposed",
-                "--target-namespace",
-                "analytics",
-            ]
-        )
-
-        self.assertEqual(result, 0)
-        aggregate_risk.assert_called_once_with(
-            source_namespace="staging.exposed",
-            target_namespace="analytics",
-        )
-
-    @patch("jobs.cli.aggregate_risk")
-    def test_aggregate_risk_defaults_to_exposed_source(self, aggregate_risk):
-        self.assertEqual(main(["aggregate-risk"]), 0)
-        aggregate_risk.assert_called_once_with(
-            source_namespace="exposed", target_namespace="exposed"
-        )
+    def test_aggregate_risk_command_is_not_available(self):
+        with self.assertRaises(SystemExit):
+            main(["aggregate-risk"])
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.get_table_definition")
@@ -96,9 +76,7 @@ class EtlCliTests(unittest.TestCase):
                 ("raw", "DI001"),
                 ("raw", "DI002"),
                 ("raw", "DI003"),
-                ("modeled", "resultado_validaciones"),
-                ("exposed", "riesgo_agregado"),
-                ("exposed", "riesgo_detallado"),
+                ("exposed", "operaciones_titular"),
             },
         )
         for _, definition in definitions:
@@ -167,6 +145,37 @@ class EtlCliTests(unittest.TestCase):
         )
 
     @patch("jobs.cli.SparkCatalog")
+    def test_drop_tables_drops_catalog_tables_in_namespace(
+        self, catalog_type
+    ):
+        catalog_type.return_value.drop_tables.return_value = ("DI001", "DI002")
+        output = StringIO()
+
+        with redirect_stdout(output):
+            result = main(["drop-tables", "raw"])
+
+        self.assertEqual(result, 0)
+        catalog_type.return_value.drop_tables.assert_called_once_with("raw")
+        self.assertIn("Dropped raw.DI001", output.getvalue())
+        self.assertIn("Dropped raw.DI002", output.getvalue())
+
+    def test_drop_tables_requires_namespace(self):
+        with self.assertRaises(SystemExit):
+            main(["drop-tables"])
+
+    @patch("jobs.cli.load_env_file")
+    @patch("jobs.cli.SparkCatalog")
+    def test_standalone_drop_tables_loads_environment_and_drops_namespace_tables(
+        self, catalog_type, load_environment
+    ):
+        catalog_type.return_value.drop_tables.return_value = ()
+
+        self.assertEqual(drop_tables_main(["raw"]), 0)
+
+        load_environment.assert_called_once_with()
+        catalog_type.return_value.drop_tables.assert_called_once_with("raw")
+
+    @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli._table_definitions_by_namespace")
     def test_truncate_only_truncates_definitions_in_requested_namespace(
         self, discover_definitions, catalog_type
@@ -203,7 +212,7 @@ class EtlCliTests(unittest.TestCase):
         result = main(
             [
                 "generate-data",
-                "riesgo_agregado",
+                "operaciones_titular",
                 "--row-count",
                 "250",
                 "--mode",
@@ -216,7 +225,7 @@ class EtlCliTests(unittest.TestCase):
         )
         self.assertEqual(result, 0)
         generate_and_write.assert_called_once_with(
-            "riesgo_agregado",
+            "operaciones_titular",
             row_count=250,
             namespace="modeled",
             mode="overwrite",
@@ -349,11 +358,11 @@ class EtlCliTests(unittest.TestCase):
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):
-        result = main(["merge", "riesgo_agregado", "--seed", "7"])
+        result = main(["merge", "operaciones_titular", "--seed", "7"])
 
         self.assertEqual(result, 0)
         generate_and_merge.assert_called_once_with(
-            "riesgo_agregado",
+            "operaciones_titular",
             namespace="modeled",
             seed=7,
             fproceso=None,
@@ -364,7 +373,7 @@ class EtlCliTests(unittest.TestCase):
         result = main(
             [
                 "merge",
-                "riesgo_agregado",
+                "operaciones_titular",
                 "--namespace",
                 "analytics",
                 "--fproceso",
@@ -374,7 +383,7 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         generate_and_merge.assert_called_once_with(
-            "riesgo_agregado",
+            "operaciones_titular",
             namespace="analytics",
             seed=None,
             fproceso=202604,

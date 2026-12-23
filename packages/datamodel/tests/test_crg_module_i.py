@@ -54,8 +54,8 @@ class FileDefinitionTests(unittest.TestCase):
             {"DI000", "DIB01", "DI001", "DI002", "DI003", "ZI990"},
         )
 
-    def test_file_field_domains_match_riesgo_agregado_domains(self):
-        definition = get_table_definition("riesgo_agregado")
+    def test_file_field_domains_match_detailed_risk_domains(self):
+        definition = get_table_definition("operaciones_titular")
         table_columns = {column.name: column for column in definition.columns}
         risk_fields = [
             field

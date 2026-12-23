@@ -71,5 +71,5 @@ def table_definitions() -> dict[str, list[str]]:
 
 
 @router.get("/catalog/definition", tags=["Catalog"])
-def table_definition(table_name: str = "riesgo_agregado") -> dict[str, Any]:
+def table_definition(table_name: str = "operaciones_titular") -> dict[str, Any]:
     return serialize_table_definition(require_catalog_definition(table_name))

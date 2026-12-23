@@ -36,10 +36,11 @@ dependency.
 
 The `validate-modules` command evaluates the built-in module-level formula CSV
 against its referenced Spark/Iceberg tables and replaces
-`modeled.resultado_validaciones` with one row per failing
+the Parquet dataset at
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/module-level-validations` with one row per failing
 holder or uncovered operation. Each row contains the IDs of the rules violated
 in that month.
-This table is the single source of validation failures. Replacing the batch
+This dataset stores module-level validation failures. Replacing the batch
 removes resolved failures, including when every evaluated record passes.
 Validation execution does not write to either exposed risk table.
 Rules that reference the same table are evaluated in one DataFrame plan. For
@@ -60,7 +61,7 @@ references a relationship declared on a source table's `TableDefinition`.
 Relationship metadata defines the targets, join fields, join type, and
 attribution (`holder` or `operation`); the job generates the join expression at
 runtime and checks formulas against the joined rows. Failures are attributed to
-the relationship's designated owner. The job writes grouped results to Iceberg
+the relationship's designated owner. The job writes grouped results as Parquet
 and does not return detailed result rows to its caller.
 Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
 references use the `raw` namespace.
@@ -87,30 +88,26 @@ can use `run_formulas(spark, path)` with an existing `SparkSession` to persist
 the batch results. `run_validation(spark, id, expression)` remains a lower-level
 single-rule evaluator that returns a Spark DataFrame for internal use and tests.
 
-Module I ingestion writes valid records to `raw` and record-level rejections
-only to files under `staging/output/`, preserving each rejected source line with
-an `R` suffix. It does not write to `modeled.resultado_validaciones` or
-`exposed.riesgo_detallado`, so rejected records do not need usable diagnostic
+Module I ingestion writes valid records to `raw`, copies rejected original lines
+to `staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
+These record-level copies are text, not Parquet, and are separate from the
+module-level validation-results dataset. Ingestion does not write to
+`exposed.operaciones_titular`, so rejected records do not need usable diagnostic
 business keys.
 
 After ingestion and module validation, run
-`uv run --package jobs consolidate-risk` to populate the detailed risk amounts.
-Consolidation reads `modeled.resultado_validaciones` directly and excludes an
+`uv run --package jobs consolidate-risk` to populate validated operation/holder
+risk amounts.
+Consolidation reads the module-level validation-results dataset directly and excludes an
 operation with any outstanding validation IDs together with its related holders.
-`exposed.riesgo_detallado` contains only validated risk amounts, not validation IDs
+`exposed.operaciones_titular` contains only validated risk amounts, not validation IDs
 or diagnostic rows. Reprocessing replaces complete evaluated operations, removing
 stale amounts when an operation fails. Other operations remain independent,
 including matching operation codes in different entities or reporting periods.
 
-Then run `uv run --package jobs jobs aggregate-risk` to sum validated
-`exposed.riesgo_detallado` amounts by holder, period, and risk dimensions into
-`exposed.riesgo_agregado`. Aggregation does not read raw tables or validation
-results. It replaces existing aggregate groups, including removing groups that
-lost their last valid detailed row.
-
 ### Existing catalogs
 
 `sync-tables` creates missing tables but does not migrate existing Iceberg schemas.
-Before rebuilding an existing `exposed.riesgo_detallado`, migrate it to the current
+Before rebuilding an existing `exposed.operaciones_titular`, migrate it to the current
 YAML definition: remove the legacy `validaciones_incumplidas` column and diagnostic
 rows, and align required fields. No catalog migration is performed automatically.

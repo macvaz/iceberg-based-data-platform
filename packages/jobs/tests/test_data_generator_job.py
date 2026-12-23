@@ -14,11 +14,11 @@ from jobs.data_generator import generate_and_merge, generate_and_write
 class DataGeneratorJobTests(unittest.TestCase):
     def test_partitioned_table_requires_fproceso(self):
         with self.assertRaisesRegex(ValueError, "fproceso value is required"):
-            generate_and_write("riesgo_agregado", row_count=10)
+            generate_and_write("operaciones_titular", row_count=10)
 
     def test_partitioned_table_validates_fproceso_format(self):
         with self.assertRaisesRegex(ValueError, "YYYYMM"):
-            generate_and_write("riesgo_agregado", row_count=10, fproceso=202613)
+            generate_and_write("operaciones_titular", row_count=10, fproceso=202613)
 
     @patch("jobs.data_generator.job.generate_dataframe")
     @patch("jobs.data_generator.job.SparkCatalog")
@@ -32,7 +32,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         catalog.write.return_value = "written"
 
         result = generate_and_write(
-            "riesgo_agregado",
+            "operaciones_titular",
             row_count=20,
             namespace="modeled",
             mode="overwrite",
@@ -53,7 +53,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         )
         self.assertEqual(generate_dataframe.call_args.kwargs["seed"], 7)
         catalog.write.assert_called_once_with(
-            "riesgo_agregado", "modeled", dataframe, mode="overwrite"
+            "operaciones_titular", "modeled", dataframe, mode="overwrite"
         )
 
     @patch("jobs.data_generator.job.merge_dataframe")
@@ -62,7 +62,7 @@ class DataGeneratorJobTests(unittest.TestCase):
     def test_generates_1000_rows_with_default_holder_and_merges(
         self, catalog_type, generate_dataframe, merge_dataframe
     ):
-        definition = get_table_definition("riesgo_agregado")
+        definition = get_table_definition("operaciones_titular")
         session = Mock()
         dataframe = Mock()
         generate_dataframe.return_value = dataframe
@@ -70,13 +70,13 @@ class DataGeneratorJobTests(unittest.TestCase):
             "jobs.data_generator.job.get_table_definition",
             return_value=definition,
         ):
-            result = generate_and_merge("riesgo_agregado", seed=11, spark=session)
+            result = generate_and_merge("operaciones_titular", seed=11, spark=session)
 
         self.assertEqual(result, merge_dataframe.return_value)
         catalog_type.assert_called_once_with(session)
         self.assertEqual(
             definition.business_key,
-            (IDENTIFICADOR_TITULAR, FPROCESO),
+            (IDENTIFICADOR_TITULAR, FPROCESO, "codigo_operacion", "entidad"),
         )
         generate_dataframe.assert_called_once_with(
             session,

@@ -1,4 +1,4 @@
-name: DI001
+name: di001
 description: Registro de datos de los riesgos directos e indirectos de las entidades de crédito que operen en régimen de libre prestación de servicios y de los prestamistas inmobiliarios.
 business_key: [codigo_entidad, proceso, codigo_operacion]
 partition_columns: []

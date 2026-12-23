@@ -7,7 +7,10 @@ from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.ingestion import ingest_module_i
-from jobs.ingestion.module_i import _output_path, _spark_read_path
+from jobs.ingestion.module_i import (
+    _record_level_validation_path,
+    _spark_read_path,
+)
 from pyspark.sql import SparkSession
 
 MODULE_I_FIELDS = get_module_definition("module_i").fields
@@ -50,10 +53,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             "s3a://lakehouse/staging/module_i.txt",
         )
         self.assertEqual(
-            _output_path(
+            _record_level_validation_path(
                 "s3://lakehouse/staging/input/entidad/0049/modulo/i/module_i.txt"
             ),
-            "s3a://lakehouse/staging/output/entidad/0049/modulo/i/module_i.txt",
+            "s3a://lakehouse/staging/temp/entity/0049/module/i/"
+            "record-level-validations",
         )
 
     def _module_i_file(self, directory):
@@ -156,9 +160,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(written["DI002"]["proceso"], 202603)
             self.assertEqual(written["DI002"]["codigo_titular_riesgo"], "ES12345678A")
             self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
-            self.assertEqual(self.spark.read.text(_output_path(str(source))).count(), 0)
+            self.assertEqual(
+                self.spark.read.text(_record_level_validation_path(str(source))).count(), 0
+            )
 
-    def test_routes_invalid_detail_records_to_output(self):
+    def test_copies_invalid_detail_records_to_temp(self):
         with tempfile.TemporaryDirectory() as directory:
             source = self._module_i_file(directory)
             source_lines = source.read_text(encoding="utf-8").splitlines()
@@ -189,22 +195,15 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertTrue(
                 all(call.args[2].count() == 1 for call in write.call_args_list)
             )
-            output_lines = [
-                row.value
-                for row in self.spark.read.text(
-                    str(
-                        Path(directory)
-                        / "staging"
-                        / "output"
-                        / "entidad"
-                        / "0049"
-                        / "modulo"
-                        / "i"
-                        / "module_i.txt"
-                    )
-                ).collect()
-            ]
-            self.assertEqual(output_lines, [f"{invalid_line}R"])
+            self.assertEqual(
+                [
+                    row.value
+                    for row in self.spark.read.text(
+                        _record_level_validation_path(str(source))
+                    ).collect()
+                ],
+                [invalid_line],
+            )
 
     def test_rejects_unrecognized_or_wrong_length_lines(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -217,7 +216,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                     spark=self.spark,
                 )
 
-    def test_rejected_operation_is_only_written_to_output(self):
+    def test_rejected_operation_is_copied_to_temp(self):
         with tempfile.TemporaryDirectory() as directory:
             source = self._module_i_file(directory)
             source_lines = source.read_text(encoding="utf-8").splitlines()
@@ -244,12 +243,14 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(
                 [
                     row.value
-                    for row in self.spark.read.text(_output_path(str(source))).collect()
+                    for row in self.spark.read.text(
+                        _record_level_validation_path(str(source))
+                    ).collect()
                 ],
-                [f"{source_lines[1]}R"],
+                [source_lines[1]],
             )
 
-    def test_rejects_records_without_diagnostic_keys_to_output(self):
+    def test_rejects_records_without_diagnostic_keys_to_temp(self):
         with tempfile.TemporaryDirectory() as directory:
             source = self._module_i_file(directory)
             source_lines = source.read_text(encoding="utf-8").splitlines()
@@ -278,9 +279,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(
                 [
                     row.value
-                    for row in self.spark.read.text(_output_path(str(source))).collect()
+                    for row in self.spark.read.text(
+                        _record_level_validation_path(str(source))
+                    ).collect()
                 ],
-                [f"{invalid_line}R"],
+                [invalid_line],
             )
 
     def test_requires_one_header_and_trailer(self):
