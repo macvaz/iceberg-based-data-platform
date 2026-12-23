@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from .routes.catalog import router as catalog_router
 from .routes.queries import duckdb_query
 from .routes.queries import router as queries_router
+from .routes.reports import router as reports_router
 
 
 @asynccontextmanager
@@ -23,8 +24,11 @@ async def lifespan(_: FastAPI):
 
 
 api = FastAPI(
-    title="Iceberg Catalog and Query API",
-    description="List existing Iceberg catalog tables and query Iceberg tables.",
+    title="Iceberg Catalog, Query, and Reports API",
+    description=(
+        "List Iceberg catalog tables, query Iceberg tables, and generate holder "
+        "risk reports."
+    ),
     version="0.1.0",
     lifespan=lifespan,
     openapi_tags=[
@@ -33,6 +37,7 @@ api = FastAPI(
             "description": "List tables currently present in the Iceberg catalog.",
         },
         {"name": "Queries", "description": "Query Iceberg catalog tables."},
+        {"name": "Reports", "description": "Generate holder risk reports."},
         {"name": "Health", "description": "Service health."},
     ],
 )
@@ -45,6 +50,7 @@ def health() -> dict[str, Any]:
 
 api.include_router(catalog_router)
 api.include_router(queries_router)
+api.include_router(reports_router)
 
 
 def main() -> None:

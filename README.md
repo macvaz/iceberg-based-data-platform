@@ -532,6 +532,17 @@ declared length for this estimate.
 |---|---|
 | `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `holder_id`; `values` defaults to `ESO12600332`. |
 
+#### Reports
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /reports?titular=...&fproceso=...&type=detailed` | Return all operation rows for the holder and reporting period. |
+| `GET /reports?titular=...&fproceso=...&type=aggregated` | Sum the eight risk amount columns grouped by holder, period, and risk dimensions. |
+
+The report response includes the selected columns, rows, execution time, and
+row/column counts. The `type` parameter accepts `detailed` or `aggregated`.
+`titular` defaults to `ESO12600332` and `fproceso` defaults to `202609`.
+
 ### 6.5 Working with local S3 server
 
 Start the local SeaweedFS and API containers, load host credentials and endpoint settings, and provision the catalog bucket:

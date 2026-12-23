@@ -10,18 +10,31 @@ iceberg_catalog_module = importlib.import_module("api.services.iceberg_catalog")
 
 
 class CatalogApiTests(unittest.TestCase):
-    def test_openapi_exposes_only_catalog_query_and_health_routes(self):
+    def test_openapi_exposes_catalog_query_report_and_health_routes(self):
         openapi = api_module.api.openapi()
         paths = openapi["paths"]
 
         self.assertEqual(
             [tag["name"] for tag in openapi["tags"]],
-            ["Catalog", "Queries", "Health"],
+            ["Catalog", "Queries", "Reports", "Health"],
         )
         self.assertEqual(paths["/health"]["get"]["tags"], ["Health"])
         self.assertEqual(paths["/catalog"]["get"]["tags"], ["Catalog"])
         self.assertEqual(paths["/catalog/definition"]["get"]["tags"], ["Catalog"])
         self.assertEqual(paths["/tables/query"]["get"]["tags"], ["Queries"])
+        self.assertEqual(paths["/reports"]["get"]["tags"], ["Reports"])
+        report_parameters = {
+            parameter["name"]: parameter
+            for parameter in paths["/reports"]["get"]["parameters"]
+        }
+        self.assertEqual(
+            set(report_parameters), {"titular", "fproceso", "type"}
+        )
+        self.assertEqual(report_parameters["titular"]["schema"]["default"], "ESO12600332")
+        self.assertEqual(report_parameters["fproceso"]["schema"]["default"], 202609)
+        self.assertEqual(
+            report_parameters["type"]["schema"]["enum"], ["detailed", "aggregated"]
+        )
         self.assertEqual(
             paths["/catalog/definition"]["get"]["parameters"][0]["schema"]["default"],
             "operaciones_titular",

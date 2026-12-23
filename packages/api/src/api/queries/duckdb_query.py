@@ -10,6 +10,30 @@ from typing import Any
 import duckdb
 from commons.env import get_s3_storage_options, load_env_file
 
+_REPORT_RISK_KEYS = (
+    "tipo_producto",
+    "naturaleza_intervencion",
+    "relacion_solidaria_colectiva",
+    "numero_participantes",
+    "moneda",
+    "plazo_residual",
+    "tipo_garantia_real_principal",
+    "cobertura_garantia_real",
+    "tipo_garantia_personal_principal",
+    "cobertura_garantia_personal",
+    "situacion_operacion",
+)
+_REPORT_AMOUNT_COLUMNS = (
+    "riesgo_directo_dispuesto_total",
+    "riesgo_directo_dispuesto_vencido",
+    "riesgo_directo_intereses_demora_dispuesto",
+    "riesgo_directo_no_dispuesto",
+    "riesgo_indirecto_dispuesto_total",
+    "riesgo_indirecto_dispuesto_vencido",
+    "riesgo_indirecto_intereses_demora_dispuesto",
+    "riesgo_indirecto_no_dispuesto",
+)
+
 
 class DuckDBQuery:
     """Execute table queries with DuckDB."""
@@ -117,6 +141,46 @@ class DuckDBQuery:
 
             started_at = time.perf_counter()
             result = connection.execute(sql, parameters)
+            columns = [column[0] for column in result.description]
+            rows = result.fetchall()
+            elapsed = time.perf_counter() - started_at
+            return rows, columns, elapsed
+
+    def query_report(
+        self, fproceso: int, codigo_titular: str, report_type: str
+    ) -> tuple[list[tuple[Any, ...]], list[str], float]:
+        """Query detailed holder rows or aggregate them by risk dimensions."""
+        if report_type not in {"detailed", "aggregated"}:
+            raise ValueError("report_type must be 'detailed' or 'aggregated'")
+
+        table = (
+            'iceberg_catalog."exposed"."operaciones_titular"'
+        )
+        if report_type == "detailed":
+            sql = (
+                f"SELECT * FROM {table} "
+                'WHERE "fproceso" = ? AND "codigo_titular" = ?'
+            )
+        else:
+            group_columns = ("fproceso", "codigo_titular", *_REPORT_RISK_KEYS)
+            projection = ", ".join(
+                self.quote_identifier(column) for column in group_columns
+            )
+            amounts = ", ".join(
+                f"SUM({self.quote_identifier(column)}) "
+                f"AS {self.quote_identifier(column)}"
+                for column in _REPORT_AMOUNT_COLUMNS
+            )
+            sql = (
+                f"SELECT {projection}, {amounts} FROM {table} "
+                'WHERE "fproceso" = ? AND "codigo_titular" = ? '
+                f"GROUP BY {projection}"
+            )
+
+        with self._connection_lock:
+            connection = self._get_connection()
+            started_at = time.perf_counter()
+            result = connection.execute(sql, [fproceso, codigo_titular])
             columns = [column[0] for column in result.description]
             rows = result.fetchall()
             elapsed = time.perf_counter() - started_at
