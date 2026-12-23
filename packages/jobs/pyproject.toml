@@ -13,7 +13,7 @@ dependencies = [
 
 [project.scripts]
 jobs = "jobs.cli:main"
-consolidate-risk = "jobs.cli:consolidate_risk_main"
+consolidate = "jobs.cli:consolidate_risk_main"
 drop-tables = "jobs.cli:drop_tables_main"
 
 [build-system]

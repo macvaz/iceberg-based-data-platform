@@ -85,7 +85,7 @@ def ingest_module_i(
         counts[record_type] = frame.count()
         if counts[record_type]:
             destination.write(
-                record_type,
+                record_type.lower(),
                 namespace,
                 frame.drop(_SOURCE_LINE_COLUMN),
                 mode=mode,
@@ -152,7 +152,7 @@ def _parse_record(
             }
         )
 
-    definition = get_table_definition(record_type)
+    definition = get_table_definition(record_type.lower())
     return frame.select(
         F.col("value").alias(_SOURCE_LINE_COLUMN),
         *(expressions[column.name].alias(column.name) for column in definition.columns),

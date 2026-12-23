@@ -204,7 +204,7 @@ s3://lakehouse/lab/parquet/operaciones_titular.parquet
 ```
 
 The Parquet upload is optional; operation/holder-risk consolidation writes
-Iceberg data to `exposed.operaciones_titular` through `consolidate-risk`.
+Iceberg data to `exposed.operaciones_titular` through `consolidate`.
 
 Generate a CRG Module I fixed-width file directly in the same staging prefix
 with Spark:

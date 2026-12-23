@@ -181,9 +181,9 @@ s3://lakehouse/
 │   ├── exposed/
 │   │   └── operaciones_titular/
 │   └── raw/
-│       ├── DI001/
-│       ├── DI002/
-│       └── DI003/
+│       ├── di001/
+│       ├── di002/
+│       └── di003/
 ├── staging/                 # Module files and validation results
 │   ├── input/entidad/<entity>/modulo/<module>/
 │   └── temp/
@@ -194,7 +194,7 @@ s3://lakehouse/
 ```
 
 The supported catalog tables are `exposed.operaciones_titular`,
-`raw.DI001`, `raw.DI002`, and `raw.DI003`.
+`raw.di001`, `raw.di002`, and `raw.di003`.
 The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
 ingestion files and the validation-results dataset, while `lab/` holds temporary
 experimental and benchmark data. Neither prefix contains catalog-managed tables.
@@ -227,7 +227,7 @@ overwritten module-level validation-results Parquet dataset.
     Ingest(("Ingestion<br/> ETL"))
 
     subgraph Raw["RAW · Iceberg"]
-        DI["DI001 <br />DI002 <br /> DI003"]
+        DI["di001 <br />di002 <br /> di003"]
     end
 
     Consolidate(("Consolidation <br>ETL"))
@@ -492,8 +492,8 @@ Spark session startup, but excluding `uv` setup and Python import time.
 # Catalog
 uv run --package jobs jobs sync_tables
 uv run --package jobs jobs truncate <namespace>
-uv run --package jobs jobs drop-table operaciones_titular --namespace exposed
-uv run --package jobs jobs drop-tables <namespace>  # drops tables and their data
+uv run --package jobs jobs drop-table <table> --namespace <namespace>
+uv run --package jobs jobs drop-tables <namespace> 
 
 # Generating mocked fixed-width files
 uv run --package jobs jobs generate-fixed-width \
@@ -502,21 +502,9 @@ uv run --package jobs jobs generate-fixed-width \
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest
 
-# Detailed risk ETL (inclusing module and system validations)
-# Consolidates in exposed.operaciones_titular
-uv run --package jobs consolidate-risk
+# Consolidates operations in exposed.operaciones_titular
+uv run --package jobs consolidate
 ```
-
-The Parquet dataset at `staging/temp/module-level-validations/` stores module-level
-validation failures. Module I record-level failures are also copied as original
-text lines under `staging/temp/entity/<entity>/module/<module>/record-level-validations/`;
-these copies are not read by consolidation. Consolidation reads the module-level
-dataset alongside `raw`, excludes rejected operations and all their related
-holders, and writes only validated risk amounts to `exposed.operaciones_titular`;
-this table has no validation IDs or diagnostic rows.
-Direct and indirect amounts stay with their respective holders, without
-cross-multiplying holders. Reprocessing replaces evaluated operations, including
-removing earlier amounts when an operation becomes invalid.
 
 ### 6.4 Using REST endpoints
 

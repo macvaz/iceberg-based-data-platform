@@ -109,7 +109,7 @@ class ValidationRunnerTests(unittest.TestCase):
             ["proceso", "codigo_titular_riesgo", "amount"],
         )
         with patch.object(self.spark, "table", return_value=dataframe):
-            result = run_validation(self.spark, "RULE-1", "T(DI002).amount > 0")
+            result = run_validation(self.spark, "RULE-1", "T(di002).amount > 0")
 
         self.assertEqual(
             [
@@ -162,9 +162,9 @@ class ValidationRunnerTests(unittest.TestCase):
             ],
         )
         tables = {
-            "`iceberg_catalog`.`raw`.`DI001`": di001,
-            "`iceberg_catalog`.`raw`.`DI002`": di002,
-            "`iceberg_catalog`.`raw`.`DI003`": di003,
+            "`iceberg_catalog`.`raw`.`di001`": di001,
+            "`iceberg_catalog`.`raw`.`di002`": di002,
+            "`iceberg_catalog`.`raw`.`di003`": di003,
         }
         with patch.object(
             self.spark, "table", side_effect=lambda identifier: tables[identifier]
@@ -172,7 +172,7 @@ class ValidationRunnerTests(unittest.TestCase):
             result = run_validation(
                 self.spark,
                 "AR002",
-                "T(DI001).tipo_producto IN ('V19', 'V24')",
+                "T(di001).tipo_producto IN ('V19', 'V24')",
             )
 
         self.assertEqual(
@@ -211,11 +211,11 @@ class ValidationRunnerTests(unittest.TestCase):
             ["codigo_entidad", "proceso", "codigo_operacion"],
         )
         tables = {
-            "`iceberg_catalog`.`raw`.`DI002`": di002,
-            "`iceberg_catalog`.`raw`.`DI001`": di001,
+            "`iceberg_catalog`.`raw`.`di002`": di002,
+            "`iceberg_catalog`.`raw`.`di001`": di001,
         }
         expression = (
-            "WITH d AS T(DI002), o AS T(DI001) "
+            "WITH d AS T(di002), o AS T(di001) "
             "LEFT JOIN o ON d.codigo_entidad = o.codigo_entidad "
             "AND d.proceso = o.proceso "
             "AND d.codigo_operacion = o.codigo_operacion "
@@ -252,7 +252,7 @@ class ValidationRunnerTests(unittest.TestCase):
             result = run_validation(
                 self.spark,
                 "AR014",
-                "T(DI002).codigo_titular_riesgo RLIKE "
+                "T(di002).codigo_titular_riesgo RLIKE "
                 "'^(ES[0-9]{8}[A-Z]|ES[A-Z][0-9]{8}|US[0-9]{9})$'",
             )
 
@@ -458,9 +458,9 @@ class ValidationRunnerTests(unittest.TestCase):
             ],
         )
         tables = {
-            "`iceberg_catalog`.`raw`.`DI001`": di001,
-            "`iceberg_catalog`.`raw`.`DI002`": di002,
-            "`iceberg_catalog`.`raw`.`DI003`": di003,
+            "`iceberg_catalog`.`raw`.`di001`": di001,
+            "`iceberg_catalog`.`raw`.`di002`": di002,
+            "`iceberg_catalog`.`raw`.`di003`": di003,
         }
         with (
             patch.object(

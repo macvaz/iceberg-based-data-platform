@@ -54,7 +54,7 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(
             main(
                 [
-                    "consolidate-risk",
+                    "consolidate",
                     "--source-namespace",
                     "staging.raw",
                     "--target-namespace",
@@ -73,9 +73,9 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(
             {(namespace, definition.name) for namespace, definition in definitions},
             {
-                ("raw", "DI001"),
-                ("raw", "DI002"),
-                ("raw", "DI003"),
+                ("raw", "di001"),
+                ("raw", "di002"),
+                ("raw", "di003"),
                 ("exposed", "operaciones_titular"),
             },
         )
@@ -96,7 +96,7 @@ class EtlCliTests(unittest.TestCase):
     @patch(
         "jobs.cli.sys.argv",
         [
-            "consolidate-risk",
+            "consolidate",
             "--source-namespace",
             "staging.raw",
             "--target-namespace",
@@ -116,24 +116,24 @@ class EtlCliTests(unittest.TestCase):
         self, discover_definitions, catalog_type
     ):
         existing = Mock(name="existing")
-        existing.name = "DI001"
+        existing.name = "di001"
         missing = Mock(name="missing")
-        missing.name = "DI002"
+        missing.name = "di002"
         discover_definitions.return_value = (("raw", existing), ("raw", missing))
         catalog = catalog_type.return_value
         catalog.table_exists.side_effect = (True, False)
-        catalog.create_table.return_value = "s3://bucket/DI002"
+        catalog.create_table.return_value = "s3://bucket/di002"
         output = StringIO()
 
         with redirect_stdout(output):
             result = main(["sync_tables"])
 
         self.assertEqual(result, 0)
-        catalog.table_exists.assert_any_call("DI001", "raw")
-        catalog.table_exists.assert_any_call("DI002", "raw")
+        catalog.table_exists.assert_any_call("di001", "raw")
+        catalog.table_exists.assert_any_call("di002", "raw")
         catalog.create_table.assert_called_once_with(missing, "raw")
-        self.assertIn("raw.DI001 already exists; skipping", output.getvalue())
-        self.assertIn("Created raw.DI002 at s3://bucket/DI002", output.getvalue())
+        self.assertIn("raw.di001 already exists; skipping", output.getvalue())
+        self.assertIn("Created raw.di002 at s3://bucket/di002", output.getvalue())
 
     @patch("jobs.cli.SparkCatalog")
     def test_drop_table_uses_default_namespace(self, catalog_type):
@@ -148,7 +148,7 @@ class EtlCliTests(unittest.TestCase):
     def test_drop_tables_drops_catalog_tables_in_namespace(
         self, catalog_type
     ):
-        catalog_type.return_value.drop_tables.return_value = ("DI001", "DI002")
+        catalog_type.return_value.drop_tables.return_value = ("di001", "di002")
         output = StringIO()
 
         with redirect_stdout(output):
@@ -156,8 +156,8 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         catalog_type.return_value.drop_tables.assert_called_once_with("raw")
-        self.assertIn("Dropped raw.DI001", output.getvalue())
-        self.assertIn("Dropped raw.DI002", output.getvalue())
+        self.assertIn("Dropped raw.di001", output.getvalue())
+        self.assertIn("Dropped raw.di002", output.getvalue())
 
     def test_drop_tables_requires_namespace(self):
         with self.assertRaises(SystemExit):
@@ -181,7 +181,7 @@ class EtlCliTests(unittest.TestCase):
         self, discover_definitions, catalog_type
     ):
         raw_definition = Mock()
-        raw_definition.name = "DI001"
+        raw_definition.name = "di001"
         modeled_definition = Mock()
         modeled_definition.name = "result"
         discover_definitions.return_value = (
@@ -194,9 +194,9 @@ class EtlCliTests(unittest.TestCase):
             result = main(["truncate", "raw"])
 
         self.assertEqual(result, 0)
-        catalog_type.return_value.truncate_table.assert_called_once_with("DI001", "raw")
+        catalog_type.return_value.truncate_table.assert_called_once_with("di001", "raw")
         self.assertIn(
-            "Truncated and cleaned data files for raw.DI001", output.getvalue()
+            "Truncated and cleaned data files for raw.di001", output.getvalue()
         )
 
     def test_truncate_requires_namespace(self):

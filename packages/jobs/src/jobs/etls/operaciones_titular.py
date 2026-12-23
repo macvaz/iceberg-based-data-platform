@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from datamodel.tables.registry import get_table_definition
+from pyspark.errors import AnalysisException
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -46,6 +47,11 @@ _DIMENSIONS = (
     ("situacion_operacion", "operation", "situacion_operacion"),
 )
 
+_VALIDATIONS_SCHEMA = (
+    "fproceso INT, entidad STRING, codigo_operacion STRING, "
+    "codigo_titular STRING, validaciones_incumplidas ARRAY<STRING>"
+)
+
 
 def _table_identifier(namespace: str, table_name: str) -> str:
     """Return a quoted identifier for a table in the configured Spark catalog."""
@@ -53,6 +59,19 @@ def _table_identifier(namespace: str, table_name: str) -> str:
         f"`{part.replace('`', '``')}`" for part in namespace.split(".")
     )
     return f"`{SPARK_CATALOG}`.{quoted_namespace}.`{table_name.replace('`', '``')}`"
+
+
+def _read_validations(spark: SparkSession, path: str) -> DataFrame:
+    """Read staged validation failures, treating a never-created dataset as empty."""
+    try:
+        validations = spark.read.parquet(path)
+        # Spark Connect can defer path/schema resolution until the DataFrame is used.
+        _schema = validations.schema
+        return validations
+    except AnalysisException as error:
+        if error.getCondition() != "PATH_NOT_FOUND":
+            raise
+        return spark.createDataFrame([], _VALIDATIONS_SCHEMA)
 
 
 def _holder_risk(di002: DataFrame, di003: DataFrame) -> DataFrame:
@@ -132,11 +151,11 @@ def consolidate_risk(
     session = spark or SparkCatalog().spark
     di001, di002, di003 = (
         session.table(_table_identifier(source_namespace, name))
-        for name in ("DI001", "DI002", "DI003")
+        for name in ("di001", "di002", "di003")
     )
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
-    validations = session.read.parquet(
-        f"s3a://{bucket}/staging/temp/module-level-validations"
+    validations = _read_validations(
+        session, f"s3a://{bucket}/staging/temp/module-level-validations"
     )
     valid = build_operaciones_titular_dataframe(di001, di002, di003, validations)
     # Replace complete evaluated operations, including those with no valid output.

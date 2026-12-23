@@ -21,9 +21,9 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             [definition.name for definition in definitions],
             [
                 "operaciones_titular",
-                "DI001",
-                "DI002",
-                "DI003",
+                "di001",
+                "di002",
+                "di003",
             ],
         )
         self.assertTrue(
@@ -41,9 +41,9 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             [(namespace, definition.name) for namespace, definition in namespaced],
             [
                 ("exposed", "operaciones_titular"),
-                ("raw", "DI001"),
-                ("raw", "DI002"),
-                ("raw", "DI003"),
+                ("raw", "di001"),
+                ("raw", "di002"),
+                ("raw", "di003"),
             ],
         )
         for _, definition in namespaced:
@@ -66,7 +66,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         )
 
     def test_di_definitions_are_registered(self):
-        for name in ("DI001", "DI002", "DI003"):
+        for name in ("di001", "di002", "di003"):
             with self.subTest(name=name):
                 definition = datamodel_module.get_table_definition(name)
                 self.assertEqual(definition.name, name)
@@ -95,8 +95,8 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             )
 
     def test_raw_relationships_reuse_operation_business_key(self):
-        operation_key = datamodel_module.get_table_definition("DI001").business_key
-        for table_name in ("DI001", "DI002", "DI003"):
+        operation_key = datamodel_module.get_table_definition("di001").business_key
+        for table_name in ("di001", "di002", "di003"):
             definition = datamodel_module.get_table_definition(table_name)
             with self.subTest(table=table_name):
                 self.assertEqual(
@@ -112,7 +112,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             "codigo_titular_riesgo",
         )
 
-        for table_name in ("DI002", "DI003"):
+        for table_name in ("di002", "di003"):
             with self.subTest(table=table_name):
                 self.assertEqual(
                     datamodel_module.get_table_definition(table_name).business_key,

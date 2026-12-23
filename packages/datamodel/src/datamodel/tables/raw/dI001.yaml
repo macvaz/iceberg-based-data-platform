@@ -26,5 +26,5 @@ relationships:
   - id: operation_has_holder
     attribution: operation
     targets:
-      - {table: DI002, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
-      - {table: DI003, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
+      - {table: di002, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
+      - {table: di003, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}

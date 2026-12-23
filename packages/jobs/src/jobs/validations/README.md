@@ -65,16 +65,16 @@ the relationship's designated owner. The job writes grouped results as Parquet
 and does not return detailed result rows to its caller.
 Tables are read from the configured `iceberg_catalog` Iceberg catalog; unqualified table
 references use the `raw` namespace.
-The module-level formulas target `DI001`, `DI002`, and `DI003`. `DI002` and
-`DI003` provide `proceso` and `codigo_titular_riesgo`, which are written as
-`fproceso` and `codigo_titular` in the results. `DI001` is operation-level and
+The module-level formulas target `di001`, `di002`, and `di003`. `di002` and
+`di003` provide `proceso` and `codigo_titular_riesgo`, which are written as
+`fproceso` and `codigo_titular` in the results. `di001` is operation-level and
 has no holder field. The Module I `ML003` relations enforce coverage in both
 directions by matching `codigo_entidad`, `proceso`, and `codigo_operacion`:
-orphan `DI002`/`DI003` rows are attributed to their holders, while uncovered
-`DI001` operations are attributed at operation grain when neither holder table
+orphan `di002`/`di003` rows are attributed to their holders, while uncovered
+`di001` operations are attributed at operation grain when neither holder table
 has a match. Such results have `codigo_operacion` populated and
 `codigo_titular` set to `NULL`; operation keys are not encoded as fake holder
-identifiers. `DI002` or `DI003` coverage is sufficient. A validation ID may
+identifiers. `di002` or `di003` coverage is sufficient. A validation ID may
 appear on multiple relations to express one rule across record types.
 Module-level formulas have `MODULE_ID` `I`.
 For local runs, set `SPARK_LOCAL_CORES` to limit Spark's worker threads (for
@@ -96,7 +96,7 @@ module-level validation-results dataset. Ingestion does not write to
 business keys.
 
 After ingestion and module validation, run
-`uv run --package jobs consolidate-risk` to populate validated operation/holder
+`uv run --package jobs consolidate` to populate validated operation/holder
 risk amounts.
 Consolidation reads the module-level validation-results dataset directly and excludes an
 operation with any outstanding validation IDs together with its related holders.

@@ -24,11 +24,11 @@ class RecordLevelValidationTests(unittest.TestCase):
         )
         valid, failed = split_record_level(
             frame,
-            "DI002",
+            "di002",
             [
-                ("RL001", "T(DI002).amount > 0"),
-                ("RL002", "T(DI002).amount > 2"),
-                ("OTHER", "T(DI003).amount > 0"),
+                ("RL001", "T(di002).amount > 0"),
+                ("RL002", "T(di002).amount > 2"),
+                ("OTHER", "T(di003).amount > 0"),
             ],
         )
         self.assertEqual([row.id for row in valid.collect()], [1])
@@ -40,7 +40,7 @@ class RecordLevelValidationTests(unittest.TestCase):
 
     def test_record_type_without_rules_has_no_failures(self):
         frame = self.spark.createDataFrame([(1,)], ["id"])
-        valid, failed = split_record_level(frame, "DI001", [])
+        valid, failed = split_record_level(frame, "di001", [])
         self.assertEqual(valid.count(), 1)
         self.assertEqual(failed.count(), 0)
         self.assertIn("validaciones_incumplidas", failed.columns)

@@ -25,4 +25,4 @@ relationships:
   - id: indirect
     attribution: holder
     targets:
-      - {table: DI001, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}
+      - {table: di001, join_fields: [codigo_entidad, proceso, codigo_operacion], join_type: left}

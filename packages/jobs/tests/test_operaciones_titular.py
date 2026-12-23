@@ -6,6 +6,7 @@ from jobs.etls.operaciones_titular import (
     build_operaciones_titular_dataframe,
     consolidate_risk,
 )
+from pyspark.errors import AnalysisException
 from pyspark.sql import SparkSession
 
 
@@ -119,9 +120,9 @@ class OperacionesTitularTests(unittest.TestCase):
 
     def test_consolidation_reads_staged_failures_and_writes_only_valid_risk(self):
         tables = {
-            "`iceberg_catalog`.`raw`.`DI001`": self.operations,
-            "`iceberg_catalog`.`raw`.`DI002`": self.direct,
-            "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
+            "`iceberg_catalog`.`raw`.`di001`": self.operations,
+            "`iceberg_catalog`.`raw`.`di002`": self.direct,
+            "`iceberg_catalog`.`raw`.`di003`": self.indirect,
         }
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
@@ -164,6 +165,38 @@ class OperacionesTitularTests(unittest.TestCase):
         self.assertEqual(merge.call_args.args[1].name, "operaciones_titular")
         self.assertEqual(merge.call_args.args[2], "exposed")
 
+    def test_consolidation_accepts_missing_validation_dataset(self):
+        tables = {
+            "`iceberg_catalog`.`raw`.`di001`": self.operations,
+            "`iceberg_catalog`.`raw`.`di002`": self.direct,
+            "`iceberg_catalog`.`raw`.`di003`": self.indirect,
+        }
+        missing_path = AnalysisException(
+            "Path does not exist",
+            errorClass="PATH_NOT_FOUND",
+            messageParameters={
+                "path": "s3a://lakehouse/staging/temp/module-level-validations"
+            },
+        )
+        with (
+            patch.object(self.spark, "table", side_effect=tables.__getitem__),
+            patch.object(type(self.spark.read), "parquet", side_effect=missing_path),
+            patch("jobs.etls.operaciones_titular.merge_dataframe") as merge,
+        ):
+            consolidate_risk(spark=self.spark)
+            merged = merge.call_args.args[0].collect()
+            replace_keys = merge.call_args.kwargs["replace_keys"].collect()
+
+        self.assertEqual(len(merged), 8)
+        self.assertTrue(
+            any(
+                (row.fproceso, row.entidad, row.codigo_operacion)
+                == (202603, "E1", "BAD")
+                for row in merged
+            )
+        )
+        self.assertEqual(len(replace_keys), 5)
+
     def test_corrected_operations_return_without_clearing_mirrored_ids(self):
         rows = build_operaciones_titular_dataframe(
             self.operations,
@@ -194,15 +227,13 @@ class OperacionesTitularTests(unittest.TestCase):
             self.failures.schema,
         )
         tables = {
-            "`iceberg_catalog`.`raw`.`DI001`": self.operations,
-            "`iceberg_catalog`.`raw`.`DI002`": self.direct,
-            "`iceberg_catalog`.`raw`.`DI003`": self.indirect,
+            "`iceberg_catalog`.`raw`.`di001`": self.operations,
+            "`iceberg_catalog`.`raw`.`di002`": self.direct,
+            "`iceberg_catalog`.`raw`.`di003`": self.indirect,
         }
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__),
-            patch.object(
-                type(self.spark.read), "parquet", return_value=failures
-            ),
+            patch.object(type(self.spark.read), "parquet", return_value=failures),
             patch("jobs.etls.operaciones_titular.merge_dataframe") as merge,
         ):
             consolidate_risk(spark=self.spark)

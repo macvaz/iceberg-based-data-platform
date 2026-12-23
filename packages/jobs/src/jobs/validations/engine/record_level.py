@@ -25,7 +25,7 @@ def split_record_level(
             parsed.scan_values(lambda value: isinstance(value, ColumnReference))
         )
         table = parsed.bindings[0][1][1] if parsed.bindings else references[0].table
-        if table == record_type:
+        if table == record_type.lower():
             if len(parsed.bindings) > 1:
                 raise ValueError(
                     "Record-level validations cannot join multiple source tables"

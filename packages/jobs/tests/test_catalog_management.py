@@ -70,14 +70,14 @@ class SparkCatalogTests(unittest.TestCase):
         session = Mock()
         tables = Mock()
         tables.collect.return_value = [
-            Mock(**{"asDict.return_value": {"tableName": "DI001"}}),
-            Mock(**{"asDict.return_value": {"tableName": "DI002"}}),
+            Mock(**{"asDict.return_value": {"tableName": "di001"}}),
+            Mock(**{"asDict.return_value": {"tableName": "di002"}}),
         ]
         session.sql.return_value = tables
 
         dropped = SparkCatalog(session).drop_tables("analytics.raw")
 
-        self.assertEqual(dropped, ("DI001", "DI002"))
+        self.assertEqual(dropped, ("di001", "di002"))
         self.assertEqual(
             session.sql.call_args_list[0].args[0],
             "SHOW TABLES IN `iceberg_catalog`.`analytics`.`raw`",
@@ -85,8 +85,8 @@ class SparkCatalogTests(unittest.TestCase):
         self.assertEqual(
             [call.args[0] for call in session.sql.call_args_list[1:]],
             [
-                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`DI001` PURGE",
-                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`DI002` PURGE",
+                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`di001` PURGE",
+                "DROP TABLE `iceberg_catalog`.`analytics`.`raw`.`di002` PURGE",
             ],
         )
 

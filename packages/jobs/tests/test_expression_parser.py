@@ -136,7 +136,7 @@ class ExpressionParserTests(unittest.TestCase):
             {"ML001", "ML002", "ML003"},
         )
         tables = {
-            name: get_table_definition(name) for name in ("DI001", "DI002", "DI003")
+            name: get_table_definition(name) for name in ("di001", "di002", "di003")
         }
         for rule in rules:
             with self.subTest(validation_id=rule["VALIDATION_ID"]):

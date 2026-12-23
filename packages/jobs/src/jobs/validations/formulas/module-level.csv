@@ -1,6 +1,6 @@
 VALIDATION_ID;MODULE_ID;RELATION_ID;EXPRESSION
-ML001;I;;WITH d AS T(DI002) CHECK d.directo_dispuesto_total >= 0 AND d.directo_vencido >= 0 AND d.directo_interes_mora >= 0 AND d.directo_disponible >= 0
-ML002;I;;WITH i AS T(DI003) CHECK i.indirecto_dispuesto_total >= 0 AND i.indirecto_vencido >= 0 AND i.indirecto_interes_mora >= 0 AND i.indirecto_disponible >= 0
-ML003;I;direct;T(DI001).codigo_operacion IS NOT NULL
-ML003;I;indirect;T(DI001).codigo_operacion IS NOT NULL
-ML003;I;operation_has_holder;T(DI002).codigo_operacion IS NOT NULL OR T(DI003).codigo_operacion IS NOT NULL
+ML001;I;;WITH d AS T(di002) CHECK d.directo_dispuesto_total >= 0 AND d.directo_vencido >= 0 AND d.directo_interes_mora >= 0 AND d.directo_disponible >= 0
+ML002;I;;WITH i AS T(di003) CHECK i.indirecto_dispuesto_total >= 0 AND i.indirecto_vencido >= 0 AND i.indirecto_interes_mora >= 0 AND i.indirecto_disponible >= 0
+ML003;I;direct;T(di001).codigo_operacion IS NOT NULL
+ML003;I;indirect;T(di001).codigo_operacion IS NOT NULL
+ML003;I;operation_has_holder;T(di002).codigo_operacion IS NOT NULL OR T(di003).codigo_operacion IS NOT NULL

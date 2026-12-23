@@ -85,7 +85,7 @@ class CommandTimingTests(unittest.TestCase):
             ["drop-table", "operaciones_titular"],
             ["drop-tables", "raw"],
             ["truncate", "raw"],
-            ["generate-data", "DI001", "--row-count", "1"],
+            ["generate-data", "di001", "--row-count", "1"],
             [
                 "generate-fixed-width",
                 "--entity",
@@ -97,9 +97,9 @@ class CommandTimingTests(unittest.TestCase):
             ],
             ["ingest"],
             ["ingest-module-i"],
-            ["merge", "DI001"],
+            ["merge", "di001"],
             ["validate-modules"],
-            ["consolidate-risk"],
+            ["consolidate"],
         )
         for argv in commands:
             with (
@@ -179,7 +179,7 @@ class CommandTimingTests(unittest.TestCase):
             redirect_stdout(StringIO()) as output,
             self.assertRaisesRegex(RuntimeError, "Spark job failed"),
         ):
-            main(["consolidate-risk"])
+            main(["consolidate"])
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
         consolidate.assert_called_once()

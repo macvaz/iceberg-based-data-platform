@@ -140,11 +140,11 @@ class ModuleIIngestionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
-                ["DI001", "DI002", "DI003"],
+                ["di001", "di002", "di003"],
             )
             self.assertEqual(
                 [call.args[0] for call in get_definition.call_args_list],
-                ["DI001", "DI002", "DI003"],
+                ["di001", "di002", "di003"],
             )
             for call in write.call_args_list:
                 self.assertEqual(call.args[1], "analytics")
@@ -156,10 +156,10 @@ class ModuleIIngestionTests(unittest.TestCase):
                 call.args[0]: call.args[2].first().asDict()
                 for call in write.call_args_list
             }
-            self.assertEqual(written["DI002"]["codigo_entidad"], "1234")
-            self.assertEqual(written["DI002"]["proceso"], 202603)
-            self.assertEqual(written["DI002"]["codigo_titular_riesgo"], "ES12345678A")
-            self.assertEqual(written["DI001"]["fecha_referencia"], 20260331)
+            self.assertEqual(written["di002"]["codigo_entidad"], "1234")
+            self.assertEqual(written["di002"]["proceso"], 202603)
+            self.assertEqual(written["di002"]["codigo_titular_riesgo"], "ES12345678A")
+            self.assertEqual(written["di001"]["fecha_referencia"], 20260331)
             self.assertEqual(
                 self.spark.read.text(_record_level_validation_path(str(source))).count(), 0
             )
@@ -190,7 +190,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
-                ["DI001", "DI002", "DI003"],
+                ["di001", "di002", "di003"],
             )
             self.assertTrue(
                 all(call.args[2].count() == 1 for call in write.call_args_list)
@@ -238,7 +238,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                 sql.assert_not_called()
             self.assertEqual(counts, {"DI001": 0, "DI002": 1, "DI003": 1})
             self.assertEqual(
-                [call.args[0] for call in write.call_args_list], ["DI002", "DI003"]
+                [call.args[0] for call in write.call_args_list], ["di002", "di003"]
             )
             self.assertEqual(
                 [
@@ -271,7 +271,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
-                ["DI001", "DI002", "DI003"],
+                ["di001", "di002", "di003"],
             )
             self.assertTrue(
                 all(call.args[2].count() == 1 for call in write.call_args_list)

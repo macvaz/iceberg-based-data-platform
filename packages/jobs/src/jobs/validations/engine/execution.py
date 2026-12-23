@@ -125,7 +125,7 @@ def _run_rules(
             )
             continue
 
-        if table != "DI001":
+        if table != "di001":
             raise ValueError(
                 f"Validation source {schema}.{table} must contain "
                 f"'{holder_column}' to identify the holder"
@@ -153,7 +153,7 @@ def _run_rules(
             col(_quote_identifier(process_column)).cast("int").alias("fproceso"),
             violated_validations.alias("validaciones_incumplidas"),
         )
-        for holder_table in ("DI002", "DI003"):
+        for holder_table in ("di002", "di003"):
             holder_dataframe = spark.table(_table_identifier(schema, holder_table))
             holder_column = "codigo_titular_riesgo"
             holder_process_column = (
@@ -173,7 +173,7 @@ def _run_rules(
                 raise ValueError(
                     f"Validation source {schema}.{holder_table} must contain "
                     f"{', '.join(repr(column) for column in missing_columns)} "
-                    "to attribute DI001 failures to holders"
+                    "to attribute di001 failures to holders"
                 )
             holder_keys = holder_dataframe.select(
                 *[

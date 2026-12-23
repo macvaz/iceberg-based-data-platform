@@ -152,7 +152,7 @@ def _parser() -> argparse.ArgumentParser:
         "validate-modules", help="Execute module-level formula validations."
     )
     detailed = commands.add_parser(
-        "consolidate-risk", help="Consolidate validated operation/holder risk."
+        "consolidate", help="Consolidate validated operation/holder risk."
     )
     detailed.add_argument("--source-namespace", default="raw")
     detailed.add_argument("--target-namespace", default="exposed")
@@ -176,7 +176,7 @@ def _run_command(args: argparse.Namespace) -> int:
     """Dispatch a parsed command inside the shared execution timer."""
     if args.command == "validate-modules":
         return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
-    if args.command == "consolidate-risk":
+    if args.command == "consolidate":
         consolidate_risk(
             source_namespace=args.source_namespace,
             target_namespace=args.target_namespace,
@@ -266,7 +266,7 @@ def _run_command(args: argparse.Namespace) -> int:
 
 def consolidate_risk_main(argv: Sequence[str] | None = None) -> int:
     """Run operation/holder-risk consolidation as a standalone console command."""
-    return main(["consolidate-risk", *(sys.argv[1:] if argv is None else argv)])
+    return main(["consolidate", *(sys.argv[1:] if argv is None else argv)])
 
 
 def drop_tables_main(argv: Sequence[str] | None = None) -> int:
