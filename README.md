@@ -483,6 +483,10 @@ Complete serive is define in a docker compose
 With the workspace dependencies installed and the local Iceberg services
 running, use `uv` to run ETL and validation jobs:
 
+Every Spark job command prints a final `Execution time: 2m 12.34s` line,
+including failed runs. This is wall-clock time for command execution, including
+Spark session startup, but excluding `uv` setup and Python import time.
+
 ```bash
 # Catalog
 uv run --package jobs jobs sync_tables

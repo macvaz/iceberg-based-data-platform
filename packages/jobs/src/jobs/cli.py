@@ -24,6 +24,7 @@ from jobs.data_generator import (
 from jobs.etls.riesgo_agregado import aggregate_risk
 from jobs.etls.riesgo_detallado import consolidate_risk
 from jobs.ingestion import discover_source_files, ingest_module_i
+from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import submit as submit_validation
 
 MODULE_VALIDATION_FORMULAS = (
@@ -168,7 +169,13 @@ def _table_definitions_by_namespace() -> tuple[tuple[str, TableDefinition], ...]
 def main(argv: Sequence[str] | None = None) -> int:
     """Run an ETL table operation."""
     args = _parser().parse_args(argv)
-    load_env_file()
+    with report_execution_time():
+        load_env_file()
+        return _run_command(args)
+
+
+def _run_command(args: argparse.Namespace) -> int:
+    """Dispatch a parsed command inside the shared execution timer."""
     if args.command == "validate-modules":
         return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
     if args.command == "consolidate-risk":

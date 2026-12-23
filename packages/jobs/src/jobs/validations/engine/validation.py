@@ -12,6 +12,7 @@ from pyspark.sql.functions import lit
 from jobs.catalog.spark_session import (
     create_spark_connect_session as _create_spark_connect_session,
 )
+from jobs.timing import report_execution_time
 from jobs.validations.engine.catalog import (
     SPARK_CATALOG,
     _quote_identifier,
@@ -112,17 +113,18 @@ def _argument_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run validations and store holder/fproceso violations in Iceberg."""
     args = _argument_parser().parse_args(argv)
-    spark = create_spark_session()
-    try:
-        spark.addTag("validations")
-        run_formulas(spark, args.formulas_csv)
-        print(
-            "Stored holder/fproceso validation violations in "
-            "modeled.resultado_validaciones"
-        )
-        return 0
-    finally:
-        spark.stop()
+    with report_execution_time():
+        spark = create_spark_session()
+        try:
+            spark.addTag("validations")
+            run_formulas(spark, args.formulas_csv)
+            print(
+                "Stored holder/fproceso validation violations in "
+                "modeled.resultado_validaciones"
+            )
+            return 0
+        finally:
+            spark.stop()
 
 
 def submit(argv: Sequence[str] | None = None) -> int:
