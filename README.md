@@ -53,8 +53,8 @@ rules in the data model instead of duplicating them in individual operations:
   Those formulas are translated into Spark columnar expressions executed in a distributed manner. 
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
-architecture, bringing up SeaweedFS for **S3-compatible storage, the Iceberg REST
-catalog, an Apache Spark engine and the random-access query API**. Separate Dockerfiles build the query API and Spark images.
+architecture, bringing up SeaweedFS for **S3-compatible storage**, the **Iceberg REST
+catalog**, an Apache **Spark engine** and the random-access **query API**. Separate Dockerfiles build the query API and Spark images.
 
 
 ### 1.1 Project layout
