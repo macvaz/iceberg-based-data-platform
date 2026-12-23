@@ -8,6 +8,7 @@
 4. [Docker and S3 setup](#4-docker-compose)
 5. [Notebooks](#5-notebooks)
 6. [Cheat sheet](#6-cheat-sheet)
+7. [Performance](#7-performance)
 
 ## 1. Description
 
@@ -568,5 +569,33 @@ This repository includes a project-level OpenCode configuration in
 `.opencode/opencode.json`. See the [OpenCode guide](docs/opencode.md) for its
 context limits, automatic compaction settings, and how the project configuration
 is applied.
+
+## 7. Performance
+
+### Test machine
+
+The benchmarks were run on a laptop with the following hardware:
+
+| Component | Specification |
+|---|---|
+| CPU | 11th Gen Intel Core i5-1135G7, 4 cores / 8 threads, 2.40 GHz base frequency (up to 4.20 GHz) |
+| Memory | 16 GB RAM |
+| Disk | 512 GB Micron 2210 NVMe SSD (476.9 GiB reported capacity) |
+
+Benchmark timings are specific to this machine and the local Docker/Spark
+configuration; CPU load, available memory, and storage activity can affect
+results.
+
+Recorded execution times for a Module I run generating **30.000.000 records (2x3x5M), ingesting them and consolidating operations:
+
+| Operation | Execution time |
+|---|---:|
+| Generate fixed-width input for entity `0049` | 2m 36.04s |
+| Generate fixed-width input for entity `2100` | 2m 27.45s |
+| Ingest both inputs | 4m 42.69s |
+| Consolidate operations | 5m 21.90s |
+| Write detailed report for `ESO12600332`, period `202609` | 0m 03.85s |
+| **Total execution time** | **15m 11.93s** |
+
 
 
