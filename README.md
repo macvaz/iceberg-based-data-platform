@@ -393,7 +393,7 @@ query table data from S3; it does not create tables or generate data.
 The Compose file provides four services. Their host-accessible endpoints (or
 the way to access them, for services without an HTTP API) are:
 
-| Docker service | Purpose | Local endpoints / access |
+| Docker service | Purpose | Local endpoints |
 |---|---|---|
 | `query-api` | Catalog discovery and Iceberg query API | [API docs](http://localhost:8000/docs) |
 | `iceberg-catalog` | Apache Iceberg REST catalog | [Iceberg REST API](http://localhost:8181/v1/config) |
@@ -477,13 +477,13 @@ running, use `uv` to run ETL and validation jobs:
 ```bash
 # Catalog
 uv run --package jobs jobs sync_tables
+uv run --package jobs jobs truncate <namespace>
 uv run --package jobs jobs create-table riesgo_agregado --namespace exposed
 uv run --package jobs jobs drop-table riesgo_agregado --namespace exposed
-uv run --package jobs jobs truncate raw
 
-# Data generation
-uv run --package jobs jobs generate-fixed-width --entity 0049 --module I --records 5000000 --wrong-records 200 --seed 1
-uv run --package jobs jobs generate-fixed-width --entity 2100 --module I --records 5000000 --wrong-records 200 --seed 100
+# Generating mocked fixed-width files
+uv run --package jobs jobs generate-fixed-width \
+  --entity <entity_id> --module I --records 10000000 --wrong-records 200 --seed 1
 
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest

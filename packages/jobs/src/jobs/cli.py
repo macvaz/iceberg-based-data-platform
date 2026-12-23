@@ -51,7 +51,8 @@ def _parser() -> argparse.ArgumentParser:
     drop.add_argument("--namespace", default="modeled")
 
     truncate = commands.add_parser(
-        "truncate", help="Remove all rows from registered tables in a namespace."
+        "truncate",
+        help="Remove all rows and clean up data files for tables in a namespace.",
     )
     truncate.add_argument(
         "namespace", help="Namespace whose registered tables should be emptied."
@@ -205,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if namespace != args.namespace:
                 continue
             catalog.truncate_table(definition.name, namespace)
-            print(f"Truncated {namespace}.{definition.name}")
+            print(f"Truncated and cleaned data files for {namespace}.{definition.name}")
         return 0
     if args.command == "generate-fixed-width":
         destination = generate_fixed_width_file(

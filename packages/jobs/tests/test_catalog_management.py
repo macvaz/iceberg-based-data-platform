@@ -1,5 +1,6 @@
 import os
 import unittest
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, patch
 
 from commons.datamodel.definitions import ColumnDefinition, TableDefinition
@@ -65,19 +66,88 @@ class SparkCatalogTests(unittest.TestCase):
         with self.assertRaises(CatalogTableNotFoundError):
             SparkCatalog().drop_table("events", "modeled")
 
-    def test_truncate_table_deletes_rows_without_dropping_table(self):
+    def test_truncate_table_rewrites_expires_and_removes_orphans(self):
         session = Mock()
         session.catalog.tableExists.return_value = True
+        session.sql.return_value.collect.return_value = [
+            Mock(
+                **{
+                    "asDict.return_value": {
+                        "col_name": "Location",
+                        "data_type": "s3://warehouse/analytics/raw/events",
+                    }
+                }
+            )
+        ]
 
         SparkCatalog(session).truncate_table("events", "analytics.raw")
 
         session.catalog.tableExists.assert_called_once_with(
             "`iceberg_catalog`.`analytics`.`raw`.`events`"
         )
-        session.sql.assert_called_once_with(
-            "DELETE FROM "
-            "`iceberg_catalog`.`analytics`.`raw`.`events` WHERE TRUE"
+        self.assertEqual(session.sql.call_count, 5)
+        self.assertEqual(
+            session.sql.call_args_list[0].args[0],
+            "DELETE FROM `iceberg_catalog`.`analytics`.`raw`.`events` WHERE TRUE",
         )
+        rewrite_sql = session.sql.call_args_list[1].args[0]
+        self.assertIn("CALL `iceberg_catalog`.system.rewrite_data_files(", rewrite_sql)
+        self.assertIn("table => 'analytics.raw.events'", rewrite_sql)
+        self.assertIn("'min-input-files', '1'", rewrite_sql)
+        self.assertIn("'delete-file-threshold', '1'", rewrite_sql)
+        expiration_sql = session.sql.call_args_list[2].args[0]
+        self.assertIn("CALL `iceberg_catalog`.system.expire_snapshots(", expiration_sql)
+        self.assertIn("table => 'analytics.raw.events'", expiration_sql)
+        self.assertIn("older_than => TIMESTAMP '", expiration_sql)
+        self.assertIn("retain_last => 1)", expiration_sql)
+        orphan_cleanup_sql = session.sql.call_args_list[4].args[0]
+        self.assertIn(
+            "CALL `iceberg_catalog`.system.remove_orphan_files(",
+            orphan_cleanup_sql,
+        )
+        self.assertIn("table => 'analytics.raw.events'", orphan_cleanup_sql)
+        orphan_cutoff = datetime.strptime(
+            orphan_cleanup_sql.split("older_than => TIMESTAMP '")[1].split("'")[0],
+            "%Y-%m-%d %H:%M:%S",
+        ).replace(tzinfo=UTC)
+        now = datetime.now(UTC)
+        self.assertLessEqual(now - orphan_cutoff, timedelta(days=3, seconds=2))
+        self.assertGreaterEqual(now - orphan_cutoff, timedelta(days=3, seconds=-2))
+        self.assertIn(
+            "location => 's3a://warehouse/analytics/raw/events'",
+            orphan_cleanup_sql,
+        )
+        self.assertIn("equal_schemes => map('s3a', 's3')", orphan_cleanup_sql)
+
+    def test_truncate_succeeds_when_orphan_cleanup_fails(self):
+        session = Mock()
+        session.catalog.tableExists.return_value = True
+        location_result = Mock()
+        location_result.collect.return_value = [
+            Mock(
+                **{
+                    "asDict.return_value": {
+                        "col_name": "Location",
+                        "data_type": "s3://warehouse/analytics/raw/events",
+                    }
+                }
+            )
+        ]
+        session.sql.side_effect = [
+            Mock(),
+            Mock(),
+            Mock(),
+            location_result,
+            RuntimeError("S3A path disappeared during orphan scan"),
+        ]
+
+        with self.assertLogs(
+            "jobs.catalog.catalog_management", level="WARNING"
+        ) as logs:
+            SparkCatalog(session).truncate_table("events", "analytics.raw")
+
+        self.assertIn("Truncation completed", logs.output[0])
+        self.assertEqual(session.sql.call_count, 5)
 
     def test_truncate_missing_table_raises_without_running_delete(self):
         session = Mock()

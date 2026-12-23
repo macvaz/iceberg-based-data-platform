@@ -127,7 +127,9 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         catalog_type.return_value.truncate_table.assert_called_once_with("DI001", "raw")
-        self.assertIn("Truncated raw.DI001", output.getvalue())
+        self.assertIn(
+            "Truncated and cleaned data files for raw.DI001", output.getvalue()
+        )
 
     def test_truncate_requires_namespace(self):
         with self.assertRaises(SystemExit):

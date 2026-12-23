@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+from datetime import UTC, datetime, timedelta
+
 from commons.datamodel.definitions import TableDefinition
 from commons.datamodel.sql import create_table_ddl
 from pyspark.sql import DataFrame, SparkSession
@@ -10,11 +13,17 @@ from pyspark.sql.functions import lit
 from jobs.catalog.spark_session import create_spark_connect_session
 
 SPARK_CATALOG = "iceberg_catalog"
+logger = logging.getLogger(__name__)
 
 
 def _quote_identifier(identifier: str) -> str:
     """Quote one Spark SQL identifier."""
     return f"`{identifier.replace('`', '``')}`"
+
+
+def _quote_string(value: str) -> str:
+    """Quote one Spark SQL string literal."""
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _qualified_table(namespace: str, table_name: str) -> str:
@@ -26,6 +35,18 @@ def _qualified_table(namespace: str, table_name: str) -> str:
         f"{_quote_identifier(SPARK_CATALOG)}."
         f"{qualified_namespace}.{_quote_identifier(table_name)}"
     )
+
+
+def _table_location(spark: SparkSession, qualified_table: str) -> str:
+    """Return the catalog location for a fully qualified table."""
+    description = spark.sql(f"DESCRIBE TABLE EXTENDED {qualified_table}")
+    for row in description.collect():
+        values = row.asDict()
+        if values.get("col_name", "").strip().lower() == "location":
+            location = values.get("data_type", "").strip()
+            if location:
+                return location
+    raise RuntimeError(f"Spark did not return a location for {qualified_table}")
 
 
 class CatalogTableNotFoundError(LookupError):
@@ -60,14 +81,7 @@ class SparkCatalog:
         spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {catalog}.{qualified_namespace}")
         spark.sql(create_table_ddl(definition, namespace, catalog=SPARK_CATALOG))
 
-        description = spark.sql(f"DESCRIBE TABLE EXTENDED {qualified_table}")
-        for row in description.collect():
-            values = row.asDict()
-            if values.get("col_name", "").strip().lower() == "location":
-                location = values.get("data_type", "").strip()
-                if location:
-                    return location
-        raise RuntimeError(f"Spark did not return a location for {qualified_table}")
+        return _table_location(spark, qualified_table)
 
     def table_exists(self, table_name: str, namespace: str) -> bool:
         """Return whether a table exists in the configured REST catalog."""
@@ -90,13 +104,52 @@ class SparkCatalog:
         spark.sql(f"DROP TABLE {qualified_table}")
 
     def truncate_table(self, table_name: str, namespace: str) -> None:
-        """Remove all rows from an Iceberg table without dropping its definition."""
+        """Remove rows and attempt orphan cleanup without dropping the table."""
         qualified_table = _qualified_table(namespace, table_name)
         if not self.table_exists(table_name, namespace):
             raise CatalogTableNotFoundError(
                 f"Catalog table not found: {namespace}.{table_name}"
             )
-        self.spark.sql(f"DELETE FROM {qualified_table} WHERE TRUE")
+        spark = self.spark
+        cutoff = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        spark.sql(f"DELETE FROM {qualified_table} WHERE TRUE")
+
+        spark.sql(
+            f"CALL {_quote_identifier(SPARK_CATALOG)}.system.rewrite_data_files("
+            f"table => {_quote_string(f'{namespace}.{table_name}')}, "
+            "options => map('min-input-files', '1', "
+            "'delete-file-threshold', '1'))"
+        )
+
+        table_identifier = _quote_string(f"{namespace}.{table_name}")
+        spark.sql(
+            f"CALL {_quote_identifier(SPARK_CATALOG)}.system.expire_snapshots("
+            f"table => {table_identifier}, "
+            f"older_than => TIMESTAMP {_quote_string(cutoff)}, "
+            "retain_last => 1)"
+        )
+
+        orphan_cutoff = (datetime.now(UTC) - timedelta(days=3)).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        orphan_location = _table_location(spark, qualified_table)
+        if orphan_location.startswith("s3://"):
+            orphan_location = f"s3a://{orphan_location[len('s3://') :]}"
+        try:
+            spark.sql(
+                f"CALL {_quote_identifier(SPARK_CATALOG)}.system.remove_orphan_files("
+                f"table => {table_identifier}, "
+                f"older_than => TIMESTAMP {_quote_string(orphan_cutoff)}, "
+                f"location => {_quote_string(orphan_location)}, "
+                "equal_schemes => map('s3a', 's3'))"
+            )
+        except Exception:
+            logger.warning(
+                "Truncation completed for %s.%s, but orphan-file cleanup failed",
+                namespace,
+                table_name,
+                exc_info=True,
+            )
 
     def write(
         self,
