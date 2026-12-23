@@ -66,7 +66,7 @@ project-management tool.
 
 The main source code, tests, and project configuration are organized as follows:
 
-```text
+```bash
 .
 ├── README.md
 ├── bin/                         # Local service and S3 helper scripts
@@ -176,7 +176,7 @@ lakehouse bucket. In the current environment, that bucket is `lakehouse`. The
 Iceberg warehouse contains the registered tables below; each table is identified
 by its `namespace.table_name`:
 
-```text
+```bash
 s3://lakehouse/
 ├── iceberg/        # Iceberg tables
 │   ├── exposed/
@@ -303,9 +303,6 @@ from datamodel.modules.registry import get_module_definition, list_module_defini
 
 module = get_module_definition("module_i")
 modules = list_module_definitions()
-
-fields = module.fields
-record_order = module.record_order
 ```
 
 For a complete module schema and examples of using it to generate table
