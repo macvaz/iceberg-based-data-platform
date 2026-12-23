@@ -1,17 +1,17 @@
 name: operaciones_titular
-description: 'Validated CIR operation/holder risk: one row per holder, reporting period, operation, entity, and risk dimension'
+description: 'Validated CIR operation/holder risk: one row per holder, or one null-holder row when an operation has no holder records'
 imports: [cirbe]
 business_key: [codigo_titular, fproceso, codigo_operacion, entidad]
 partition_columns: [fproceso]
 records_per_business_key: 6
 columns:
   - {name: fproceso, type: int32, description: Reporting fproceso in YYYYMM format., min_value: 201001, max_value: 209912}
-  - {name: codigo_titular, type: string, length: 11, domain_expr: TITULAR_EXPR}
+  - {name: codigo_titular, type: string, nullable: true, length: 11, domain_expr: TITULAR_EXPR}
   - {name: codigo_operacion, type: string, length: 60}
   - {name: entidad, type: string}
   - {name: fecha_hora, type: {kind: timestamp, unit: us, timezone: UTC}}
   - {name: tipo_producto, type: string, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
-  - {name: naturaleza_intervencion, type: string, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
+  - {name: naturaleza_intervencion, type: string, nullable: true, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
   - {name: relacion_solidaria_colectiva, type: string, nullable: true, length: 3, domain: RELACION_SOLIDARIA_COLECTIVA_VALORES}
   - {name: numero_participantes, type: int32, nullable: true}
   - {name: moneda, type: string, length: 3, domain: MONEDAS_VALORES}

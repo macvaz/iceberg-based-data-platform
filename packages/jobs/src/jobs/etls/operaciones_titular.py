@@ -1,18 +1,21 @@
-"""Consolidate operation/holder risk, excluding operations with validation failures."""
+"""Consolidate operation/holder risk and persist module-level validations."""
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 
 from datamodel.tables.registry import get_table_definition
-from pyspark.errors import AnalysisException
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from jobs.catalog.catalog_management import SPARK_CATALOG, SparkCatalog
 from jobs.etls.merge import merge_dataframe
+from jobs.validations.engine.validation import run_formulas
 
 _OPERATION_KEY = ["fproceso", "entidad", "codigo_operacion"]
+_MODULE_VALIDATION_FORMULAS = (
+    Path(__file__).parents[1] / "validations" / "formulas" / "module-level.csv"
+)
 
 _RISK_COLUMNS = (
     ("riesgo_directo_dispuesto_total", "direct", "directo_dispuesto_total"),
@@ -47,11 +50,6 @@ _DIMENSIONS = (
     ("situacion_operacion", "operation", "situacion_operacion"),
 )
 
-_VALIDATIONS_SCHEMA = (
-    "fproceso INT, entidad STRING, codigo_operacion STRING, "
-    "codigo_titular STRING, validaciones_incumplidas ARRAY<STRING>"
-)
-
 
 def _table_identifier(namespace: str, table_name: str) -> str:
     """Return a quoted identifier for a table in the configured Spark catalog."""
@@ -59,19 +57,6 @@ def _table_identifier(namespace: str, table_name: str) -> str:
         f"`{part.replace('`', '``')}`" for part in namespace.split(".")
     )
     return f"`{SPARK_CATALOG}`.{quoted_namespace}.`{table_name.replace('`', '``')}`"
-
-
-def _read_validations(spark: SparkSession, path: str) -> DataFrame:
-    """Read staged validation failures, treating a never-created dataset as empty."""
-    try:
-        validations = spark.read.parquet(path)
-        # Spark Connect can defer path/schema resolution until the DataFrame is used.
-        _schema = validations.schema
-        return validations
-    except AnalysisException as error:
-        if error.getCondition() != "PATH_NOT_FOUND":
-            raise
-        return spark.createDataFrame([], _VALIDATIONS_SCHEMA)
 
 
 def _holder_risk(di002: DataFrame, di003: DataFrame) -> DataFrame:
@@ -102,11 +87,8 @@ def build_operaciones_titular_dataframe(
     di001: DataFrame,
     di002: DataFrame,
     di003: DataFrame,
-    validations: DataFrame,
 ) -> DataFrame:
-    """Return only risk for operations without modeled validation failures."""
-    failures = validations.where(F.size("validaciones_incumplidas") > 0)
-    invalid_operations = failures.select(*_OPERATION_KEY).distinct()
+    """Return risk for every operation/holder pair, including validation failures."""
     operations = di001.select(
         F.col("proceso").cast("int").alias("fproceso"),
         F.col("codigo_entidad").alias("entidad"),
@@ -116,8 +98,8 @@ def build_operaciones_titular_dataframe(
             for target, source, column in _DIMENSIONS
             if source == "operation" and target != "fproceso"
         ),
-    ).join(invalid_operations, _OPERATION_KEY, "left_anti")
-    joined = operations.join(_holder_risk(di002, di003), _OPERATION_KEY, "inner")
+    )
+    joined = operations.join(_holder_risk(di002, di003), _OPERATION_KEY, "left")
     dimensions = [
         *_OPERATION_KEY,
         "codigo_titular",
@@ -129,7 +111,12 @@ def build_operaciones_titular_dataframe(
     ]
     return (
         joined.groupBy(*dimensions)
-        .agg(*(F.sum(target).alias(target) for target, _, _ in _RISK_COLUMNS))
+        .agg(
+            *(
+                F.sum(F.coalesce(F.col(target), F.lit(0).cast("long"))).alias(target)
+                for target, _, _ in _RISK_COLUMNS
+            )
+        )
         .withColumn("fecha_hora", F.current_timestamp())
         .withColumn("relacion_solidaria_colectiva", F.lit(None).cast("string"))
         .withColumn("numero_participantes", F.lit(None).cast("int"))
@@ -147,21 +134,21 @@ def consolidate_risk(
     target_namespace: str = "exposed",
     spark: SparkSession | None = None,
 ) -> DataFrame:
-    """Merge valid risk, consulting the staged validation results dataset."""
+    """Run module-level rules, persist their results, then merge all risk rows."""
     session = spark or SparkCatalog().spark
     di001, di002, di003 = (
         session.table(_table_identifier(source_namespace, name))
         for name in ("di001", "di002", "di003")
     )
-    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
-    validations = _read_validations(
-        session, f"s3a://{bucket}/staging/temp/module-level-validations"
+    run_formulas(session, _MODULE_VALIDATION_FORMULAS)
+    consolidated = build_operaciones_titular_dataframe(di001, di002, di003)
+    # Replace complete evaluated operations so earlier amounts do not survive.
+    operation_keys = di001.select(
+        F.col("proceso").cast("int").alias("fproceso"),
+        F.col("codigo_entidad").alias("entidad"),
+        "codigo_operacion",
     )
-    valid = build_operaciones_titular_dataframe(di001, di002, di003, validations)
-    # Replace complete evaluated operations, including those with no valid output.
-    # Otherwise earlier amounts (or legacy diagnostics) would survive a rejection.
-    operation_keys = validations.select(*_OPERATION_KEY)
-    for source in (di001, di002, di003):
+    for source in (di002, di003):
         operation_keys = operation_keys.unionByName(
             source.select(
                 F.col("proceso").cast("int").alias("fproceso"),
@@ -170,7 +157,7 @@ def consolidate_risk(
             )
         )
     return merge_dataframe(
-        valid,
+        consolidated,
         get_table_definition("operaciones_titular"),
         target_namespace,
         replace_keys=operation_keys.distinct(),

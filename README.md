@@ -209,10 +209,11 @@ The zones are storage and curation boundaries for both Iceberg tables and files
 without modification under `staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
 Module-level validation failures are stored separately in the overwritten
 Parquet dataset at `staging/temp/module-level-validations/`.
-Consolidation reads that dataset to exclude rejected operations and their holders,
-writing only validated risk amounts to `exposed.operaciones_titular`.
-For simplicity, the diagram groups module- and system-level validations with
-operation/holder-risk consolidation in one step.
+Consolidation runs the module-level rules itself, overwrites that validation-results
+dataset, and writes operation/holder risk to `exposed.operaciones_titular` without
+filtering operations that have validation failures. If an operation has no matching
+DI002/DI003 holder record, it is represented by one row with a null holder and
+intervention and zero risk.
 In the diagram, `staging/temp/` represents internal pipeline state shared by
 ingestion and consolidation: original record-level rejection lines and the
 overwritten module-level validation-results Parquet dataset.
@@ -262,7 +263,8 @@ definitions for schema-driven data generation and table creation; the API uses
 them for table discovery and query validation.
 
 For example, this excerpt from `operaciones_titular` declares its business key,
-fproceso partition, and column metadata:
+fproceso partition, and column metadata. Holder and intervention are nullable so
+operations without holder records can still be represented:
 
 ```yaml
 name: operaciones_titular
@@ -272,11 +274,12 @@ partition_columns: [fproceso]
 records_per_business_key: 6
 columns:
   - {name: fproceso, type: int32, description: Reporting period., min_value: 201001, max_value: 209912}
-  - {name: codigo_titular, type: string, length: 11, domain_expr: ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN}
+  - {name: codigo_titular, type: string, nullable: true, length: 11, domain_expr: ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN}
   - {name: codigo_operacion, type: string, length: 60}
   - {name: entidad, type: string}
   - {name: fecha_hora, type: {kind: timestamp, unit: us, timezone: UTC}}
   - {name: tipo_producto, type: string, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
+  - {name: naturaleza_intervencion, type: string, nullable: true, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
 ```
 
 See the complete [`operaciones_titular` YAML schema](packages/datamodel/src/datamodel/tables/exposed/operaciones_titular.yaml)
