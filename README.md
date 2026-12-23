@@ -227,7 +227,7 @@ flowchart LR
         DI["DI001 <br />DI002 <br /> DI003"]
     end
 
-    Consolidate(("Consolidation ETL<br/><br/>Module and  <br />system <br/>validations"))
+    Consolidate(("Consolidation <br>ETL<br/><br/>Module and  <br />system <br/>validations"))
 
     subgraph Modeled["MODELED · Iceberg"]
         Results["resultado_<br />validaciones"]
