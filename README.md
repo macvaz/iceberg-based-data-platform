@@ -583,7 +583,7 @@ Benchmark timings are specific to this machine and the local Docker/Spark
 configuration; CPU load, available memory, and storage activity can affect
 results.
 
-Recorded execution times for a Module I run generating **30.000.000 records (2x3x5M), ingesting them and consolidating operations:
+Recorded execution times for a Module I run generating **30.000.000 records (2x3x5M)**, ingesting them and consolidating operations:
 
 | Operation | Execution time |
 |---|---:|
