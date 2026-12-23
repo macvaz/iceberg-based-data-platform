@@ -227,13 +227,13 @@ flowchart LR
         DI["DI001 <br />DI002 <br /> DI003"]
     end
 
-    Consolidate(("Risk consolidation<br/><br/>Module- and system-level<br/>validations"))
+    Consolidate(("Consolidation ETL<br/><br/>Module and  <br />system <br/>validations"))
 
     subgraph Modeled["MODELED · Iceberg"]
         Results["resultado_<br />validaciones"]
     end
 
-    Aggregate(("Risk aggregation <br/> ETL"))
+    Aggregate(("Aggregation <br/> ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
         Detailed["riesgo_detallado"]
