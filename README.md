@@ -178,19 +178,19 @@ by its `namespace.table_name`:
 
 ```text
 s3://lakehouse/
-├── iceberg/                 # Iceberg tables
+├── iceberg/        # Iceberg tables
 │   ├── exposed/
 │   │   └── operaciones_titular/
 │   └── raw/
 │       ├── di001/
 │       ├── di002/
 │       └── di003/
-├── staging/                 # Module files and validation results
+├── staging/        # Files
 │   ├── input/entidad/<entity>/modulo/<module>/
 │   └── temp/
 │       ├── entity/<entity>/module/<module>/record-level-validations/
-│       └── module-level-validations/ # Overwritten validation-results Parquet
-└── lab/                     # Experimental data
+│       └── module-level-validations/ 
+└── lab/            # Experimental data
     └── parquet/
 ```
 
