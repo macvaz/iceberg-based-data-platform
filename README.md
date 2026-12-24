@@ -504,19 +504,13 @@ uv run --package jobs jobs generate-fixed-width \
 # Ingestion & record-level validation
 uv run --package jobs jobs ingest --date <YYYYMMDD>
 
-# Consolidates operations in exposed.operaciones_titular
+# Consolidates operations in raw into exposed.operaciones_titular
 uv run --package jobs consolidate
 
 # Write detailed or risk-dimension-aggregated holder reports to staging/reports/
 uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
-
-`--date` restricts discovery to the matching date directory under each entity
-and module. Omitting it preserves recursive discovery across the source.
-Before ingesting discovered files, `ingest` deletes rows from all registered
-tables in the `raw` namespace without rewriting or cleaning their S3 data files;
-each source file is then appended.
 
 ### 6.4 Using REST endpoints
 
