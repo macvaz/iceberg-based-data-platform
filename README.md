@@ -501,7 +501,10 @@ uv run --package jobs jobs generate-fixed-width \
   --entity <entity_id> --module I --date <YYYYMMDD> \
   --records 5000000 --wrong-records 200 --seed 1
 
-# Ingestion & record-level validation
+# Validate declarations (and consolidates all input files into 1 parquet file)
+uv run --package jobs jobs declaration-check --date <YYYYMMDD>
+
+# Raw ingestion & record-level validation
 uv run --package jobs jobs ingest --date <YYYYMMDD>
 
 # Consolidates operations in raw into exposed.operaciones_titular

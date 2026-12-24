@@ -57,8 +57,13 @@ class ModuleIIngestionTests(unittest.TestCase):
             _record_level_validation_path(
                 "s3://lakehouse/staging/input/entidad/0049/modulo/i/module_i.txt"
             ),
-            "s3a://lakehouse/staging/temp/entity/0049/module/i/"
-            "record-level-validations",
+            "s3a://lakehouse/staging/temp/validations_all.parquet",
+        )
+        self.assertEqual(
+            _record_level_validation_path(
+                "s3://lakehouse/staging/input/20261224/E0049-MODULEi-S2.txt"
+            ),
+            "s3a://lakehouse/staging/temp/20261224/validations_all.parquet",
         )
 
     def _module_i_file(self, directory):
@@ -163,7 +168,10 @@ class ModuleIIngestionTests(unittest.TestCase):
             self.assertEqual(written["di002"]["codigo_titular_riesgo"], "ES12345678A")
             self.assertEqual(written["di001"]["fecha_referencia"], 20260331)
             self.assertEqual(
-                self.spark.read.text(_record_level_validation_path(str(source))).count(), 0
+                self.spark.read.parquet(
+                    _record_level_validation_path(str(source))
+                ).count(),
+                0,
             )
 
     def test_copies_invalid_detail_records_to_temp(self):
@@ -201,8 +209,8 @@ class ModuleIIngestionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [
-                    row.value
-                    for row in self.spark.read.text(
+                    row["__original_source_line"]
+                    for row in self.spark.read.parquet(
                         _record_level_validation_path(str(source))
                     ).collect()
                 ],
@@ -249,8 +257,8 @@ class ModuleIIngestionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [
-                    row.value
-                    for row in self.spark.read.text(
+                    row["__original_source_line"]
+                    for row in self.spark.read.parquet(
                         _record_level_validation_path(str(source))
                     ).collect()
                 ],
@@ -287,8 +295,8 @@ class ModuleIIngestionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [
-                    row.value
-                    for row in self.spark.read.text(
+                    row["__original_source_line"]
+                    for row in self.spark.read.parquet(
                         _record_level_validation_path(str(source))
                     ).collect()
                 ],

@@ -1,0 +1,11 @@
+file:
+  name: declarationes_validas.parquet
+  format: parquet
+  fields:
+    codigo_entidad: {source: header, capture: codigo_entidad}
+    fproceso: {source: header, capture: proceso}
+    modulo: {source: column, capture: modulo}
+    fecha_envio: {source: column, capture: fecha_envio}
+    presentadora: {source: column, capture: presentadora}
+    tipo_registro: {source: column, capture: tipo_registro}
+    registro: {source: column, capture: registro}

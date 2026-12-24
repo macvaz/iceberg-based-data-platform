@@ -9,6 +9,8 @@ from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
     _table_definitions_by_namespace,
     consolidate_risk_main,
+    declaration_check_main,
+    declarations_valid_main,
     drop_tables_main,
     main,
     reports_main,
@@ -16,6 +18,45 @@ from jobs.cli import (
 
 
 class EtlCliTests(unittest.TestCase):
+    @patch("jobs.cli.declarations_valid")
+    def test_declarations_valid_command_forwards_paths(self, declarations_valid):
+        declarations_valid.return_value = "/tmp/declarationes_validas.parquet"
+
+        result = main(
+            [
+                "declarations-valid",
+                "--source",
+                "/tmp/declaraciones.parquet",
+                "--output",
+                "/tmp/declarationes_validas.parquet",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        declarations_valid.assert_called_once_with(
+                "/tmp/declaraciones.parquet",
+            output_path="/tmp/declarationes_validas.parquet",
+        )
+
+    @patch("jobs.cli.load_env_file")
+    @patch("jobs.cli.declarations_valid")
+    def test_standalone_declarations_valid_command(
+        self, declarations_valid, load_environment
+    ):
+        declarations_valid.return_value = "/tmp/declarationes_validas.parquet"
+
+        self.assertEqual(
+            declarations_valid_main(
+                ["--source", "/tmp/declaraciones.parquet"]
+            ),
+            0,
+        )
+
+        load_environment.assert_called_once_with()
+        declarations_valid.assert_called_once_with(
+            "/tmp/declaraciones.parquet", output_path=None
+        )
+
     @patch("jobs.cli.generate_report")
     def test_reports_command_forwards_holder_period_and_type(self, generate_report):
         generate_report.return_value = (
@@ -268,7 +309,7 @@ class EtlCliTests(unittest.TestCase):
         self, generate_file, load_environment
     ):
         generate_file.return_value = (
-            "s3://lakehouse/staging/input/entidad/1234/modulo/i/"
+            "s3://lakehouse/staging/input/20261224/E1234-MODULEi-S7.txt"
         )
 
         result = main(
@@ -280,6 +321,8 @@ class EtlCliTests(unittest.TestCase):
                 "I",
                 "--date",
                 "20261224",
+                "--submission",
+                "7",
                 "--records",
                 "10",
                 "--wrong-records",
@@ -295,16 +338,54 @@ class EtlCliTests(unittest.TestCase):
             "I",
             entity="1234",
             file_date="20261224",
+            submission=7,
             risk_records=10,
             wrong_records=3,
             seed=7,
         )
 
+    @patch("jobs.cli.declaration_check")
+    def test_declaration_check_command_forwards_source_date_and_output(self, load):
+        load.return_value = "custom/output.parquet"
+
+        result = main(
+            [
+                "declaration-check",
+                "--source",
+                "input/",
+                "--date",
+                "20261224",
+                "--output",
+                "custom/output.parquet",
+            ]
+        )
+
+        self.assertEqual(result, 0)
+        load.assert_called_once_with(
+            "input/", file_date="20261224", output_path="custom/output.parquet"
+        )
+
+    @patch("jobs.cli.load_env_file")
+    @patch("jobs.cli.declaration_check")
+    def test_standalone_declaration_check_command_uses_cli_options(
+        self, load, load_environment
+    ):
+        load.return_value = "staging/temp/20261224/declaraciones.parquet"
+
+        result = declaration_check_main(["--date", "20261224"])
+
+        self.assertEqual(result, 0)
+        load_environment.assert_called_once_with()
+        load.assert_called_once_with(
+            "s3://lakehouse/staging/input/",
+            file_date="20261224",
+            output_path=None,
+        )
+
     @patch("jobs.cli.SparkCatalog")
-    @patch("jobs.cli.discover_source_files", return_value=["s3://bucket/module_i.txt"])
     @patch("jobs.cli.ingest")
     def test_ingest_uses_module_i_defaults(
-        self, ingest, discover_sources, catalog_type
+        self, ingest, catalog_type
     ):
         operations = []
         ingest.return_value = {"DI001": 1, "DI002": 3, "DI003": 2}
@@ -319,14 +400,12 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         ingest.assert_called_once_with(
-            "s3://bucket/module_i.txt",
+            "s3://lakehouse/staging/input/",
             get_module_definition("module_i"),
             namespace="raw",
             mode="append",
             catalog=catalog_type.return_value,
-        )
-        discover_sources.assert_called_once_with(
-            "s3://lakehouse/staging/input/", file_date="20261224"
+            file_date="20261224",
         )
         self.assertEqual(
             [
@@ -341,88 +420,51 @@ class EtlCliTests(unittest.TestCase):
                 ("delete_rows", ("di001", "raw")),
                 ("delete_rows", ("di002", "raw")),
                 ("delete_rows", ("di003", "raw")),
-                ("ingest", "s3://bucket/module_i.txt"),
+                ("ingest", "s3://lakehouse/staging/input/"),
             ],
         )
 
-    @patch(
-        "jobs.cli.discover_source_files",
-        return_value=[
-            "s3://lakehouse/staging/input/entidad/0049/modulo/i/first.txt",
-            "s3://lakehouse/staging/input/entidad/2100/modulo/i/second.txt",
-        ],
-    )
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.ingest")
-    def test_ingest_batches_new_layout_files(
-        self, ingest, catalog_type, discover_sources
+    def test_ingest_passes_nested_source_prefix_to_spark_adapter(
+        self, ingest, catalog_type
     ):
         ingest.return_value = {"DI002": 3}
 
+        source = "s3://lakehouse/staging/input/"
         result = main(
             [
                 "ingest",
-                "s3://lakehouse/staging/input/",
+                source,
             ]
         )
 
         self.assertEqual(result, 0)
-        self.assertEqual(
-            [call.args[0] for call in ingest.call_args_list],
-            [
-                "s3://lakehouse/staging/input/entidad/0049/modulo/i/first.txt",
-                "s3://lakehouse/staging/input/entidad/2100/modulo/i/second.txt",
-            ],
-        )
-        self.assertEqual(
-            [call.kwargs["mode"] for call in ingest.call_args_list],
-            ["append", "append"],
-        )
-        for call in ingest.call_args_list:
-            self.assertEqual(
-                call.kwargs,
-                {
-                    "namespace": "raw",
-                    "mode": "append",
-                    "catalog": catalog_type.return_value,
-                },
-            )
-            self.assertEqual(call.args[1], get_module_definition("module_i"))
-        discover_sources.assert_called_once_with(
-            "s3://lakehouse/staging/input/", file_date=None
+        ingest.assert_called_once_with(
+            source,
+            get_module_definition("module_i"),
+            namespace="raw",
+            mode="append",
+            catalog=catalog_type.return_value,
+            file_date=None,
         )
 
-    @patch(
-        "jobs.cli.discover_source_files",
-        return_value=["input/first.txt", "input/second.txt"],
-    )
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.ingest")
-    def test_ingest_prefix_ingests_files_in_order_with_append(
-        self, ingest, catalog_type, discover_sources
-    ):
+    def test_ingest_passes_local_prefix_directly(self, ingest, catalog_type):
         ingest.return_value = {"DI001": 2}
 
         result = main(["ingest", "input/"])
 
         self.assertEqual(result, 0)
-        self.assertEqual(
-            [call.args[0] for call in ingest.call_args_list],
-            ["input/first.txt", "input/second.txt"],
+        ingest.assert_called_once_with(
+            "input/",
+            get_module_definition("module_i"),
+            namespace="raw",
+            mode="append",
+            catalog=catalog_type.return_value,
+            file_date=None,
         )
-        self.assertEqual(
-            [call.kwargs["mode"] for call in ingest.call_args_list],
-            ["append", "append"],
-        )
-        self.assertEqual(
-            [call.kwargs["catalog"] for call in ingest.call_args_list],
-            [catalog_type.return_value] * 2,
-        )
-        self.assertEqual(
-            [call.args[1] for call in ingest.call_args_list],
-            [get_module_definition("module_i")] * 2,
-        )
-        discover_sources.assert_called_once_with("input/", file_date=None)
 
     def test_ingest_rejects_internal_write_options(self):
         for option in ("--namespace", "--mode", "--module"):

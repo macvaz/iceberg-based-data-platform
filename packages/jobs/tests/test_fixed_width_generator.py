@@ -284,8 +284,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
     @patch("jobs.data_generator.fixed_width.required_env")
     @patch("jobs.data_generator.fixed_width._module_i_dataframe")
+    @patch("jobs.data_generator.fixed_width._publish_named_file")
     def test_writes_a_single_ordered_staging_file(
-        self, module_i_dataframe, required_env
+        self, publish_named_file, module_i_dataframe, required_env
     ):
         required_env.return_value = "lakehouse"
         dataframe = Mock()
@@ -299,6 +300,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "I",
             entity="1234",
             file_date="20261224",
+            submission=7,
             risk_records=5,
             detail_counts={"DI001": 5},
             seed=1,
@@ -320,12 +322,69 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         ordered.coalesce.assert_called_once_with(1)
         coalesced.select.assert_called_once_with("value")
         selected.write.mode.assert_called_once_with("overwrite")
-        writer.text.assert_called_once_with(
-            "s3a://lakehouse/staging/input/entidad/1234/modulo/i/20261224"
+        writer.text.assert_called_once_with(unittest.mock.ANY)
+        temporary_path = writer.text.call_args.args[0]
+        self.assertRegex(
+            temporary_path,
+            r"^s3a://lakehouse/staging/input/20261224/"
+            r"_spark_output_[0-9a-f]{16}$",
+        )
+        publish_named_file.assert_called_once_with(
+            "lakehouse",
+            temporary_path.removeprefix("s3a://lakehouse/"),
+            "staging/input/20261224/E1234-MODULEi-S7.txt",
         )
         self.assertEqual(
             destination,
-            "s3://lakehouse/staging/input/entidad/1234/modulo/i/20261224",
+            "s3://lakehouse/staging/input/20261224/E1234-MODULEi-S7.txt",
+        )
+
+    @patch("jobs.data_generator.fixed_width.boto3.client")
+    def test_publishes_spark_part_file_under_declared_filename(self, s3_client):
+        client = s3_client.return_value
+        client.get_paginator.return_value.paginate.return_value = [
+            {
+                "Contents": [
+                    {
+                        "Key": (
+                            "staging/input/20261224/_spark_output_abc/"
+                            "part-00000-xyz.txt"
+                        )
+                    },
+                    {"Key": ("staging/input/20261224/_spark_output_abc/_SUCCESS")},
+                ]
+            }
+        ]
+
+        from jobs.data_generator.fixed_width import _publish_named_file
+
+        _publish_named_file(
+            "lakehouse",
+            "staging/input/20261224/_spark_output_abc",
+            "staging/input/20261224/E1234-MODULEi-S7.txt",
+        )
+
+        client.copy_object.assert_called_once_with(
+            Bucket="lakehouse",
+            CopySource={
+                "Bucket": "lakehouse",
+                "Key": ("staging/input/20261224/_spark_output_abc/part-00000-xyz.txt"),
+            },
+            Key="staging/input/20261224/E1234-MODULEi-S7.txt",
+        )
+        client.delete_objects.assert_called_once_with(
+            Bucket="lakehouse",
+            Delete={
+                "Objects": [
+                    {
+                        "Key": (
+                            "staging/input/20261224/_spark_output_abc/"
+                            "part-00000-xyz.txt"
+                        )
+                    },
+                    {"Key": ("staging/input/20261224/_spark_output_abc/_SUCCESS")},
+                ]
+            },
         )
 
     def test_rejects_invalid_detail_counts(self):

@@ -26,6 +26,7 @@ class IngestApiTests(unittest.TestCase):
             mode="overwrite",
             spark=None,
             catalog=None,
+            file_date=None,
         )
 
     def test_missing_ingestor_path_has_clear_error(self):

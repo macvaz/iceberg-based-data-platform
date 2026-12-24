@@ -1,0 +1,12 @@
+file:
+  name: declaraciones.parquet
+  format: parquet
+  file_pattern: '(?:^|/)(?P<date>\d{8})/E(?P<entity>[^/-]+)-MODULE(?P<module>[^/-]+)-S(?P<submission>\d+)\.txt$'
+  fields: 
+    presentadora: {source: path, capture: entity}
+    modulo: {source: path, capture: module}
+    fecha_envio: {source: path, capture: date, format: YYYYMMDD}
+    envio: {source: path, capture: submission}
+    orden_linea: {source: line_number}
+    tipo_registro: {source: line, start: 1, length: 5}
+    registro: {source: line, start: 6, length: 495}

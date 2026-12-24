@@ -206,18 +206,18 @@ s3://lakehouse/lab/parquet/operaciones_titular.parquet
 The Parquet upload is optional; operation/holder-risk consolidation writes
 Iceberg data to `exposed.operaciones_titular` through `consolidate`.
 
-Generate a CRG Module I fixed-width file directly in its entity/module/date
-staging prefix with Spark:
+Generate a CRG Module I fixed-width file in the date staging directory using
+the filename convention declared by `declarations.parquet`:
 
 ```bash
 uv run --package jobs jobs generate-fixed-width \
   --entity 1234 --module I --date 20261224 --records 500 --seed 7
 ```
 
-The command writes a Spark part file under
-`s3://${ICEBERG_CATALOG_BUCKET}/staging/input/entidad/1234/modulo/i/20261224/`;
-it does not create a local copy. Re-running with the same entity, module, and
-date overwrites that output directory without affecting other dates.
+The command publishes the generated data as
+`s3://${ICEBERG_CATALOG_BUCKET}/staging/input/20261224/E1234-MODULEi-S1.txt`;
+it does not create a local copy. Use `--submission` to select a different
+submission number.
 
 Ingest only that generation date with:
 

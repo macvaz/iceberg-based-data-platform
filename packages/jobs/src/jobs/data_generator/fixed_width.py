@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import Mapping
 from datetime import datetime
 from os import PathLike
 
+import boto3
 from commons.env import required_env
 from datamodel.defaults import DEFAULT_HOLDER_ID
+from datamodel.files import get_file_definition
 from datamodel.modules.registry import get_module_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -17,6 +20,7 @@ from jobs.catalog.spark_session import create_spark_connect_session
 from jobs.data_generator.helpers import expression_domain_value
 
 _MODULE_I = get_module_definition("module_i")
+_DECLARATIONS_FILE = get_file_definition("declaraciones.parquet")
 _MAX_SPARK_SEED = (1 << 63) - 1
 
 
@@ -25,6 +29,7 @@ def generate_fixed_width_file(
     *,
     entity: str,
     file_date: str,
+    submission: int = 1,
     risk_records: int | None = None,
     detail_counts: Mapping[str, int] | None = None,
     wrong_records: int = 0,
@@ -38,8 +43,9 @@ def generate_fixed_width_file(
     ``detail_counts`` is supplied, omitted detail types have a count of zero,
     except DI001, which is included for each requested ``risk_records`` group.
     ``wrong_records`` adds that many unmatched records of each detail type.
-    Spark writes a single part file under
-    ``staging/input/entidad/<entity>/modulo/<module>/<YYYYMMDD>/``.
+    Spark writes a single part file, which is published using the filename
+    declared by ``declaraciones.parquet``:
+    ``<date>/E<entity>-MODULE<module>-S<submission>.txt``.
     """
     module_name = str(module_name)
     if (
@@ -49,16 +55,25 @@ def generate_fixed_width_file(
         or "\\" in module_name
     ):
         raise ValueError("module_name must be a name, not a path")
-    if not isinstance(entity, str) or not entity.strip() or len(entity) > 4:
+    if (
+        not isinstance(entity, str)
+        or not entity.strip()
+        or len(entity) > 4
+        or any(char in entity for char in "/-\\")
+    ):
         raise ValueError("entity must contain 1 to 4 characters")
+    if (
+        isinstance(submission, bool)
+        or not isinstance(submission, int)
+        or submission < 0
+    ):
+        raise ValueError("submission must be a non-negative integer")
     if not isinstance(file_date, str):
         raise TypeError("file_date must be a string in YYYYMMDD format")
     try:
         parsed_date = datetime.strptime(file_date, "%Y%m%d")
     except ValueError as error:
-        raise ValueError(
-            "file_date must be a valid date in YYYYMMDD format"
-        ) from error
+        raise ValueError("file_date must be a valid date in YYYYMMDD format") from error
     if parsed_date.strftime("%Y%m%d") != file_date:
         raise ValueError("file_date must be a valid date in YYYYMMDD format")
     module_label = (
@@ -68,28 +83,89 @@ def generate_fixed_width_file(
         module_label = module_label[len("module-") :]
     elif module_label.lower().startswith("modulo_"):
         module_label = module_label[len("modulo_") :]
-    output_directory = f"modulo/{module_label.lower()}"
+    if not module_label.strip() or any(char in module_label for char in "/-\\"):
+        raise ValueError("module_name must produce a valid filename module")
+    output_filename = f"E{entity}-MODULE{module_label.lower()}-S{submission}.txt"
+    relative_filename = f"{file_date}/{output_filename}"
+    if re.search(_DECLARATIONS_FILE.file_pattern, relative_filename) is None:
+        raise ValueError(
+            "Generated filename does not match the declaraciones.parquet convention"
+        )
 
     counts = _validated_detail_counts(detail_counts, risk_records, wrong_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
-    destination = (
-        f"s3a://{bucket}/staging/input/entidad/{entity}/"
-        f"{output_directory}/{file_date}"
-    )
+    output_prefix = f"staging/input/{file_date}"
+    temporary_prefix = f"{output_prefix}/_spark_output_{secrets.token_hex(8)}"
 
-    (
-        _module_i_dataframe(session, counts, seed, entity, wrong_records)
-        .orderBy("sequence")
-        .coalesce(1)
-        .select("value")
-        .write.mode("overwrite")
-        .text(destination)
-    )
-    return (
-        f"s3://{bucket}/staging/input/entidad/{entity}/"
-        f"{output_directory}/{file_date}"
-    )
+    try:
+        (
+            _module_i_dataframe(session, counts, seed, entity, wrong_records)
+            .orderBy("sequence")
+            .coalesce(1)
+            .select("value")
+            .write.mode("overwrite")
+            .text(f"s3a://{bucket}/{temporary_prefix}")
+        )
+        _publish_named_file(
+            bucket,
+            temporary_prefix,
+            f"{output_prefix}/{output_filename}",
+        )
+    except Exception:
+        _delete_s3_prefix(bucket, temporary_prefix)
+        raise
+    return f"s3://{bucket}/{output_prefix}/{output_filename}"
+
+
+def _publish_named_file(bucket: str, temporary_prefix: str, output_key: str) -> None:
+    """Move Spark's part file to the convention-compliant S3 object key."""
+    client = boto3.client("s3")
+    paginator = client.get_paginator("list_objects_v2")
+    objects = [
+        item["Key"]
+        for page in paginator.paginate(Bucket=bucket, Prefix=temporary_prefix)
+        for item in page.get("Contents", ())
+        if item.get("Key")
+    ]
+    part_files = [
+        key
+        for key in objects
+        if key.rsplit("/", 1)[-1].startswith("part-") and key.endswith(".txt")
+    ]
+    try:
+        if len(part_files) != 1:
+            raise RuntimeError(
+                "Expected exactly one Spark text part file in temporary output"
+            )
+        client.copy_object(
+            Bucket=bucket,
+            CopySource={"Bucket": bucket, "Key": part_files[0]},
+            Key=output_key,
+        )
+    finally:
+        if objects:
+            client.delete_objects(
+                Bucket=bucket,
+                Delete={"Objects": [{"Key": key} for key in objects]},
+            )
+
+
+def _delete_s3_prefix(bucket: str, prefix: str) -> None:
+    """Remove any remaining temporary Spark output after a failed publish."""
+    client = boto3.client("s3")
+    paginator = client.get_paginator("list_objects_v2")
+    objects = [
+        item["Key"]
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix)
+        for item in page.get("Contents", ())
+        if item.get("Key")
+    ]
+    if objects:
+        client.delete_objects(
+            Bucket=bucket,
+            Delete={"Objects": [{"Key": key} for key in objects]},
+        )
 
 
 def _validated_detail_counts(

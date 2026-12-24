@@ -1,0 +1,168 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from jobs.etls.declaration_check import _source_for_date, declaration_check
+from pyspark.sql import SparkSession
+
+
+class LoadFilesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.spark = (
+            SparkSession.builder.master("local[1]")
+            .appName("declaration-check-tests")
+            .config("spark.sql.shuffle.partitions", "1")
+            .getOrCreate()
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.spark.stop()
+
+    @staticmethod
+    def _write_source(directory: Path, file_date: str, filename: str, lines: list[str]):
+        source_directory = directory / file_date
+        source_directory.mkdir(parents=True, exist_ok=True)
+        source_file = source_directory / filename
+        source_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return source_file
+
+    @staticmethod
+    def _header_register(process: str, entity: str) -> str:
+        chars = [" "] * 500
+        chars[16:22] = process
+        chars[22:26] = entity
+        return "".join(chars)[5:]
+
+    def test_extracts_path_and_fixed_width_fields_to_parquet(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            register_type = "DI001"
+            register = "R" * 495
+            header = self._header_register("202609", "0123")
+            matching = self._write_source(
+                root,
+                "20261224",
+                "E0049-MODULEi-S7.txt",
+                ["DI000" + header, register_type + register, "ZI990" + "T" * 495],
+            )
+            self._write_source(
+                root, "20261223", "E0050-MODULEii-S2.txt", ["DI002" + "S" * 495]
+            )
+            # A path that does not satisfy the declared filename pattern is ignored.
+            self._write_source(root, "20261224", "notes.txt", ["unmatched"])
+            output_path = str(root / "output.parquet")
+
+            result = declaration_check(
+                str(root / "*" / "*.txt"),
+                file_date="20261224",
+                output_path=output_path,
+                spark=self.spark,
+            )
+
+            self.assertEqual(result, output_path)
+            rows = self.spark.read.parquet(output_path).collect()
+            self.assertEqual(len(rows), 3)
+            row = next(row for row in rows if row.orden_linea == 2)
+            self.assertEqual(row.presentadora, "0049")
+            self.assertEqual(row.modulo, "I")
+            self.assertEqual(str(row.fecha_envio), "2026-12-24")
+            self.assertEqual(row.envio, "7")
+            self.assertEqual(row.orden_linea, 2)
+            self.assertEqual(row.tipo_registro, register_type)
+            self.assertEqual(row.registro, register)
+            self.assertEqual(sorted(row.orden_linea for row in rows), [1, 2, 3])
+            self.assertTrue(matching.exists())
+            valid_rows = self.spark.read.parquet(
+                str(root / "declarationes_validas.parquet")
+            ).collect()
+            self.assertEqual(len(valid_rows), 1)
+            self.assertEqual(valid_rows[0].codigo_entidad, "0123")
+            self.assertEqual(valid_rows[0].presentadora, "0049")
+            self.assertEqual(valid_rows[0].fproceso, "202609")
+
+            declaration_check(
+                str(root / "*" / "*.txt"),
+                file_date="20261224",
+                output_path=output_path,
+                spark=self.spark,
+            )
+            self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 3)
+            self.assertEqual(
+                len(
+                    self.spark.read.parquet(
+                        str(root / "declarationes_validas.parquet")
+                    ).collect()
+                ),
+                1,
+            )
+
+    def test_date_narrows_source_prefix_but_preserves_explicit_globs(self):
+        self.assertEqual(
+            _source_for_date("s3://lakehouse/staging/input/", "20260910"),
+            "s3://lakehouse/staging/input/20260910",
+        )
+        self.assertEqual(
+            _source_for_date("s3://lakehouse/staging/input/20260910/", "20260910"),
+            "s3://lakehouse/staging/input/20260910/",
+        )
+        self.assertEqual(
+            _source_for_date("/tmp/input/*/*.txt", "20260910"),
+            "/tmp/input/*/*.txt",
+        )
+
+    def test_raises_when_no_sources_match_the_declared_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self._write_source(
+                directory=Path(directory),
+                file_date="20261224",
+                filename="notes.txt",
+                lines=["not a declaration file"],
+            )
+
+            with self.assertRaisesRegex(FileNotFoundError, "No source files match"):
+                declaration_check(directory, spark=self.spark)
+
+    def test_default_output_is_written_under_matching_date_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write_source(
+                root,
+                "20261224",
+                "E0049-MODULEi-S7.txt",
+                [
+                    "DI000" + self._header_register("202609", "0123"),
+                    "DI001" + "R" * 495,
+                ],
+            )
+            output_path = str(
+                root
+                / "staging"
+                / "temp"
+                / "20261224"
+                / "declaraciones.parquet"
+            )
+
+            with patch(
+                "jobs.etls.declaration_check._default_output_path",
+                return_value=output_path,
+            ) as default_output:
+                result = declaration_check(
+                    str(root / "*" / "*.txt"),
+                    spark=self.spark,
+                )
+
+            self.assertEqual(result, output_path)
+            default_output.assert_called_once()
+            self.assertEqual(default_output.call_args.args[0], "20261224")
+            self.assertTrue((Path(output_path) / "_SUCCESS").exists())
+            self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 2)
+            valid_path = Path(output_path).parent / "declarationes_validas.parquet"
+            self.assertTrue((valid_path / "_SUCCESS").exists())
+            self.assertEqual(len(self.spark.read.parquet(str(valid_path)).collect()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from importlib import import_module
 from typing import Any
 
@@ -12,15 +13,16 @@ from jobs.catalog.catalog_management import SparkCatalog
 
 
 def ingest(
-    source: str,
+    source: str | Sequence[str],
     module_definition: ModuleDefinition,
     *,
     namespace: str = "raw",
     mode: str = "append",
     spark: SparkSession | None = None,
     catalog: SparkCatalog | None = None,
+    file_date: str | None = None,
 ) -> dict[str, int]:
-    """Ingest one source using the adapter declared by its module definition."""
+    """Ingest one or more sources using the module's declared adapter."""
     ingestor = _load_ingestor(module_definition)
     return ingestor(
         source,
@@ -29,6 +31,7 @@ def ingest(
         mode=mode,
         spark=spark,
         catalog=catalog,
+        file_date=file_date,
     )
 
 
