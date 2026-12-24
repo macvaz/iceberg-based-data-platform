@@ -12,7 +12,7 @@ from pyspark.sql import SparkSession
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.data_generator.generate import generate_dataframe
-from jobs.etls.merge import merge_dataframe
+from jobs.etls.commons.merge import merge_dataframe
 
 MERGE_ROW_COUNT = 1000
 

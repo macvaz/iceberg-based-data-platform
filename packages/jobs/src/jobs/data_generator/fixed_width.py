@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Mapping
+from datetime import datetime
 from os import PathLike
 
 from commons.env import required_env
@@ -23,6 +24,7 @@ def generate_fixed_width_file(
     module_name: str | PathLike[str],
     *,
     entity: str,
+    file_date: str,
     risk_records: int | None = None,
     detail_counts: Mapping[str, int] | None = None,
     wrong_records: int = 0,
@@ -37,7 +39,7 @@ def generate_fixed_width_file(
     except DI001, which is included for each requested ``risk_records`` group.
     ``wrong_records`` adds that many unmatched records of each detail type.
     Spark writes a single part file under
-    ``staging/input/entidad/<entity>/modulo/<module>/``.
+    ``staging/input/entidad/<entity>/modulo/<module>/<YYYYMMDD>/``.
     """
     module_name = str(module_name)
     if (
@@ -49,6 +51,16 @@ def generate_fixed_width_file(
         raise ValueError("module_name must be a name, not a path")
     if not isinstance(entity, str) or not entity.strip() or len(entity) > 4:
         raise ValueError("entity must contain 1 to 4 characters")
+    if not isinstance(file_date, str):
+        raise TypeError("file_date must be a string in YYYYMMDD format")
+    try:
+        parsed_date = datetime.strptime(file_date, "%Y%m%d")
+    except ValueError as error:
+        raise ValueError(
+            "file_date must be a valid date in YYYYMMDD format"
+        ) from error
+    if parsed_date.strftime("%Y%m%d") != file_date:
+        raise ValueError("file_date must be a valid date in YYYYMMDD format")
     module_label = (
         module_name[:-4] if module_name.lower().endswith(".txt") else module_name
     )
@@ -61,7 +73,10 @@ def generate_fixed_width_file(
     counts = _validated_detail_counts(detail_counts, risk_records, wrong_records)
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
-    destination = f"s3a://{bucket}/staging/input/entidad/{entity}/{output_directory}"
+    destination = (
+        f"s3a://{bucket}/staging/input/entidad/{entity}/"
+        f"{output_directory}/{file_date}"
+    )
 
     (
         _module_i_dataframe(session, counts, seed, entity, wrong_records)
@@ -71,7 +86,10 @@ def generate_fixed_width_file(
         .write.mode("overwrite")
         .text(destination)
     )
-    return f"s3://{bucket}/staging/input/entidad/{entity}/{output_directory}"
+    return (
+        f"s3://{bucket}/staging/input/entidad/{entity}/"
+        f"{output_directory}/{file_date}"
+    )
 
 
 def _validated_detail_counts(

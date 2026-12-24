@@ -298,6 +298,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         destination = generate_fixed_width_file(
             "I",
             entity="1234",
+            file_date="20261224",
             risk_records=5,
             detail_counts={"DI001": 5},
             seed=1,
@@ -320,25 +321,47 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         coalesced.select.assert_called_once_with("value")
         selected.write.mode.assert_called_once_with("overwrite")
         writer.text.assert_called_once_with(
-            "s3a://lakehouse/staging/input/entidad/1234/modulo/i"
+            "s3a://lakehouse/staging/input/entidad/1234/modulo/i/20261224"
         )
         self.assertEqual(
-            destination, "s3://lakehouse/staging/input/entidad/1234/modulo/i"
+            destination,
+            "s3://lakehouse/staging/input/entidad/1234/modulo/i/20261224",
         )
 
     def test_rejects_invalid_detail_counts(self):
         with self.assertRaisesRegex(ValueError, "Unknown Module I detail"):
             generate_fixed_width_file(
-                "unused", entity="1234", detail_counts={"DI000": 1}
+                "unused",
+                entity="1234",
+                file_date="20261224",
+                detail_counts={"DI000": 1},
             )
         with self.assertRaisesRegex(ValueError, "non-negative integer"):
             generate_fixed_width_file(
-                "unused", entity="1234", detail_counts={"DI001": -1}
+                "unused",
+                entity="1234",
+                file_date="20261224",
+                detail_counts={"DI001": -1},
             )
 
     def test_rejects_a_local_path_as_the_output_name(self):
         with self.assertRaisesRegex(ValueError, "must be a name"):
-            generate_fixed_width_file("/tmp/module-i", entity="1234", spark=Mock())
+            generate_fixed_width_file(
+                "/tmp/module-i",
+                entity="1234",
+                file_date="20261224",
+                spark=Mock(),
+            )
+
+    def test_rejects_invalid_dates(self):
+        for file_date in ("20260230", "2026-12-24", "2026122"):
+            with (
+                self.subTest(file_date=file_date),
+                self.assertRaisesRegex(ValueError, "YYYYMMDD"),
+            ):
+                generate_fixed_width_file(
+                    "I", entity="1234", file_date=file_date, spark=Mock()
+                )
 
     def test_entity_is_written_to_di000_and_risk_count_is_shared(self):
         counts = {
@@ -407,7 +430,10 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_rejects_separate_risk_record_counts(self):
         with self.assertRaisesRegex(ValueError, "risk_records"):
             generate_fixed_width_file(
-                "unused", entity="1234", detail_counts={"DI002": 1}
+                "unused",
+                entity="1234",
+                file_date="20261224",
+                detail_counts={"DI002": 1},
             )
 
 

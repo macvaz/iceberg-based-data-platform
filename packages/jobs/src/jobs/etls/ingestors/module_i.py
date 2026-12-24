@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from datamodel.modules.registry import get_module_definition
+from datamodel.modules.registry import ModuleDefinition
 from datamodel.tables.registry import get_table_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -14,21 +14,15 @@ from pyspark.sql import types as T
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.validations.engine.validation import load_formulas, split_record_level
 
-_MODULE_I = get_module_definition("module_i")
 _RECORD_LEVEL_FORMULAS = (
-    Path(__file__).parents[1] / "validations" / "formulas" / "record-level.csv"
+    Path(__file__).parents[2] / "validations" / "formulas" / "record-level.csv"
 )
 _SOURCE_LINE_COLUMN = "__original_source_line"
-_RECORD_TYPES = _MODULE_I.record_order
-_HEADER_FIELDS = {
-    field.field_name: field
-    for field in _MODULE_I.fields
-    if field.record_type == _MODULE_I.header_record_type
-}
 
 
 def ingest_module_i(
     source: str,
+    module_definition: ModuleDefinition,
     *,
     namespace: str = "raw",
     mode: str = "append",
@@ -46,14 +40,14 @@ def ingest_module_i(
 
     destination = catalog or SparkCatalog(spark)
     lines = destination.spark.read.text(_spark_read_path(source)).select(F.col("value"))
-    _validate_lines(lines)
+    _validate_lines(lines, module_definition)
     header_fields = {
         field.field_name: field
-        for field in _MODULE_I.fields
-        if field.record_type == _MODULE_I.header_record_type
+        for field in module_definition.fields
+        if field.record_type == module_definition.header_record_type
     }
     header_rows = (
-        lines.where(F.substring("value", 1, 5) == _MODULE_I.header_record_type)
+        lines.where(F.substring("value", 1, 5) == module_definition.header_record_type)
         .select(
             *(
                 _field_expression(field).alias(name)
@@ -64,22 +58,32 @@ def ingest_module_i(
         .collect()
     )
     if len(header_rows) != 1:
-        raise ValueError("Module I file must contain exactly one DI000 header")
-    header = {name: header_rows[0][name] for name in _HEADER_FIELDS}
+        raise ValueError(
+            f"Module I file must contain exactly one "
+            f"{module_definition.header_record_type} header"
+        )
+    header = {name: header_rows[0][name] for name in header_fields}
     if not header["codigo_entidad"]:
-        raise ValueError("DI000 header must contain codigo_entidad")
+        raise ValueError(
+            f"{module_definition.header_record_type} header must contain codigo_entidad"
+        )
 
     trailer_count = lines.where(
-        F.substring("value", 1, 5) == _MODULE_I.trailer_record_type
+        F.substring("value", 1, 5) == module_definition.trailer_record_type
     ).count()
     if trailer_count != 1:
-        raise ValueError("Module I file must contain exactly one ZI990 trailer")
+        raise ValueError(
+            f"Module I file must contain exactly one "
+            f"{module_definition.trailer_record_type} trailer"
+        )
 
     formulas = load_formulas(_RECORD_LEVEL_FORMULAS)
     counts: dict[str, int] = {}
     invalid_records = []
-    for record_type in _MODULE_I.detail_record_types:
-        frame = _parse_record(lines, record_type, header=header)
+    for record_type in module_definition.detail_record_types:
+        frame = _parse_record(
+            lines, record_type, module_definition=module_definition, header=header
+        )
         frame, failed = split_record_level(frame, record_type, formulas)
         invalid_records.append(failed.select(_SOURCE_LINE_COLUMN))
         counts[record_type] = frame.count()
@@ -103,11 +107,11 @@ def ingest_module_i(
     return counts
 
 
-def _validate_lines(lines: DataFrame) -> None:
+def _validate_lines(lines: DataFrame, module_definition: ModuleDefinition) -> None:
     """Reject malformed or unrecognized records rather than silently dropping them."""
     record_type = F.substring("value", 1, 5)
     malformed = lines.where(
-        (F.length("value") != 500) | ~record_type.isin(*_RECORD_TYPES)
+        (F.length("value") != 500) | ~record_type.isin(*module_definition.record_order)
     )
     if malformed.limit(1).count():
         raise ValueError("Module I records must be recognized 500-character lines")
@@ -124,20 +128,24 @@ def _parse_record(
     lines: DataFrame,
     record_type: str,
     *,
+    module_definition: ModuleDefinition,
     header: Mapping[str, object] | None = None,
 ) -> DataFrame:
     """Parse one detail record type and order columns by its table definition."""
     fields = {
         field.field_name: field
-        for field in _MODULE_I.fields
+        for field in module_definition.fields
         if field.record_type == record_type
     }
     frame = lines.where(F.substring("value", 1, 5) == record_type)
     expressions = {name: _field_expression(field) for name, field in fields.items()}
 
-    if record_type in _MODULE_I.detail_record_types:
+    if record_type in module_definition.detail_record_types:
         if header is None:
-            raise ValueError("A DI000 header is required to parse detail records")
+            raise ValueError(
+                f"A {module_definition.header_record_type} header is required "
+                "to parse detail records"
+            )
         expressions.update(
             {
                 "codigo_entidad": F.lit(header["codigo_entidad"]),

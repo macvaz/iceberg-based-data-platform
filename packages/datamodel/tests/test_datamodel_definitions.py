@@ -154,15 +154,10 @@ class DatamodelDefinitionsTests(unittest.TestCase):
         self.assertEqual(definition.partition_columns, ("fproceso",))
         columns = {column.name: column for column in definition.columns}
         self.assertNotIn("validaciones_incumplidas", columns)
-        for name in (
-            "fproceso",
-            "codigo_operacion",
-            "entidad",
-            "riesgo_directo_dispuesto_total",
-        ):
-            self.assertFalse(columns[name].nullable)
-        self.assertTrue(columns["codigo_titular"].nullable)
-        self.assertTrue(columns["naturaleza_intervencion"].nullable)
+        self.assertEqual(
+            {name for name, column in columns.items() if column.nullable},
+            {"relacion_solidaria_colectiva", "numero_participantes"},
+        )
 
     def test_definition_preserves_project_types_and_column_metadata(self):
         definition = datamodel_module.get_table_definition("operaciones_titular")

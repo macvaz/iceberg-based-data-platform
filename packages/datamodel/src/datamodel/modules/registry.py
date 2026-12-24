@@ -21,6 +21,7 @@ class ModuleDefinition:
     detail_record_types: tuple[str, ...]
     trailer_record_type: str
     record_order: tuple[str, ...]
+    ingestor_path: str | None = None
 
 
 def _string(value: Any, name: str) -> str:
@@ -68,6 +69,11 @@ def _load_module(resource: Any) -> ModuleDefinition:
                 metadata["trailer_record_type"], "trailer_record_type"
             ),
             record_order=_string_tuple(metadata["record_order"], "record_order"),
+            ingestor_path=(
+                _string(metadata["ingestor_path"], "ingestor_path")
+                if "ingestor_path" in metadata
+                else None
+            ),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid module schema {resource}: {error}") from error

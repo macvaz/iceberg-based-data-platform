@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from datamodel.tables.registry import get_table_definition
@@ -9,7 +10,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from jobs.catalog.catalog_management import SPARK_CATALOG, SparkCatalog
-from jobs.etls.merge import merge_dataframe
+from jobs.etls.commons.merge import merge_dataframe
 from jobs.validations.engine.validation import run_formulas
 
 _OPERATION_KEY = ["fproceso", "entidad", "codigo_operacion"]
@@ -88,7 +89,7 @@ def build_operaciones_titular_dataframe(
     di002: DataFrame,
     di003: DataFrame,
 ) -> DataFrame:
-    """Return risk for every operation/holder pair, including validation failures."""
+    """Build operation/holder risk rows before module-validation filtering."""
     operations = di001.select(
         F.col("proceso").cast("int").alias("fproceso"),
         F.col("codigo_entidad").alias("entidad"),
@@ -129,12 +130,20 @@ def build_operaciones_titular_dataframe(
     )
 
 
+def _load_module_validation_failures(spark: SparkSession) -> DataFrame:
+    """Read the latest module-validation failures written by ``run_formulas``."""
+    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    return spark.read.parquet(
+        f"s3a://{bucket}/staging/temp/module-level-validations"
+    )
+
+
 def consolidate_risk(
     source_namespace: str = "raw",
     target_namespace: str = "exposed",
     spark: SparkSession | None = None,
 ) -> DataFrame:
-    """Run module-level rules, persist their results, then merge all risk rows."""
+    """Validate, filter failing operations, then replace their complete key groups."""
     session = spark or SparkCatalog().spark
     di001, di002, di003 = (
         session.table(_table_identifier(source_namespace, name))
@@ -142,6 +151,14 @@ def consolidate_risk(
     )
     run_formulas(session, _MODULE_VALIDATION_FORMULAS)
     consolidated = build_operaciones_titular_dataframe(di001, di002, di003)
+    failed_operation_keys = (
+        _load_module_validation_failures(session)
+        .select(*_OPERATION_KEY)
+        .distinct()
+    )
+    consolidated = consolidated.join(
+        failed_operation_keys, _OPERATION_KEY, "left_anti"
+    )
     # Replace complete evaluated operations so earlier amounts do not survive.
     operation_keys = di001.select(
         F.col("proceso").cast("int").alias("fproceso"),

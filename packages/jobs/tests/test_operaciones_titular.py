@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import call, patch
 
 from datamodel.tables.registry import get_table_definition
-from jobs.etls.operaciones_titular import (
+from jobs.etls.consolidate import (
     _MODULE_VALIDATION_FORMULAS,
     build_operaciones_titular_dataframe,
     consolidate_risk,
@@ -128,7 +128,14 @@ class OperacionesTitularTests(unittest.TestCase):
         self.assertEqual(no_holder[0].riesgo_directo_dispuesto_total, 0)
         self.assertEqual(no_holder[0].riesgo_indirecto_dispuesto_total, 0)
 
-    def test_consolidation_runs_validations_and_merges_all_risk(self):
+    def test_consolidation_filters_failed_operations_but_replaces_their_keys(self):
+        failures = self.spark.createDataFrame(
+            [
+                (202603, "E1", "BAD"),
+                (202603, "E1", "NO_HOLDER"),
+            ],
+            "fproceso int, entidad string, codigo_operacion string",
+        )
         tables = {
             "`iceberg_catalog`.`raw`.`di001`": self.operations,
             "`iceberg_catalog`.`raw`.`di002`": self.direct,
@@ -138,11 +145,15 @@ class OperacionesTitularTests(unittest.TestCase):
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
             patch(
-                "jobs.etls.operaciones_titular.run_formulas",
+                "jobs.etls.consolidate.run_formulas",
                 side_effect=lambda *_: events.append("validate"),
             ) as run_formulas,
             patch(
-                "jobs.etls.operaciones_titular.merge_dataframe",
+                "jobs.etls.consolidate._load_module_validation_failures",
+                side_effect=lambda *_: (events.append("load_failures"), failures)[1],
+            ),
+            patch(
+                "jobs.etls.consolidate.merge_dataframe",
                 side_effect=lambda *_args, **_kwargs: events.append("merge"),
             ) as merge,
         ):
@@ -151,20 +162,27 @@ class OperacionesTitularTests(unittest.TestCase):
             replace_keys = merge.call_args.kwargs["replace_keys"].collect()
         self.assertEqual(table.call_args_list, [call(name) for name in tables])
         run_formulas.assert_called_once_with(self.spark, _MODULE_VALIDATION_FORMULAS)
-        self.assertEqual(events, ["validate", "merge"])
-        self.assertEqual(len(merged), 9)
+        self.assertEqual(events, ["validate", "load_failures", "merge"])
+        self.assertEqual(len(merged), 5)
         self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
+        nullable_columns = {"relacion_solidaria_colectiva", "numero_participantes"}
         self.assertTrue(
-            all(row.riesgo_directo_dispuesto_total is not None for row in merged)
+            all(
+                value is not None
+                for row in merged
+                for name, value in row.asDict().items()
+                if name not in nullable_columns
+            )
         )
-        self.assertTrue(
+        self.assertFalse(
             any(
-                (row.fproceso, row.entidad, row.codigo_operacion, row.codigo_titular)
-                == (202603, "E1", "BAD", "H1")
-                and row.riesgo_directo_dispuesto_total == -100
+                (row.fproceso, row.entidad, row.codigo_operacion)
+                in {(202603, "E1", "BAD"), (202603, "E1", "NO_HOLDER")}
                 for row in merged
             )
         )
+        self.assertTrue(all(row.relacion_solidaria_colectiva is None for row in merged))
+        self.assertTrue(all(row.numero_participantes is None for row in merged))
         self.assertEqual(
             {(row.fproceso, row.entidad, row.codigo_operacion) for row in replace_keys},
             {
@@ -179,7 +197,7 @@ class OperacionesTitularTests(unittest.TestCase):
         self.assertEqual(merge.call_args.args[1].name, "operaciones_titular")
         self.assertEqual(merge.call_args.args[2], "exposed")
 
-    def test_validation_failures_do_not_remove_operation_holders(self):
+    def test_dataframe_builder_keeps_rows_for_validation_filtering(self):
         rows = build_operaciones_titular_dataframe(
             self.operations, self.direct, self.indirect
         ).collect()

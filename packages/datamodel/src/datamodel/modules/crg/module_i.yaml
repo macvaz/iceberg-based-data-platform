@@ -4,6 +4,7 @@ module:
   detail_record_types: [DI001, DI002, DI003]
   trailer_record_type: ZI990
   record_order: [DI000, DI001, DI002, DI003, ZI990]
+  ingestor_path: jobs.etls.ingestors.module_i:ingest_module_i
 fields:
   # DI000 — Declaration header
   - {record: DI000, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}

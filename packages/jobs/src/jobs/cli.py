@@ -10,6 +10,7 @@ from pathlib import Path
 from commons.datamodel.definitions import TableDefinition
 from commons.env import load_env_file
 from datamodel.defaults import DEFAULT_FPROCESO
+from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import (
     get_table_definition,
     list_table_definitions_by_namespace,
@@ -21,9 +22,10 @@ from jobs.data_generator import (
     generate_and_write,
     generate_fixed_width_file,
 )
-from jobs.etls.operaciones_titular import consolidate_risk
+from jobs.etls.commons.source_discovery import discover_source_files
+from jobs.etls.consolidate import consolidate_risk
+from jobs.etls.ingestion import ingest
 from jobs.etls.reports import generate_report
-from jobs.ingestion import discover_source_files, ingest_module_i
 from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import submit as submit_validation
 
@@ -100,6 +102,14 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     fixed_width.add_argument(
+        "--date",
+        required=True,
+        help=(
+            "File date in YYYYMMDD format; output is isolated by entity, "
+            "module, and date."
+        ),
+    )
+    fixed_width.add_argument(
         "--records",
         type=int,
         required=True,
@@ -123,7 +133,6 @@ def _parser() -> argparse.ArgumentParser:
 
     ingest = commands.add_parser(
         "ingest",
-        aliases=("ingest-module-i",),
         help="Ingest a fixed-width CRG module text file or directory/prefix.",
     )
     ingest.add_argument(
@@ -133,6 +142,13 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "Path or URI of a CRG module text file or directory/prefix "
             "(defaults to s3://lakehouse/staging/input/)."
+        ),
+    )
+    ingest.add_argument(
+        "--date",
+        help=(
+            "Only ingest files inside the matching YYYYMMDD date directory "
+            "(for example, staging/input/entidad/<entity>/modulo/<module>/<date>/)."
         ),
     )
 
@@ -199,17 +215,24 @@ def _run_command(args: argparse.Namespace) -> int:
         )
         print(f"Wrote {args.type} report to {destination}")
         return 0
-    if args.command in ("ingest", "ingest-module-i"):
-        # Module I is currently the only implemented fixed-width ingestion.
-        sources = discover_source_files(args.source)
+    if args.command == "ingest":
+        sources = discover_source_files(args.source, file_date=args.date)
         if not sources:
-            raise FileNotFoundError(f"No input files found under: {args.source}")
+            suffix = f" for date {args.date}" if args.date else ""
+            raise FileNotFoundError(f"No input files found under: {args.source}{suffix}")
+        module_definition = get_module_definition("module_i")
+        catalog = SparkCatalog()
+        for namespace, definition in _table_definitions_by_namespace():
+            if namespace == "raw":
+                catalog.delete_table_rows(definition.name, namespace)
         for source in sources:
             try:
-                counts = ingest_module_i(
+                counts = ingest(
                     source,
+                    module_definition,
                     namespace="raw",
                     mode="append",
+                    catalog=catalog,
                 )
             except ValueError as error:
                 raise ValueError(f"Failed to ingest {source}: {error}") from error
@@ -244,6 +267,7 @@ def _run_command(args: argparse.Namespace) -> int:
         destination = generate_fixed_width_file(
             args.module,
             entity=args.entity,
+            file_date=args.date,
             risk_records=args.records,
             wrong_records=args.wrong_records,
             seed=args.seed,

@@ -92,6 +92,8 @@ class CommandTimingTests(unittest.TestCase):
                 "1234",
                 "--module",
                 "I",
+                "--date",
+                "20261224",
                 "--records",
                 "1",
             ],

@@ -97,13 +97,16 @@ business keys.
 
 After ingestion and module validation, run
 `uv run --package jobs consolidate` to populate validated operation/holder
-risk amounts.
-Consolidation reads the module-level validation-results dataset directly and excludes an
-operation with any outstanding validation IDs together with its related holders.
-`exposed.operaciones_titular` contains only validated risk amounts, not validation IDs
-or diagnostic rows. Reprocessing replaces complete evaluated operations, removing
-stale amounts when an operation fails. Other operations remain independent,
-including matching operation codes in different entities or reporting periods.
+risk amounts. Consolidation runs the module-level validations, reads the
+resulting validation-results dataset, and excludes any operation with an L2
+failure together with all of its holders. Validation rules guarantee the
+required operation/holder data for operations that pass; the only nullable
+output fields are `relacion_solidaria_colectiva` and `numero_participantes`.
+`exposed.operaciones_titular` contains only validated risk amounts, not
+validation IDs or diagnostic rows. Replacement keys are collected from all
+source records before filtering, so reprocessing a failed operation removes its
+stale target rows. Other operations remain independent, including matching
+operation codes in different entities or reporting periods.
 
 ### Existing catalogs
 

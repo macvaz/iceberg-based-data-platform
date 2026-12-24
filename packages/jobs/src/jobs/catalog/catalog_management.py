@@ -121,6 +121,15 @@ class SparkCatalog:
             spark.sql(f"DROP TABLE {_qualified_table(namespace, table_name)} PURGE")
         return table_names
 
+    def delete_table_rows(self, table_name: str, namespace: str) -> None:
+        """Delete table rows without rewriting files or cleaning S3 data."""
+        qualified_table = _qualified_table(namespace, table_name)
+        if not self.table_exists(table_name, namespace):
+            raise CatalogTableNotFoundError(
+                f"Catalog table not found: {namespace}.{table_name}"
+            )
+        self.spark.sql(f"DELETE FROM {qualified_table} WHERE TRUE")
+
     def truncate_table(self, table_name: str, namespace: str) -> None:
         """Remove rows and attempt orphan cleanup without dropping the table."""
         qualified_table = _qualified_table(namespace, table_name)

@@ -186,7 +186,7 @@ s3://lakehouse/
 │       ├── di002/
 │       └── di003/
 ├── staging/        # Files
-│   ├── input/entidad/<entity>/modulo/<module>/
+│   ├── input/entidad/<entity>/modulo/<module>/<YYYYMMDD>/
 │   └── temp/
 │       ├── entity/<entity>/module/<module>/record-level-validations/
 │       └── module-level-validations/ 
@@ -498,10 +498,11 @@ uv run --package jobs jobs drop-tables <namespace>
 
 # Generating mocked fixed-width files
 uv run --package jobs jobs generate-fixed-width \
-  --entity <entity_id> --module I --records 5000000 --wrong-records 200 --seed 1
+  --entity <entity_id> --module I --date <YYYYMMDD> \
+  --records 5000000 --wrong-records 200 --seed 1
 
 # Ingestion & record-level validation
-uv run --package jobs jobs ingest
+uv run --package jobs jobs ingest --date <YYYYMMDD>
 
 # Consolidates operations in exposed.operaciones_titular
 uv run --package jobs consolidate
@@ -510,6 +511,12 @@ uv run --package jobs consolidate
 uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
+
+`--date` restricts discovery to the matching date directory under each entity
+and module. Omitting it preserves recursive discovery across the source.
+Before ingesting discovered files, `ingest` deletes rows from all registered
+tables in the `raw` namespace without rewriting or cleaning their S3 data files;
+each source file is then appended.
 
 ### 6.4 Using REST endpoints
 

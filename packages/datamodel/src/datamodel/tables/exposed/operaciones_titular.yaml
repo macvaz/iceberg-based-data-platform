@@ -6,21 +6,21 @@ partition_columns: [fproceso]
 records_per_business_key: 6
 columns:
   - {name: fproceso, type: int32, description: Reporting fproceso in YYYYMM format., min_value: 201001, max_value: 209912}
-  - {name: codigo_titular, type: string, nullable: true, length: 11, domain_expr: TITULAR_EXPR}
+  - {name: codigo_titular, type: string, length: 11, domain_expr: TITULAR_EXPR}
   - {name: codigo_operacion, type: string, length: 60}
   - {name: entidad, type: string}
   - {name: fecha_hora, type: {kind: timestamp, unit: us, timezone: UTC}}
   - {name: tipo_producto, type: string, length: 3, domain: TIPO_DE_PRODUCTO_VALORES}
-  - {name: naturaleza_intervencion, type: string, nullable: true, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
+  - {name: naturaleza_intervencion, type: string, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
   - {name: relacion_solidaria_colectiva, type: string, nullable: true, length: 3, domain: RELACION_SOLIDARIA_COLECTIVA_VALORES}
   - {name: numero_participantes, type: int32, nullable: true}
   - {name: moneda, type: string, length: 3, domain: MONEDAS_VALORES}
   - {name: plazo_residual, type: string, length: 3, domain: PLAZO_RESIDUAL_VALORES}
   - {name: tipo_garantia_real_principal, type: string, length: 3, domain: TIPO_GARANTIA_REAL_PRINCIPAL_VALORES}
-  - {name: cobertura_garantia_real, type: string, nullable: true, length: 3, domain: COBERTURA_GARANTIA_VALORES}
-  - {name: tipo_garantia_personal_principal, type: string, nullable: true, length: 3, domain: TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES}
-  - {name: cobertura_garantia_personal, type: string, nullable: true, length: 3, domain: COBERTURA_GARANTIA_VALORES}
-  - {name: situacion_operacion, type: string, nullable: true, length: 3, domain: SITUACION_OPERACION_VALORES}
+  - {name: cobertura_garantia_real, type: string, length: 3, domain: COBERTURA_GARANTIA_VALORES}
+  - {name: tipo_garantia_personal_principal, type: string, length: 3, domain: TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES}
+  - {name: cobertura_garantia_personal, type: string, length: 3, domain: COBERTURA_GARANTIA_VALORES}
+  - {name: situacion_operacion, type: string, length: 3, domain: SITUACION_OPERACION_VALORES}
   - {name: riesgo_directo_dispuesto_total, type: int64}
   - {name: riesgo_directo_dispuesto_vencido, type: int64}
   - {name: riesgo_directo_intereses_demora_dispuesto, type: int64}

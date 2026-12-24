@@ -6,14 +6,15 @@ from unittest.mock import patch
 from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
-from jobs.ingestion import ingest_module_i
-from jobs.ingestion.module_i import (
+from jobs.etls.ingestors.module_i import (
     _record_level_validation_path,
     _spark_read_path,
+    ingest_module_i,
 )
 from pyspark.sql import SparkSession
 
 MODULE_I_FIELDS = get_module_definition("module_i").fields
+MODULE_I_DEFINITION = get_module_definition("module_i")
 
 
 class ModuleIIngestionTests(unittest.TestCase):
@@ -121,13 +122,14 @@ class ModuleIIngestionTests(unittest.TestCase):
             with (
                 patch.object(catalog, "write") as write,
                 patch(
-                    "jobs.ingestion.module_i.get_table_definition",
+                    "jobs.etls.ingestors.module_i.get_table_definition",
                     wraps=get_table_definition,
                 ) as get_definition,
                 patch.object(self.spark, "sql") as sql,
             ):
                 counts = ingest_module_i(
                     str(source),
+                    MODULE_I_DEFINITION,
                     namespace="analytics",
                     mode="overwrite",
                     catalog=catalog,
@@ -184,7 +186,9 @@ class ModuleIIngestionTests(unittest.TestCase):
                 patch.object(catalog, "write") as write,
                 patch.object(self.spark, "sql") as sql,
             ):
-                counts = ingest_module_i(str(source), catalog=catalog)
+                counts = ingest_module_i(
+                    str(source), MODULE_I_DEFINITION, catalog=catalog
+                )
                 sql.assert_not_called()
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
@@ -213,6 +217,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "recognized 500-character"):
                 ingest_module_i(
                     str(source),
+                    MODULE_I_DEFINITION,
                     spark=self.spark,
                 )
 
@@ -234,7 +239,9 @@ class ModuleIIngestionTests(unittest.TestCase):
                 patch.object(catalog, "write") as write,
                 patch.object(self.spark, "sql") as sql,
             ):
-                counts = ingest_module_i(str(source), catalog=catalog)
+                counts = ingest_module_i(
+                    str(source), MODULE_I_DEFINITION, catalog=catalog
+                )
                 sql.assert_not_called()
             self.assertEqual(counts, {"DI001": 0, "DI002": 1, "DI003": 1})
             self.assertEqual(
@@ -265,7 +272,9 @@ class ModuleIIngestionTests(unittest.TestCase):
                 patch.object(catalog, "write") as write,
                 patch.object(self.spark, "sql") as sql,
             ):
-                counts = ingest_module_i(str(source), catalog=catalog)
+                counts = ingest_module_i(
+                    str(source), MODULE_I_DEFINITION, catalog=catalog
+                )
                 sql.assert_not_called()
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
@@ -302,6 +311,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                     ):
                         ingest_module_i(
                             str(source),
+                            MODULE_I_DEFINITION,
                             spark=self.spark,
                         )
 

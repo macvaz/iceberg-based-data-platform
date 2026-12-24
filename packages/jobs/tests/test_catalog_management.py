@@ -90,6 +90,19 @@ class SparkCatalogTests(unittest.TestCase):
             ],
         )
 
+    def test_delete_table_rows_does_not_rewrite_or_clean_data_files(self):
+        session = Mock()
+        session.catalog.tableExists.return_value = True
+
+        SparkCatalog(session).delete_table_rows("events", "analytics.raw")
+
+        session.catalog.tableExists.assert_called_once_with(
+            "`iceberg_catalog`.`analytics`.`raw`.`events`"
+        )
+        session.sql.assert_called_once_with(
+            "DELETE FROM `iceberg_catalog`.`analytics`.`raw`.`events` WHERE TRUE"
+        )
+
     def test_truncate_table_rewrites_expires_and_removes_orphans(self):
         session = Mock()
         session.catalog.tableExists.return_value = True

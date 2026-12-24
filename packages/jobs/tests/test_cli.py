@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import Mock, patch
 
+from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
 from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
@@ -277,6 +278,8 @@ class EtlCliTests(unittest.TestCase):
                 "1234",
                 "--module",
                 "I",
+                "--date",
+                "20261224",
                 "--records",
                 "10",
                 "--wrong-records",
@@ -291,25 +294,56 @@ class EtlCliTests(unittest.TestCase):
         generate_file.assert_called_once_with(
             "I",
             entity="1234",
+            file_date="20261224",
             risk_records=10,
             wrong_records=3,
             seed=7,
         )
 
+    @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.discover_source_files", return_value=["s3://bucket/module_i.txt"])
-    @patch("jobs.cli.ingest_module_i")
-    def test_ingest_uses_fixed_module_i_defaults(self, ingest, discover_sources):
+    @patch("jobs.cli.ingest")
+    def test_ingest_uses_module_i_defaults(
+        self, ingest, discover_sources, catalog_type
+    ):
+        operations = []
         ingest.return_value = {"DI001": 1, "DI002": 3, "DI003": 2}
+        catalog_type.return_value.delete_table_rows.side_effect = (
+            lambda *args: operations.append(("delete_rows", args))
+        )
+        ingest.side_effect = lambda source, *_args, **_kwargs: (
+            operations.append(("ingest", source)) or {"DI001": 1, "DI002": 3, "DI003": 2}
+        )
 
-        result = main(["ingest"])
+        result = main(["ingest", "--date", "20261224"])
 
         self.assertEqual(result, 0)
         ingest.assert_called_once_with(
             "s3://bucket/module_i.txt",
+            get_module_definition("module_i"),
             namespace="raw",
             mode="append",
+            catalog=catalog_type.return_value,
         )
-        discover_sources.assert_called_once_with("s3://lakehouse/staging/input/")
+        discover_sources.assert_called_once_with(
+            "s3://lakehouse/staging/input/", file_date="20261224"
+        )
+        self.assertEqual(
+            [
+                call.args
+                for call in catalog_type.return_value.delete_table_rows.call_args_list
+            ],
+            [("di001", "raw"), ("di002", "raw"), ("di003", "raw")],
+        )
+        self.assertEqual(
+            operations,
+            [
+                ("delete_rows", ("di001", "raw")),
+                ("delete_rows", ("di002", "raw")),
+                ("delete_rows", ("di003", "raw")),
+                ("ingest", "s3://bucket/module_i.txt"),
+            ],
+        )
 
     @patch(
         "jobs.cli.discover_source_files",
@@ -318,15 +352,16 @@ class EtlCliTests(unittest.TestCase):
             "s3://lakehouse/staging/input/entidad/2100/modulo/i/second.txt",
         ],
     )
-    @patch("jobs.cli.ingest_module_i")
-    def test_ingest_module_i_legacy_alias_batches_new_layout_files(
-        self, ingest, discover_sources
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli.ingest")
+    def test_ingest_batches_new_layout_files(
+        self, ingest, catalog_type, discover_sources
     ):
         ingest.return_value = {"DI002": 3}
 
         result = main(
             [
-                "ingest-module-i",
+                "ingest",
                 "s3://lakehouse/staging/input/",
             ]
         )
@@ -349,17 +384,22 @@ class EtlCliTests(unittest.TestCase):
                 {
                     "namespace": "raw",
                     "mode": "append",
+                    "catalog": catalog_type.return_value,
                 },
             )
-        discover_sources.assert_called_once_with("s3://lakehouse/staging/input/")
+            self.assertEqual(call.args[1], get_module_definition("module_i"))
+        discover_sources.assert_called_once_with(
+            "s3://lakehouse/staging/input/", file_date=None
+        )
 
     @patch(
         "jobs.cli.discover_source_files",
         return_value=["input/first.txt", "input/second.txt"],
     )
-    @patch("jobs.cli.ingest_module_i")
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli.ingest")
     def test_ingest_prefix_ingests_files_in_order_with_append(
-        self, ingest, discover_sources
+        self, ingest, catalog_type, discover_sources
     ):
         ingest.return_value = {"DI001": 2}
 
@@ -367,22 +407,31 @@ class EtlCliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(
-            [call.args for call in ingest.call_args_list],
-            [
-                ("input/first.txt",),
-                ("input/second.txt",),
-            ],
+            [call.args[0] for call in ingest.call_args_list],
+            ["input/first.txt", "input/second.txt"],
         )
         self.assertEqual(
             [call.kwargs["mode"] for call in ingest.call_args_list],
             ["append", "append"],
         )
-        discover_sources.assert_called_once_with("input/")
+        self.assertEqual(
+            [call.kwargs["catalog"] for call in ingest.call_args_list],
+            [catalog_type.return_value] * 2,
+        )
+        self.assertEqual(
+            [call.args[1] for call in ingest.call_args_list],
+            [get_module_definition("module_i")] * 2,
+        )
+        discover_sources.assert_called_once_with("input/", file_date=None)
 
-    def test_ingest_rejects_removed_optional_flags(self):
-        for option in ("--module", "--namespace", "--mode"):
+    def test_ingest_rejects_internal_write_options(self):
+        for option in ("--namespace", "--mode", "--module"):
             with self.subTest(option=option), self.assertRaises(SystemExit):
                 main(["ingest", "input/", option, "value"])
+
+    def test_ingest_module_i_alias_is_not_available(self):
+        with self.assertRaises(SystemExit):
+            main(["ingest-module-i", "input/"])
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):

@@ -8,7 +8,7 @@ from datamodel.defaults import (
     IDENTIFICADOR_TITULAR,
     TIPO_PRODUCTO,
 )
-from jobs.etls.merge import build_merge_sql, merge_dataframe
+from jobs.etls.commons.merge import build_merge_sql, merge_dataframe
 
 
 class MergeTests(unittest.TestCase):
@@ -206,7 +206,9 @@ class MergeTests(unittest.TestCase):
 
         dataframe.createOrReplaceTempView.assert_not_called()
 
-    @patch("jobs.etls.merge._latest_snapshot", side_effect=[(10, 0), (11, 1)])
+    @patch(
+        "jobs.etls.commons.merge._latest_snapshot", side_effect=[(10, 0), (11, 1)]
+    )
     def test_replacement_keys_can_delete_groups_without_output_rows(self, snapshots):
         dataframe = Mock()
         dataframe.columns = [IDENTIFICADOR_TITULAR, TIPO_PRODUCTO, FPROCESO]

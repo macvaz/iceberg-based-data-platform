@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from jobs.ingestion.source_discovery import discover_source_files
+from jobs.etls.commons.source_discovery import discover_source_files
 
 
 class SourceDiscoveryTests(unittest.TestCase):
@@ -27,7 +27,30 @@ class SourceDiscoveryTests(unittest.TestCase):
                 ),
             )
 
-    @patch("jobs.ingestion.source_discovery.boto3.client")
+    def test_filters_local_files_to_date_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            matching = root / "entidad" / "0049" / "modulo" / "i" / "20261224"
+            other_date = root / "entidad" / "0049" / "modulo" / "i" / "20261223"
+            matching.mkdir(parents=True)
+            other_date.mkdir(parents=True)
+            (matching / "part-000.txt").touch()
+            (other_date / "part-000.txt").touch()
+            (root / "20261224.txt").touch()
+
+            self.assertEqual(
+                discover_source_files(directory, file_date="20261224"),
+                [str(matching / "part-000.txt")],
+            )
+
+    def test_date_filter_requires_a_valid_calendar_date(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            self.assertRaisesRegex(ValueError, "valid date in YYYYMMDD"),
+        ):
+            discover_source_files(directory, file_date="20260230")
+
+    @patch("jobs.etls.commons.source_discovery.boto3.client")
     def test_discovers_s3_entities_and_modules_recursively(self, make_client):
         paginator = Mock()
         paginator.paginate.return_value = [
@@ -57,7 +80,41 @@ class SourceDiscoveryTests(unittest.TestCase):
             Bucket="lakehouse", Prefix="staging/input"
         )
 
-    @patch("jobs.ingestion.source_discovery.boto3.client")
+    @patch("jobs.etls.commons.source_discovery.boto3.client")
+    def test_filters_s3_files_to_date_directory(self, make_client):
+        paginator = make_client.return_value.get_paginator.return_value
+        paginator.paginate.return_value = [
+            {
+                "Contents": [
+                    {
+                        "Key": (
+                            "staging/input/entidad/0049/modulo/i/"
+                            "20261224/part-000.txt"
+                        )
+                    },
+                    {
+                        "Key": (
+                            "staging/input/entidad/0049/modulo/i/"
+                            "20261223/part-000.txt"
+                        )
+                    },
+                ]
+            }
+        ]
+
+        self.assertEqual(
+            discover_source_files(
+                "s3://lakehouse/staging/input/", file_date="20261224"
+            ),
+            [
+                (
+                    "s3://lakehouse/staging/input/entidad/0049/modulo/i/"
+                    "20261224/part-000.txt"
+                )
+            ],
+        )
+
+    @patch("jobs.etls.commons.source_discovery.boto3.client")
     def test_preserves_direct_s3_object_source(self, make_client):
         paginator = make_client.return_value.get_paginator.return_value
         paginator.paginate.return_value = [
