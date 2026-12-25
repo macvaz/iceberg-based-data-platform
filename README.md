@@ -229,15 +229,15 @@ validation-results Parquet dataset.
 ```mermaid
     flowchart TB
     subgraph Staging["STAGING"]
-        Input["input/<br/>Input files from entities"]
-        Declarations["temp/YYYYMMDD/<br/>declaraciones.parquet"]
-        InvalidDeclarations["temp/YYYYMMDD/<br/>declaraciones_invalidas.parquet<br/>(unordered entity/module pairs)"]
-        RecordErrors["temp/entity/.../record-level-validations/<br/>Original rejected lines"]
-        ModuleValidation["tmp/YYYYMMDD/<br/>validaciones_modulo.parquet"]
-        RiskReports["reports/<br/>Computed risk reports"]
+        Input["input/"]
+        Declarations["temp/YYYYMMDD/"]
+        InvalidDeclarations["temp/YYYYMMDD/"]
+        ModuleValidation["temp/YYYYMMDD/"]
+        RiskReports["reports/"]
+        Output["output/"]
     end
 
-    Prepare(("1. Declaration ETL"))
+    Prepare(("1. Declaration<br/>  ETL"))
     Ingest(("2. Ingestion<br/> ETL"))
 
     subgraph Raw["RAW · Iceberg"]
