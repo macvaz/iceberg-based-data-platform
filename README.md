@@ -247,9 +247,9 @@ The Iceberg warehouse contains the registered tables; each table is identified b
 
 | ETL process | Description |
 |---|---|
-| 1. Declaration | Reads fixed-width source files, extracts declaration fields to Parquet, and flags entity/module submissions with invalid record order. |
-| 2. Ingestion | Parses declarations, applies record-level checks, and writes valid records to the RAW Iceberg tables. |
-| 3. Consolidation | Validates and combines RAW records into holder-level operations, then merges valid operations into the EXPOSED Iceberg table. |
+| 1. Declaration | Reads fixed-width source files, extracts declaration fields to Parquet, and flags wrong declarations. |
+| 2. Ingestion | Parses valid declarations, applies record-level checks, and writes valid records to the structured RAW Iceberg tables. |
+| 3. Consolidation | Validates coherence intra and inter modules. Combines RAW records into operations, then merges valid operations into the EXPOSED Iceberg table. |
 | 4. Reports | Reads holder-level operations from EXPOSED and writes detailed or aggregated holder reports as Parquet. |
 
 ### 3.3 Metadata-driven definitions
