@@ -5,7 +5,7 @@
 1. [Description](#1-description)
 2. [Technologies](#2-technologies)
 3. [Data architecture](#3-data-architecture)
-4. [Application architecture and Docker Compose](#4-application-architecture-and-docker-compose)
+4. [Docker architecture](#4-docker-architecture)
 5. [Notebooks](#5-notebooks)
 6. [Cheat sheet](#6-cheat-sheet)
 7. [Performance](#7-performance)
