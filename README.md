@@ -498,7 +498,7 @@ uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
 
-### 6.4 Using REST endpoints
+### 6.4 Query API endpoints
 
 All FastAPI REST endpoints are available here: [API documentation](http://localhost:8000/docs) 
 
@@ -544,7 +544,7 @@ Only 6 (out of 8) threads were used in the spark jobs to avoid resource exhausti
 
 ### Genaring mock data
 
-A description of the mock data used in this benchmark produced is the following:
+A description of the mock data used in this benchmark is the following:
 
 | Feature | Unit |
 |---|---:|
