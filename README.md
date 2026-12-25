@@ -343,7 +343,7 @@ local services used by the API, Spark jobs, and notebooks.
 
 ### 4.1 Application containers
 
-Spark handles batch processing and writing into Iceberg table. The FastAPI query
+Spark handles batch processing, including writing into Iceberg table. The FastAPI query
 service uses DuckDB for infrequent, low-concurrency random reads with filtering
 and projection pushdown. 
 
