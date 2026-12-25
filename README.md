@@ -226,7 +226,7 @@ The four top-level `staging/` folders are used as follows:
     Consolidate(("3. Consolidation <br>ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
-        Detailed["operaciones_titular"]
+        Detailed["operaciones_<br/>titular"]
     end
 
     ReportETL(("4. Reports<br/>ETL"))
