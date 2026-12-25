@@ -2,14 +2,13 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from datamodel.tables.registry import get_table_definition
-from pyspark.sql import SparkSession
-
 from jobs.etls.consolidate import (
     _MODULE_VALIDATION_FORMULAS,
     _load_module_validation_failures,
     build_operaciones_titular_dataframe,
     consolidate_risk,
 )
+from pyspark.sql import SparkSession
 
 
 class OperacionesTitularTests(unittest.TestCase):

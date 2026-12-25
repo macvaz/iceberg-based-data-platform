@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install workspace and development dependencies
+        run: uv sync --all-packages --locked
+
+      - name: Run unit tests
+        run: uv run pytest -q
+
+      - name: Check lint
+        run: uv run ruff check .
+
+      # The remaining packages currently have existing ty diagnostics.
+      - name: Check types
+        run: uv run ty check packages/datamodel/src

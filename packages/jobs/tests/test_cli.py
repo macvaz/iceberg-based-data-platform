@@ -5,7 +5,6 @@ from unittest.mock import Mock, patch
 
 from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
-
 from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
     _table_definitions_by_namespace,
