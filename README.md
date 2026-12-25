@@ -15,7 +15,7 @@
 This project explores a **lakehouse architecture** on top of Apache Iceberg as 
 single solution for both batch oriented ETLs and user-facing low-latency random 
 access queries. There is no additional relational database for serving user-facing 
-data.
+low-latency data.
 
 This Iceberg-based data platform supports metadata-driven access and mutation 
 through two distinct paths:
@@ -200,20 +200,20 @@ The four top-level `staging/` folders are used as follows:
 
 | Folder | Purpose |
 |---|---|
-| `input/` | Incoming fixed-width declaration files, organized by date. |
-| `output/` | Output files produced by jobs for downstream use. |
-| `temp/` | Intermediate declaration datasets, invalid-declaration lists, and validation artifacts. |
-| `reports/` | Generated holder risk reports. |
+| `input/` | Incoming fixed-width declaration files, organized by date (flat file) |
+| `output/` | Output files produced by jobs for downstream use (flat file). |
+| `temp/` | Intermediate declaration datasets (parquet format). |
+| `reports/` | Generated holder risk reports (parquet) |
 
 ### 3.2 Data pipelines
 
 ```mermaid
     flowchart LR
     subgraph Staging["STAGING"]
-        Input["input/"]
-        Temp["temp/"]
-        Output["output/"]
-        ReportFiles["reports/"]
+        Input["input/ <br/><br/> flat files "]
+        Temp["temp/ <br/><br/> parquet"]
+        Output["output/ <br/><br/> flat files"]
+        ReportFiles["reports/ <br/><br/> parquet"]
     end
 
     Prepare(("1. Declaration<br/>  ETL"))
