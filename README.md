@@ -206,7 +206,9 @@ The Iceberg warehouse contains the registered tables; each table is identified b
 
 `lab/` stores experimental results normally generated from the Jupyter notebooks.
 
-### 3.2 Data pipelines
+### 3.2 Batch data pipelines
+
+Batch processing rely on 4 main Spark jobs that incrementaly validate, parse, transform and consolidate information into Iceberg datamats. The high-level data flows are the following:
 
 ```mermaid
     flowchart LR
