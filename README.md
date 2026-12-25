@@ -230,11 +230,9 @@ validation-results Parquet dataset.
     flowchart TB
     subgraph Staging["STAGING"]
         Input["input/"]
-        Declarations["temp/YYYYMMDD/"]
-        InvalidDeclarations["temp/YYYYMMDD/"]
-        ModuleValidation["temp/YYYYMMDD/"]
-        RiskReports["reports/"]
+        Temp["temp/"]
         Output["output/"]
+        RiskReports["reports/"]
     end
 
     Prepare(("1. Declaration<br/>  ETL"))
@@ -252,17 +250,16 @@ validation-results Parquet dataset.
 
     Reports(("4. Reports<br/>ETL"))
 
-    Input --> Prepare
-    Prepare --> Declarations
-    Prepare --> InvalidDeclarations
-    Declarations --> Ingest
-    Ingest -->|"record-level validation errors"| RecordErrors
-    Ingest -->|"valid records"| DI
-    DI --> Consolidate
-    Consolidate -->|"module-level validation results"| ModuleValidation
-    Consolidate -->|"Write operation data"| Detailed
-    Detailed --> Reports
-    Reports --> RiskReports
+    Input -->|"reads source files"| Prepare
+    Prepare -->|"writes declarations and invalid-declaration list"| Temp
+    Temp -->|"reads prepared declarations"| Ingest
+    Ingest -->|"writes valid records"| DI
+    Ingest -->|"writes record-level rejection lines"| Temp
+    DI -->|"reads raw records"| Consolidate
+    Consolidate -->|"writes module-level validation results"| Temp
+    Consolidate -->|"writes operation/holder risk"| Detailed
+    Detailed -->|"reads operation/holder data"| Reports
+    Reports -->|"writes holder reports"| RiskReports
 ```
 
 ### 3.3 Metadata-driven definitions
