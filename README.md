@@ -12,50 +12,43 @@
 
 ## 1. Description
 
-This project explores a **lakehouse architecture** that uses Apache Iceberg as its 
-table format and catalog. 
+This project explores a **lakehouse architecture** on top of Apache Iceberg as 
+single solution for both batch oriented ETLs and user-facing low-latency random 
+access queries. There is no additional relational database for serving user-facing 
+data.
 
-This Iceberg-based data platform supports metadata-driven access and changes to
-business tables through two distinct paths:
+This Iceberg-based data platform supports metadata-driven access and mutation 
+through two distinct paths:
 
-* **Random reads:** A DuckDB-backed FastAPI query service serves infrequent,
-  low-concurrency lookups for user-facing applications. Callers can discover
-  registered table definitions, filter rows by column values, choose returned
-  columns, and bound the result size. The API reads Iceberg data from S3 and is
-  read-only; it does not create tables or change their contents.
+* **Random-access reads:** A DuckDB-backed FastAPI query service serves infrequent,
+  low-concurrency queries for user-facing applications. 
 * **Batch-oriented processing:** PySpark jobs use registered table metadata to
-  manage Iceberg tables, generate data, apply changes, and check data against
-  business rules.
+  manage Iceberg tables and business validations. 
 
-Tables are authored as **YAML schemas** and loaded into runtime
+Tables are defined as **YAML schemas** and loaded into runtime
 [`TableDefinition`s](packages/commons/src/commons/datamodel/definitions.py),
 which capture column names and types, nullability, allowed domains and ranges,
-business keys, partition columns, and other table properties. The API uses
-definitions to expose table data with random access. Spark uses the
-same definitions to drive the following reusable jobs, keeping table-specific
+business keys, partition columns, and other table properties. 
+
+Spark uses the same definitions to drive the following reusable jobs, keeping table-specific
 rules in the data model instead of duplicating them in individual operations:
 
 * **Synthetic data generation:** Builds Apache Spark dataframes with the declared
   schema and generates values from column types, domains, and constraints.
-  Business-key metadata guides generation of suitable key values, while the
-  table definition's partition columns are applied when creating the Iceberg
-  table. Generated rows can initialize, append to, or overwrite that table.
-* **Metadata-driven update patterns:** Constructs Iceberg `MERGE` operations from the
-  table's columns and business key. Matching keys update the corresponding
-  non-key columns; new keys are inserted. The merge logic is shared, so table
+* **Metadata-driven write patterns:** Constructs Iceberg `MERGE` operations from the
+  table's columns and business key. The merge logic is shared, so table
   definitions provide the table-specific details rather than hand-written
   merge statements for each table.
 * **Table cataloguing (DDL):** Creates Iceberg namespaces and tables using schemas
   and partitioning derived from the registered definitions, and supports
-  dropping catalog tables. The catalog remains the source of table locations
-  and metadata used by Spark and the query API.
+  dropping catalog tables.
 * **Input validation:** Evaluates business validation expressions supplied in a
   domain-specific [`formula language`](packages/jobs/src/jobs/validations/formulas/module-level.csv).
   Those formulas are translated into Spark columnar expressions executed in a distributed manner. 
 
 [`Docker Compose`](docker/compose.yaml) provides a local environment for the
 architecture, bringing up SeaweedFS for **S3-compatible storage**, the **Iceberg REST
-catalog**, an Apache **Spark engine** and the random-access **query API**. Separate Dockerfiles build the query API and Spark images.
+catalog**, an Apache **Spark engine** and the random-access **query API**.
 
 
 ### 1.1 Project layout
@@ -171,10 +164,8 @@ extra.
 
 ### 3.1 Data zones in S3
 
-SeaweedFS uses the `ICEBERG_CATALOG_BUCKET` setting from `.env` as the shared
-lakehouse bucket. In the current environment, that bucket is `lakehouse`. The
-Iceberg warehouse contains the registered tables below; each table is identified
-by its `namespace.table_name`:
+In this environment, only bucket is used: `lakehouse`. The Iceberg warehouse contains the 
+registered tables; each table is identified by its `namespace.table_name`:
 
 ```bash
 s3://lakehouse/
@@ -186,45 +177,35 @@ s3://lakehouse/
 │       ├── di002/
 │       └── di003/
 ├── staging/
-│   ├── input/<YYYYMMDD>/E<ENTITY>-MODULE<MODULE_ID>-S<SUBMISSIION_ID>.txt
-│   ├── temp/
-│   │   └── <YYYYMMDD>/
+│   ├── input/<YYYYMMDD>/E<entity_id>-MODULE<module_id>-S<submission_id>.txt
+│   ├── temp/<YYYYMMDD>/
 │   │       ├── declaraciones.parquet
 │   │       ├── declaraciones_invalidas.parquet
-│   │       └── validaciones_modulo.parquet
-│   └── output/
+│   │       └── validaciones_modulos.parquet
+│   ├── output/
+│   ├── reports/
 └── lab/
 ```
 
-The supported catalog tables are `exposed.operaciones_titular`,
-`raw.di001`, `raw.di002`, and `raw.di003`.
-The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
-ingestion files, prepared declaration datasets, and validation outputs, while
-`lab/` holds temporary experimental and benchmark data. Neither prefix contains
-catalog-managed tables.
+The Iceberg warehouse contains these registered tables:
 
-Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
+| Namespace | Table | S3 location | Description |
+|---|---|---|---|
+| `raw` | `di001` | `iceberg/raw/di001/` | Declared operation-level risk records. |
+| `raw` | `di002` | `iceberg/raw/di002/` | Direct-risk holder records. |
+| `raw` | `di003` | `iceberg/raw/di003/` | Indirect-risk holder records. |
+| `exposed` | `operaciones_titular` | `iceberg/exposed/operaciones_titular/` | Consolidated operation/holder risk, with one row per holder or a null-holder row when no holder record exists. |
+
+The four top-level `staging/` folders are used as follows:
+
+| Folder | Purpose |
+|---|---|
+| `input/` | Incoming fixed-width declaration files, organized by date. |
+| `output/` | Output files produced by jobs for downstream use. |
+| `temp/` | Intermediate declaration datasets, invalid-declaration lists, and validation artifacts. |
+| `reports/` | Generated holder risk reports. |
 
 ### 3.2 Data pipelines
-
-The zones are storage and curation boundaries for both Iceberg tables and files
-(modules). For each date, the `declarations` command reads source files from
-`staging/input/<YYYYMMDD>/`, extracts their declared fields, and writes
-`staging/temp/<YYYYMMDD>/declaraciones.parquet`. It also writes
-`declaraciones_invalidas.parquet` beside it, listing entity/module pairs whose
-records violate the module's required order. Ingestion reads the prepared
-declarations, writes valid records to `raw`, and preserves rejected lines
-without modification under
-`staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
-Module-level validation results are stored in the overwritten Parquet dataset at
-`staging/tmp/<YYYYMMDD>/validaciones_modulo.parquet`. Consolidation runs the
-module-level rules itself, overwrites that dataset, and writes operation/holder
-risk to `exposed.operaciones_titular` without filtering operations that have
-validation failures. If an operation has no matching DI002/DI003 holder record,
-it is represented by one row with a null holder and intervention and zero risk.
-`staging/temp/` holds prepared declaration datasets and original record-level
-rejection lines; `staging/tmp/<YYYYMMDD>/` holds that date's module-level
-validation-results Parquet dataset.
 
 ```mermaid
     flowchart LR
@@ -232,7 +213,7 @@ validation-results Parquet dataset.
         Input["input/"]
         Temp["temp/"]
         Output["output/"]
-        RiskReports["reports/"]
+        ReportFiles["reports/"]
     end
 
     Prepare(("1. Declaration<br/>  ETL"))
@@ -248,18 +229,19 @@ validation-results Parquet dataset.
         Detailed["operaciones_titular"]
     end
 
-    Reports(("4. Reports<br/>ETL"))
+    ReportETL(("4. Reports<br/>ETL"))
 
-    Input -->|"source<br />files"| Prepare
-    Prepare -->|"declarations<br />and invalid-declaration<br />list"| Temp
-    Temp -->|"prepared<br />declarations"| Ingest
+    Input -->|"source files"| Prepare
+    Prepare -->|"declarations"| Temp
+    Temp -->|"valid declarations"| Ingest
     Ingest -->|"valid records"| DI
-    Ingest -->|"record-level<br />rejection lines"| Temp
-    DI -->|"raw records"| Consolidate
-    Consolidate -->|"module-level<br />validation results"| Temp
-    Consolidate -->|"operation/<br />holder risk"| Detailed
-    Detailed -->|"operation/<br />holder data"| Reports
-    Reports -->|"holder<br />reports"| RiskReports
+    Ingest -->|"output files"| Output
+    Ingest -->|"L1 validations"| Temp
+    DI -->|"valid records"| Consolidate
+    Consolidate -->|"L2 validations"| Temp
+    Consolidate -->|"valid operations"| Detailed
+    Detailed -->|"operations"| ReportETL
+    ReportETL -->|"reports"| ReportFiles
 ```
 
 ### 3.3 Metadata-driven definitions
@@ -458,7 +440,7 @@ and configures a local Spark session with the Iceberg runtime jars. It requires
 Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
 `run_formulas()` overwrites the Parquet dataset at
-`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulo.parquet`; see
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulos.parquet`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
 
 The root project's optional `notebooks` extra provides the notebook

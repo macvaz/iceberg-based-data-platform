@@ -138,7 +138,7 @@ def _load_module_validation_failures(
     validate_file_date(file_date)
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
     return spark.read.parquet(
-        f"s3a://{bucket}/staging/tmp/{file_date}/validaciones_modulo.parquet"
+        f"s3a://{bucket}/staging/tmp/{file_date}/validaciones_modulos.parquet"
     )
 
 

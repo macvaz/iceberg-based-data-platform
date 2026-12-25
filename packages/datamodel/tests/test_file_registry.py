@@ -46,7 +46,7 @@ class FileRegistryTests(unittest.TestCase):
             [
                 "declaraciones.parquet",
                 "declaraciones_invalidas.parquet",
-                "validaciones_modulo.parquet",
+                "validaciones_modulos.parquet",
             ],
         )
 
@@ -62,7 +62,7 @@ class FileRegistryTests(unittest.TestCase):
         )
 
     def test_loads_module_validation_definition(self):
-        definition = get_file_definition("validaciones_modulo.parquet")
+        definition = get_file_definition("validaciones_modulos.parquet")
 
         self.assertEqual(definition.format, "parquet")
         self.assertEqual(

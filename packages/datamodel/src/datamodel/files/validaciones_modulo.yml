@@ -1,5 +1,5 @@
 file:
-  name: validaciones_modulo.parquet
+  name: validaciones_modulos.parquet
   format: parquet
   fields:
     fproceso: {source: column, capture: fproceso}
