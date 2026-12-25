@@ -43,26 +43,42 @@ class FileRegistryTests(unittest.TestCase):
         self.assertIs(list_file_definitions()[0], definition)
         self.assertEqual(
             [item.name for item in list_file_definitions()],
-            ["declaraciones.parquet", "declarationes_validas.parquet"],
+            [
+                "declaraciones.parquet",
+                "declaraciones_invalidas.parquet",
+                "validaciones_modulo.parquet",
+            ],
         )
 
-    def test_loads_valid_declarations_definition(self):
-        definition = get_file_definition("declarationes_validas.parquet")
+    def test_loads_declaraciones_invalidas_definition(self):
+        definition = get_file_definition("declaraciones_invalidas.parquet")
+
+        self.assertEqual(
+            [(field.name, field.source, field.capture) for field in definition.fields],
+            [
+                ("entity", "column", "presentadora"),
+                ("module", "column", "modulo"),
+            ],
+        )
+
+    def test_loads_module_validation_definition(self):
+        definition = get_file_definition("validaciones_modulo.parquet")
 
         self.assertEqual(definition.format, "parquet")
         self.assertEqual(
             [(field.name, field.source, field.capture) for field in definition.fields],
             [
-                ("codigo_entidad", "header", "codigo_entidad"),
-                ("fproceso", "header", "proceso"),
-                ("modulo", "column", "modulo"),
-                ("fecha_envio", "column", "fecha_envio"),
-                ("presentadora", "column", "presentadora"),
-                ("tipo_registro", "column", "tipo_registro"),
-                ("registro", "column", "registro"),
+                ("fproceso", "column", "fproceso"),
+                ("entidad", "column", "entidad"),
+                ("codigo_operacion", "column", "codigo_operacion"),
+                ("codigo_titular", "column", "codigo_titular"),
+                (
+                    "validaciones_incumplidas",
+                    "column",
+                    "validaciones_incumplidas",
+                ),
             ],
         )
-
 
 if __name__ == "__main__":
     unittest.main()

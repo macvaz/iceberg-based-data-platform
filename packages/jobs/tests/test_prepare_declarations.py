@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jobs.etls.declaration_check import _source_for_date, declaration_check
+from jobs.etls.prepare_declarations import _source_for_date, prepare_declarations
 from pyspark.sql import SparkSession
 
 
@@ -12,7 +12,7 @@ class LoadFilesTests(unittest.TestCase):
     def setUpClass(cls):
         cls.spark = (
             SparkSession.builder.master("local[1]")
-            .appName("declaration-check-tests")
+            .appName("prepare-declarations-tests")
             .config("spark.sql.shuffle.partitions", "1")
             .getOrCreate()
         )
@@ -55,7 +55,7 @@ class LoadFilesTests(unittest.TestCase):
             self._write_source(root, "20261224", "notes.txt", ["unmatched"])
             output_path = str(root / "output.parquet")
 
-            result = declaration_check(
+            result = prepare_declarations(
                 str(root / "*" / "*.txt"),
                 file_date="20261224",
                 output_path=output_path,
@@ -65,39 +65,69 @@ class LoadFilesTests(unittest.TestCase):
             self.assertEqual(result, output_path)
             rows = self.spark.read.parquet(output_path).collect()
             self.assertEqual(len(rows), 3)
-            row = next(row for row in rows if row.orden_linea == 2)
+            row = next(row for row in rows if row.tipo_registro == register_type)
             self.assertEqual(row.presentadora, "0049")
             self.assertEqual(row.modulo, "I")
             self.assertEqual(str(row.fecha_envio), "2026-12-24")
             self.assertEqual(row.envio, "7")
-            self.assertEqual(row.orden_linea, 2)
             self.assertEqual(row.tipo_registro, register_type)
             self.assertEqual(row.registro, register)
-            self.assertEqual(sorted(row.orden_linea for row in rows), [1, 2, 3])
+            self.assertEqual(
+                {
+                    row.tipo_registro: row.orden_linea
+                    for row in rows
+                },
+                {"DI000": 1, "DI001": 2, "ZI990": 3},
+            )
+            self.assertEqual(
+                {row.tipo_registro for row in rows}, {"DI000", "DI001", "ZI990"}
+            )
             self.assertTrue(matching.exists())
-            valid_rows = self.spark.read.parquet(
-                str(root / "declarationes_validas.parquet")
+            invalid_rows = self.spark.read.parquet(
+                str(root / "declaraciones_invalidas.parquet")
             ).collect()
-            self.assertEqual(len(valid_rows), 1)
-            self.assertEqual(valid_rows[0].codigo_entidad, "0123")
-            self.assertEqual(valid_rows[0].presentadora, "0049")
-            self.assertEqual(valid_rows[0].fproceso, "202609")
+            self.assertEqual(invalid_rows, [])
+            self.assertFalse((root / "declarationes_validas.parquet").exists())
 
-            declaration_check(
+            prepare_declarations(
                 str(root / "*" / "*.txt"),
                 file_date="20261224",
                 output_path=output_path,
                 spark=self.spark,
             )
             self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 3)
-            self.assertEqual(
-                len(
-                    self.spark.read.parquet(
-                        str(root / "declarationes_validas.parquet")
-                    ).collect()
-                ),
-                1,
+            self.assertFalse((root / "declarationes_validas.parquet").exists())
+
+    def test_writes_entity_and_module_for_unordered_declaration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write_source(
+                root,
+                "20261224",
+                "E0049-MODULEi-S7.txt",
+                [
+                    "DI000" + self._header_register("202609", "0123"),
+                    "DI002" + "A" * 495,
+                    "DI001" + "B" * 495,
+                    "ZI990" + "T" * 495,
+                ],
             )
+            output_path = str(root / "declaraciones.parquet")
+
+            prepare_declarations(
+                str(root / "*" / "*.txt"),
+                file_date="20261224",
+                output_path=output_path,
+                spark=self.spark,
+            )
+
+            invalid_rows = self.spark.read.parquet(
+                str(root / "declaraciones_invalidas.parquet")
+            ).collect()
+            self.assertEqual(
+                [(row.entity, row.module) for row in invalid_rows], [("0049", "I")]
+            )
+            self.assertFalse((root / "declarationes_validas.parquet").exists())
 
     def test_date_narrows_source_prefix_but_preserves_explicit_globs(self):
         self.assertEqual(
@@ -123,7 +153,7 @@ class LoadFilesTests(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(FileNotFoundError, "No source files match"):
-                declaration_check(directory, spark=self.spark)
+                prepare_declarations(directory, file_date="20261224", spark=self.spark)
 
     def test_default_output_is_written_under_matching_date_folder(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -146,11 +176,12 @@ class LoadFilesTests(unittest.TestCase):
             )
 
             with patch(
-                "jobs.etls.declaration_check._default_output_path",
+                "jobs.etls.prepare_declarations._default_output_path",
                 return_value=output_path,
             ) as default_output:
-                result = declaration_check(
+                result = prepare_declarations(
                     str(root / "*" / "*.txt"),
+                    file_date="20261224",
                     spark=self.spark,
                 )
 
@@ -159,9 +190,12 @@ class LoadFilesTests(unittest.TestCase):
             self.assertEqual(default_output.call_args.args[0], "20261224")
             self.assertTrue((Path(output_path) / "_SUCCESS").exists())
             self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 2)
-            valid_path = Path(output_path).parent / "declarationes_validas.parquet"
-            self.assertTrue((valid_path / "_SUCCESS").exists())
-            self.assertEqual(len(self.spark.read.parquet(str(valid_path)).collect()), 1)
+            invalid_path = Path(output_path).parent / "declaraciones_invalidas.parquet"
+            self.assertTrue((invalid_path / "_SUCCESS").exists())
+            self.assertEqual(len(self.spark.read.parquet(str(invalid_path)).collect()), 0)
+            self.assertFalse(
+                (Path(output_path).parent / "declarationes_validas.parquet").exists()
+            )
 
 
 if __name__ == "__main__":

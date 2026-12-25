@@ -1,13 +1,15 @@
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from datamodel.tables.registry import get_table_definition
+from pyspark.sql import SparkSession
+
 from jobs.etls.consolidate import (
     _MODULE_VALIDATION_FORMULAS,
+    _load_module_validation_failures,
     build_operaciones_titular_dataframe,
     consolidate_risk,
 )
-from pyspark.sql import SparkSession
 
 
 class OperacionesTitularTests(unittest.TestCase):
@@ -151,17 +153,20 @@ class OperacionesTitularTests(unittest.TestCase):
             patch(
                 "jobs.etls.consolidate._load_module_validation_failures",
                 side_effect=lambda *_: (events.append("load_failures"), failures)[1],
-            ),
+            ) as load_failures,
             patch(
                 "jobs.etls.consolidate.merge_dataframe",
                 side_effect=lambda *_args, **_kwargs: events.append("merge"),
             ) as merge,
         ):
-            consolidate_risk(spark=self.spark)
+            consolidate_risk(file_date="20260320", spark=self.spark)
             merged = merge.call_args.args[0].collect()
             replace_keys = merge.call_args.kwargs["replace_keys"].collect()
         self.assertEqual(table.call_args_list, [call(name) for name in tables])
-        run_formulas.assert_called_once_with(self.spark, _MODULE_VALIDATION_FORMULAS)
+        run_formulas.assert_called_once_with(
+            self.spark, _MODULE_VALIDATION_FORMULAS, "20260320"
+        )
+        load_failures.assert_called_once_with(self.spark, "20260320")
         self.assertEqual(events, ["validate", "load_failures", "merge"])
         self.assertEqual(len(merged), 5)
         self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
@@ -196,6 +201,16 @@ class OperacionesTitularTests(unittest.TestCase):
         )
         self.assertEqual(merge.call_args.args[1].name, "operaciones_titular")
         self.assertEqual(merge.call_args.args[2], "exposed")
+
+    def test_module_validation_failures_are_loaded_from_the_requested_date(self):
+        spark = Mock()
+        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+            failures = _load_module_validation_failures(spark, "20260320")
+
+        self.assertIs(failures, spark.read.parquet.return_value)
+        spark.read.parquet.assert_called_once_with(
+            "s3a://test-bucket/staging/tmp/20260320/validaciones_modulo.parquet"
+        )
 
     def test_dataframe_builder_keeps_rows_for_validation_filtering(self):
         rows = build_operaciones_titular_dataframe(

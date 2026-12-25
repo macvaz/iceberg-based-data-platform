@@ -49,7 +49,9 @@ class SparkCatalogTests(unittest.TestCase):
         location = SparkCatalog().create_table(definition, "modeled")
 
         self.assertEqual(location, "s3://bucket/table")
-        create_session.assert_called_once_with()
+        create_session.assert_called_once_with(
+            app_name="iceberg-catalog-management"
+        )
         self.assertEqual(spark.sql.call_count, 3)
         self.assertIn(
             "CREATE NAMESPACE IF NOT EXISTS", spark.sql.call_args_list[0].args[0]
@@ -210,6 +212,15 @@ class SparkCatalogTests(unittest.TestCase):
 
         self.assertIs(catalog.spark, session)
         spark_session.assert_not_called()
+
+    @patch("jobs.catalog.catalog_management.create_spark_connect_session")
+    def test_lazily_creates_named_catalog_session(self, create_session):
+        catalog = SparkCatalog()
+
+        self.assertIs(catalog.spark, create_session.return_value)
+        create_session.assert_called_once_with(
+            app_name="iceberg-catalog-management"
+        )
 
 
 class SparkSessionConfigurationTests(unittest.TestCase):

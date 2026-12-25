@@ -1,0 +1,17 @@
+dataset:
+  name: module-level-validations
+  format: parquet
+  description: >
+    Date-scoped module-level validation failures grouped by reporting period,
+    entity, operation, and holder. Only groups with at least one failed rule
+    are written.
+  storage:
+    bucket_environment_variable: ICEBERG_CATALOG_BUCKET
+    default_bucket: lakehouse
+    path: staging/tmp/{date}/validaciones_modulo.parquet
+    mode: overwrite
+  group_by:
+    - fproceso
+    - entidad
+    - codigo_operacion
+    - codigo_titular

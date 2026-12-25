@@ -74,7 +74,7 @@ recreate the server with the baseline override above before rerunning:
 ```bash
 docker compose -f docker/compose.yaml --env-file .env \
   -f /tmp/spark-benchmark.yaml up -d --force-recreate spark
-uv run --package jobs jobs validate-modules
+uv run --package jobs jobs validate-modules --date <YYYYMMDD>
 ```
 
 Check `.env` when selecting the mode: an explicit

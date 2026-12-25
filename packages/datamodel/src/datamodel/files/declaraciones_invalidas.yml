@@ -1,0 +1,6 @@
+file:
+  name: declaraciones_invalidas.parquet
+  format: parquet
+  fields:
+    entity: {source: column, capture: presentadora}
+    module: {source: column, capture: modulo}

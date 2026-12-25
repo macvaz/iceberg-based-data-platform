@@ -24,7 +24,7 @@ class ValidationRunnerTests(unittest.TestCase):
     def test_uses_configured_spark_connect_server(self, create_session):
         create_spark_session()
 
-        create_session.assert_called_once_with(app_name="Running validations")
+        create_session.assert_called_once_with(app_name="module-level-validations")
 
     def test_overwrites_validation_results_dataset_in_staging(self):
         results = Mock()

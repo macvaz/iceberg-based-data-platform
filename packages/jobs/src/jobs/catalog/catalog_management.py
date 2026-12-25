@@ -64,7 +64,9 @@ class SparkCatalog:
     def spark(self) -> SparkSession:
         """Return this catalog's Spark session."""
         if self._spark is None:
-            self._spark = create_spark_connect_session()
+            self._spark = create_spark_connect_session(
+                app_name="iceberg-catalog-management"
+            )
         return self._spark
 
     def create_table(self, definition: TableDefinition, namespace: str) -> str:

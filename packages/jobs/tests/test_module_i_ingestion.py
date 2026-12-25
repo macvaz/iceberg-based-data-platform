@@ -4,17 +4,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from datamodel.modules.registry import get_module_definition
-from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
-from jobs.etls.ingestors.module_i import (
-    _record_level_validation_path,
-    _spark_read_path,
-    ingest_module_i,
-)
+from jobs.etls.ingestors.module_i import _spark_read_path, ingest_module_i
 from pyspark.sql import SparkSession
 
-MODULE_I_FIELDS = get_module_definition("module_i").fields
 MODULE_I_DEFINITION = get_module_definition("module_i")
+MODULE_I_FIELDS = MODULE_I_DEFINITION.fields
+DECLARATION_KEYS = {
+    "presentadora": "0049",
+    "modulo": "I",
+    "fecha_envio": "2026-12-24",
+    "envio": "7",
+}
 
 
 class ModuleIIngestionTests(unittest.TestCase):
@@ -26,6 +27,10 @@ class ModuleIIngestionTests(unittest.TestCase):
             .config("spark.sql.shuffle.partitions", "1")
             .getOrCreate()
         )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.spark.stop()
 
     @staticmethod
     def _record(record_type, values=None):
@@ -44,42 +49,26 @@ class ModuleIIngestionTests(unittest.TestCase):
             line[start : start + field.length] = value.ljust(field.length)
         return "".join(line)
 
-    def test_s3_source_uses_hadoop_s3a_scheme(self):
-        self.assertEqual(
-            _spark_read_path("s3://lakehouse/staging/module_i.txt"),
-            "s3a://lakehouse/staging/module_i.txt",
-        )
-        self.assertEqual(
-            _spark_read_path("s3a://lakehouse/staging/module_i.txt"),
-            "s3a://lakehouse/staging/module_i.txt",
-        )
-        self.assertEqual(
-            _record_level_validation_path(
-                "s3://lakehouse/staging/input/entidad/0049/modulo/i/module_i.txt"
-            ),
-            "s3a://lakehouse/staging/temp/validations_all.parquet",
-        )
-        self.assertEqual(
-            _record_level_validation_path(
-                "s3://lakehouse/staging/input/20261224/E0049-MODULEi-S2.txt"
-            ),
-            "s3a://lakehouse/staging/temp/20261224/validations_all.parquet",
-        )
+    @classmethod
+    def _parquet_record(cls, record_type, values=None, orden_linea=1):
+        line = cls._record(record_type, values)
+        return {
+            **DECLARATION_KEYS,
+            "orden_linea": orden_linea,
+            "tipo_registro": record_type,
+            "registro": line[5:],
+        }
 
-    def _module_i_file(self, directory):
-        header = self._record(
-            "DI000",
-            {
-                "tipo_declaracion": "A",
-                "fecha_referencia": "20260331",
-                "numero_referencia": "01",
-                "proceso": "202603",
-                "codigo_entidad": "1234",
-                "nombre_entidad": "Entidad de prueba",
-            },
-        )
-        records = [header]
-        for record_type in ("DI001", "DI002", "DI003"):
+    def _write_declarations(self, directory):
+        rows = [self._parquet_record("DI000", {
+            "tipo_declaracion": "A",
+            "fecha_referencia": "20260331",
+            "numero_referencia": "01",
+            "proceso": "202603",
+            "codigo_entidad": "1234",
+            "nombre_entidad": "Entidad de prueba",
+        })]
+        for line_number, record_type in enumerate(("DI001", "DI002", "DI003"), 2):
             values = {
                 "tipo_declaracion": "A",
                 "codigo_operacion": "OPERACION-1",
@@ -104,53 +93,43 @@ class ModuleIIngestionTests(unittest.TestCase):
                         "tipo_intervencion": "T11",
                     }
                 )
-            records.append(self._record(record_type, values))
-        records.append(self._record("ZI990"))
-        path = (
-            Path(directory)
-            / "staging"
-            / "input"
-            / "entidad"
-            / "0049"
-            / "modulo"
-            / "i"
-            / "module_i.txt"
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(records) + "\n", encoding="utf-8")
-        return path
+            rows.append(
+                self._parquet_record(
+                    record_type, values, orden_linea=line_number
+                )
+            )
+        rows.append(self._parquet_record("ZI990", orden_linea=5))
+        path = Path(directory) / "declaraciones.parquet"
+        self.spark.createDataFrame(rows).write.mode("overwrite").parquet(str(path))
+        return str(path)
 
-    def test_ingests_detail_records_and_validates_trailer(self):
+    def test_s3_source_uses_hadoop_s3a_scheme(self):
+        self.assertEqual(
+            _spark_read_path("s3://lakehouse/staging/declaraciones.parquet"),
+            "s3a://lakehouse/staging/declaraciones.parquet",
+        )
+        self.assertEqual(
+            _spark_read_path("s3a://lakehouse/staging/declaraciones.parquet"),
+            "s3a://lakehouse/staging/declaraciones.parquet",
+        )
+
+    def test_ingests_ordered_declarations_and_attaches_header_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = self._module_i_file(directory)
+            source = self._write_declarations(directory)
             catalog = SparkCatalog(self.spark)
-            with (
-                patch.object(catalog, "write") as write,
-                patch(
-                    "jobs.etls.ingestors.module_i.get_table_definition",
-                    wraps=get_table_definition,
-                ) as get_definition,
-                patch.object(self.spark, "sql") as sql,
-            ):
+            with patch.object(catalog, "write") as write:
                 counts = ingest_module_i(
-                    str(source),
+                    source,
                     MODULE_I_DEFINITION,
                     namespace="analytics",
                     mode="overwrite",
+                    spark=self.spark,
                     catalog=catalog,
                 )
-                sql.assert_not_called()
 
-            self.assertEqual(
-                counts,
-                {"DI001": 1, "DI002": 1, "DI003": 1},
-            )
+            self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
-                ["di001", "di002", "di003"],
-            )
-            self.assertEqual(
-                [call.args[0] for call in get_definition.call_args_list],
                 ["di001", "di002", "di003"],
             )
             for call in write.call_args_list:
@@ -165,163 +144,62 @@ class ModuleIIngestionTests(unittest.TestCase):
             }
             self.assertEqual(written["di002"]["codigo_entidad"], "1234")
             self.assertEqual(written["di002"]["proceso"], 202603)
-            self.assertEqual(written["di002"]["codigo_titular_riesgo"], "ES12345678A")
+            self.assertEqual(
+                written["di002"]["codigo_titular_riesgo"], "ES12345678A"
+            )
             self.assertEqual(written["di001"]["fecha_referencia"], 20260331)
-            self.assertEqual(
-                self.spark.read.parquet(
-                    _record_level_validation_path(str(source))
-                ).count(),
-                0,
-            )
+            self.assertEqual(written["di001"]["numero_referencia"], 1)
+            self.assertEqual(written["di001"]["tipo_declaracion"], "A")
+            self.assertEqual(written["di001"]["reservado_corr"], " " * 11)
+            for table in ("di001", "di002", "di003"):
+                self.assertEqual(written[table]["reservado_notif"], " " * 75)
+            for table in ("di002", "di003"):
+                self.assertEqual(written[table]["reservado"], " " * 286)
 
-    def test_copies_invalid_detail_records_to_temp(self):
+    def test_record_level_invalid_details_are_not_written(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = self._module_i_file(directory)
-            source_lines = source.read_text(encoding="utf-8").splitlines()
-            invalid_line = self._record(
-                "DI001",
-                {
-                    "tipo_declaracion": "A",
-                    "codigo_operacion": "BAD-OPERATION",
-                    "tipo_producto": "BAD",
-                },
-            )
-            source_lines.insert(-1, invalid_line)
-            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
-            catalog = SparkCatalog(self.spark)
-
-            with (
-                patch.object(catalog, "write") as write,
-                patch.object(self.spark, "sql") as sql,
-            ):
-                counts = ingest_module_i(
-                    str(source), MODULE_I_DEFINITION, catalog=catalog
-                )
-                sql.assert_not_called()
-
-            self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
-            self.assertEqual(
-                [call.args[0] for call in write.call_args_list],
-                ["di001", "di002", "di003"],
-            )
-            self.assertTrue(
-                all(call.args[2].count() == 1 for call in write.call_args_list)
-            )
-            self.assertEqual(
+            source = self._write_declarations(directory)
+            declarations = self.spark.read.parquet(source)
+            invalid = self.spark.createDataFrame(
                 [
-                    row["__original_source_line"]
-                    for row in self.spark.read.parquet(
-                        _record_level_validation_path(str(source))
-                    ).collect()
-                ],
-                [invalid_line],
+                    self._parquet_record(
+                        "DI001",
+                        {
+                            "tipo_declaracion": "A",
+                            "codigo_operacion": "BAD-OPERATION",
+                            "tipo_producto": "BAD",
+                        },
+                        orden_linea=6,
+                    )
+                ]
             )
-
-    def test_rejects_unrecognized_or_wrong_length_lines(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "invalid.txt"
-            source.write_text("DI000\n", encoding="utf-8")
-
-            with self.assertRaisesRegex(ValueError, "recognized 500-character"):
-                ingest_module_i(
-                    str(source),
+            invalid.unionByName(declarations).write.mode("overwrite").parquet(
+                source + "-with-invalid"
+            )
+            catalog = SparkCatalog(self.spark)
+            with patch.object(catalog, "write") as write:
+                counts = ingest_module_i(
+                    source + "-with-invalid",
                     MODULE_I_DEFINITION,
                     spark=self.spark,
+                    catalog=catalog,
                 )
-
-    def test_rejected_operation_is_copied_to_temp(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = self._module_i_file(directory)
-            source_lines = source.read_text(encoding="utf-8").splitlines()
-            field = next(
-                field
-                for field in MODULE_I_FIELDS
-                if field.record_type == "DI001" and field.field_name == "tipo_producto"
-            )
-            start = field.start_position - 1
-            line = source_lines[1]
-            source_lines[1] = line[:start] + "BAD" + line[start + field.length :]
-            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
-            catalog = SparkCatalog(self.spark)
-            with (
-                patch.object(catalog, "write") as write,
-                patch.object(self.spark, "sql") as sql,
-            ):
-                counts = ingest_module_i(
-                    str(source), MODULE_I_DEFINITION, catalog=catalog
-                )
-                sql.assert_not_called()
-            self.assertEqual(counts, {"DI001": 0, "DI002": 1, "DI003": 1})
-            self.assertEqual(
-                [call.args[0] for call in write.call_args_list], ["di002", "di003"]
-            )
-            self.assertEqual(
-                [
-                    row["__original_source_line"]
-                    for row in self.spark.read.parquet(
-                        _record_level_validation_path(str(source))
-                    ).collect()
-                ],
-                [source_lines[1]],
-            )
-
-    def test_rejects_records_without_diagnostic_keys_to_temp(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = self._module_i_file(directory)
-            source_lines = source.read_text(encoding="utf-8").splitlines()
-            invalid_line = self._record(
-                "DI002", {"tipo_declaracion": "A", "tipo_intervencion": "T11"}
-            )
-            source_lines.insert(-1, invalid_line)
-            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
-            catalog = SparkCatalog(self.spark)
-
-            with (
-                patch.object(catalog, "write") as write,
-                patch.object(self.spark, "sql") as sql,
-            ):
-                counts = ingest_module_i(
-                    str(source), MODULE_I_DEFINITION, catalog=catalog
-                )
-                sql.assert_not_called()
 
             self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
             self.assertEqual(
                 [call.args[0] for call in write.call_args_list],
                 ["di001", "di002", "di003"],
             )
-            self.assertTrue(
-                all(call.args[2].count() == 1 for call in write.call_args_list)
-            )
-            self.assertEqual(
-                [
-                    row["__original_source_line"]
-                    for row in self.spark.read.parquet(
-                        _record_level_validation_path(str(source))
-                    ).collect()
-                ],
-                [invalid_line],
-            )
+            self.assertTrue(all(call.args[2].count() == 1 for call in write.call_args_list))
 
-    def test_requires_one_header_and_trailer(self):
+    def test_rejects_parquet_missing_required_columns(self):
         with tempfile.TemporaryDirectory() as directory:
-            header = self._record("DI000", {"codigo_entidad": "1234"})
-            trailer = self._record("ZI990")
-            for filename, records in (
-                ("missing-trailer.txt", [header]),
-                ("duplicate-trailer.txt", [header, trailer, trailer]),
-            ):
-                with self.subTest(filename=filename):
-                    source = Path(directory) / filename
-                    source.write_text("\n".join(records) + "\n", encoding="utf-8")
-                    with self.assertRaisesRegex(
-                        ValueError, "exactly one ZI990 trailer"
-                    ):
-                        ingest_module_i(
-                            str(source),
-                            MODULE_I_DEFINITION,
-                            spark=self.spark,
-                        )
+            source = str(Path(directory) / "missing-columns.parquet")
+            self.spark.createDataFrame([{"tipo_registro": "DI000"}]).write.parquet(
+                source
+            )
+            with self.assertRaisesRegex(ValueError, "missing required columns"):
+                ingest_module_i(source, MODULE_I_DEFINITION, spark=self.spark)
 
 
 if __name__ == "__main__":

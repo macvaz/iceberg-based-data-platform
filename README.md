@@ -188,12 +188,10 @@ s3://lakehouse/
 ├── staging/
 │   ├── input/<YYYYMMDD>/E<ENTITY>-MODULE<MODULE_ID>-S<SUBMISSIION_ID>.txt
 │   ├── temp/
-│   │   ├── <YYYYMMDD>/
-│   │   │   ├── declaraciones.parquet
-│   │   │   └── declaraciones_invalidas.parquet
-│   │   └── entity/<entity>/module/<module>/record-level-validations/
-│   ├── tmp/<YYYYMMDD>/
-│   │   └── validaciones_modulo.parquet
+│   │   └── <YYYYMMDD>/
+│   │       ├── declaraciones.parquet
+│   │       ├── declaraciones_invalidas.parquet
+│   │       └── validaciones_modulo.parquet
 │   └── output/
 └── lab/
 ```
@@ -239,20 +237,20 @@ validation-results Parquet dataset.
         RiskReports["reports/<br/>Computed risk reports"]
     end
 
-    Prepare(("Declaration ETL"))
-    Ingest(("Ingestion<br/> ETL"))
+    Prepare(("1. Declaration ETL"))
+    Ingest(("2. Ingestion<br/> ETL"))
 
     subgraph Raw["RAW · Iceberg"]
         DI["di001 <br />di002 <br /> di003"]
     end
 
-    Consolidate(("Consolidation <br>ETL"))
+    Consolidate(("3. Consolidation <br>ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
         Detailed["operaciones_titular"]
     end
 
-    Reports(("Reports<br/>ETL"))
+    Reports(("4. Reports<br/>ETL"))
 
     Input --> Prepare
     Prepare --> Declarations

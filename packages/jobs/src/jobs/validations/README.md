@@ -37,9 +37,9 @@ dependency.
 The `validate-modules` command evaluates the built-in module-level formula CSV
 against its referenced Spark/Iceberg tables and replaces
 the Parquet dataset at
-`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/module-level-validations` with one row per failing
-holder or uncovered operation. Each row contains the IDs of the rules violated
-in that month.
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulo.parquet`
+with one row per failing holder or uncovered operation. Each row contains the
+IDs of the rules violated in that month.
 This dataset stores module-level validation failures. Replacing the batch
 removes resolved failures, including when every evaluated record passes.
 Validation execution does not write to either exposed risk table.
@@ -47,7 +47,7 @@ Rules that reference the same table are evaluated in one DataFrame plan. For
 example, from the workspace root:
 
 ```sh
-uv run --package jobs jobs validate-modules
+uv run --package jobs jobs validate-modules --date <YYYYMMDD>
 ```
 
 If this run fails with a Comet native memory error such as

@@ -98,10 +98,9 @@ class CommandTimingTests(unittest.TestCase):
                 "1",
             ],
             ["ingest"],
-            ["ingest-module-i"],
             ["merge", "di001"],
-            ["validate-modules"],
-            ["consolidate"],
+            ["validate-modules", "--date", "20261224"],
+            ["consolidate", "--date", "20261224"],
         )
         for argv in commands:
             with (
@@ -120,7 +119,7 @@ class CommandTimingTests(unittest.TestCase):
     @patch("jobs.cli.consolidate_risk")
     def test_standalone_consolidation_reports_execution_time(self, consolidate, clock):
         with redirect_stdout(StringIO()) as output:
-            self.assertEqual(consolidate_risk_main([]), 0)
+            self.assertEqual(consolidate_risk_main(["--date", "20260320"]), 0)
 
         consolidate.assert_called_once()
         self.assertEqual(output.getvalue().count("Execution time:"), 1)
@@ -134,7 +133,7 @@ class CommandTimingTests(unittest.TestCase):
         self, create_session, run_formulas, clock
     ):
         with redirect_stdout(StringIO()) as output:
-            self.assertEqual(main(["validate-modules"]), 0)
+            self.assertEqual(main(["validate-modules", "--date", "20261224"]), 0)
 
         create_session.return_value.stop.assert_called_once_with()
         run_formulas.assert_called_once()
@@ -149,7 +148,9 @@ class CommandTimingTests(unittest.TestCase):
         self, create_session, run_formulas, clock
     ):
         with redirect_stdout(StringIO()) as output:
-            self.assertEqual(validation_main(["rules.csv"]), 0)
+            self.assertEqual(
+                validation_main(["rules.csv", "--date", "20261224"]), 0
+            )
 
         create_session.return_value.stop.assert_called_once_with()
         run_formulas.assert_called_once()
@@ -168,7 +169,7 @@ class CommandTimingTests(unittest.TestCase):
             redirect_stdout(StringIO()) as output,
             self.assertRaisesRegex(RuntimeError, "Cannot connect to Spark"),
         ):
-            validation_main(["rules.csv"])
+            validation_main(["rules.csv", "--date", "20261224"])
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
         create_session.assert_called_once_with()
@@ -181,7 +182,7 @@ class CommandTimingTests(unittest.TestCase):
             redirect_stdout(StringIO()) as output,
             self.assertRaisesRegex(RuntimeError, "Spark job failed"),
         ):
-            main(["consolidate"])
+            main(["consolidate", "--date", "20261224"])
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
         consolidate.assert_called_once()
@@ -191,7 +192,7 @@ class CommandTimingTests(unittest.TestCase):
     @patch("jobs.cli.submit_validation", return_value=3)
     def test_execution_timing_does_not_change_return_code(self, submit, clock):
         with redirect_stdout(StringIO()) as output:
-            self.assertEqual(main(["validate-modules"]), 3)
+            self.assertEqual(main(["validate-modules", "--date", "20261224"]), 3)
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
         submit.assert_called_once()

@@ -171,13 +171,15 @@ def expression_domain_value(expression: str, index: Any, seed: int | None) -> An
             capacity *= 10 if token == "N" else 26 if token == "L" else 1
         capacities.append(capacity)
 
-    # Spark Connect infers Python integer literals as narrow types in some
-    # contexts. The operation-code domain is larger than a 32-bit integer, so
-    # build wide constants from strings and cast them explicitly.
+    # Reduce the seed in Python, then use decimal intermediates so adding it to
+    # a signed-long index (including xxhash64 output) cannot overflow in Spark.
+    capacity = sum(capacities)
+    decimal_capacity = F.lit(str(capacity)).cast("decimal(38,0)")
+    decimal_seed = F.lit(str((seed or 0) % capacity)).cast("decimal(38,0)")
     index = F.pmod(
-        index + (seed or 0),
-        _spark_long_literal(sum(capacities)),
-    )
+        index.cast("decimal(38,0)") + decimal_seed,
+        decimal_capacity,
+    ).cast("long")
     offset = 0
     value = F.lit(None).cast("string")
     for tokens, capacity in zip(patterns, capacities):

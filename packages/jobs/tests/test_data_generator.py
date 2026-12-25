@@ -9,6 +9,29 @@ from datamodel.tables.registry import get_table_definition
 
 
 class SparkDataGeneratorTests(unittest.TestCase):
+    def test_expression_domain_seed_offset_does_not_overflow_long(self):
+        from jobs.data_generator.helpers import expression_domain_value
+        from pyspark.sql import SparkSession
+        from pyspark.sql import functions as F
+
+        spark = (
+            SparkSession.builder.master("local[1]")
+            .appName("expression-domain-overflow-test")
+            .getOrCreate()
+        )
+
+        try:
+            value = expression_domain_value(
+                "N",
+                F.lit(1),
+                (1 << 63) - 1,
+            )
+
+            generated = spark.range(1).select(value.alias("value")).first().value
+            self.assertEqual(generated, "8")
+        finally:
+            spark.stop()
+
     def test_large_generation_keeps_business_key_plan_compact(self):
         from jobs.data_generator.generate import generate_dataframe
         from pyspark.sql import SparkSession

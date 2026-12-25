@@ -1,0 +1,9 @@
+file:
+  name: validaciones_modulo.parquet
+  format: parquet
+  fields:
+    fproceso: {source: column, capture: fproceso}
+    entidad: {source: column, capture: entidad}
+    codigo_operacion: {source: column, capture: codigo_operacion}
+    codigo_titular: {source: column, capture: codigo_titular}
+    validaciones_incumplidas: {source: column, capture: validaciones_incumplidas}

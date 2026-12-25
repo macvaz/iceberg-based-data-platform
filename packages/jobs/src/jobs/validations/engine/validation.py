@@ -12,6 +12,7 @@ from pyspark.sql import DataFrame, SparkSession
 from jobs.catalog.spark_session import (
     create_spark_connect_session as _create_spark_connect_session,
 )
+from jobs.date_utils import validate_file_date
 from jobs.timing import report_execution_time
 from jobs.validations.engine.catalog import (
     SPARK_CATALOG,
@@ -73,7 +74,7 @@ __all__ = [
 
 def create_spark_session() -> SparkSession:
     """Connect to the Spark server that owns the ``iceberg_catalog`` catalog."""
-    return _create_spark_connect_session(app_name="Running validations")
+    return _create_spark_connect_session(app_name="module-level-validations")
 
 
 def run_validation(
@@ -83,23 +84,28 @@ def run_validation(
     return _run_rules(spark, [(validation_id, expression)])
 
 
-def run_formulas(spark: SparkSession, formulas_csv: str | Path) -> None:
+def run_formulas(
+    spark: SparkSession, formulas_csv: str | Path, file_date: str
+) -> None:
     """Run a formula batch and replace the staged validation results dataset."""
+    validate_file_date(file_date)
     formulas = _load_formula_rules(Path(formulas_csv))
     relations = (
         _load_relations() if any(rule.relation_id for rule in formulas) else None
     )
-    store_results(spark, _run_rules(spark, formulas, relations))
+    store_results(spark, _run_rules(spark, formulas, relations), file_date)
 
 
 def store_results(
     spark: SparkSession,
     results: DataFrame,
+    file_date: str,
 ) -> None:
-    """Replace staged validation results, without writing risk tables."""
+    """Replace date-scoped staged validation results without writing risk tables."""
+    validate_file_date(file_date)
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
     results.write.mode("overwrite").parquet(
-        f"s3a://{bucket}/staging/temp/module-level-validations"
+        f"s3a://{bucket}/staging/tmp/{file_date}/validaciones_modulo.parquet"
     )
 
 
@@ -108,6 +114,12 @@ def _argument_parser() -> argparse.ArgumentParser:
         description="Execute formula validations from a semicolon-delimited CSV."
     )
     parser.add_argument("formulas_csv", type=Path, help="CSV file containing formulas.")
+    parser.add_argument(
+        "--date",
+        required=True,
+        type=validate_file_date,
+        help="Validation date in YYYYMMDD format.",
+    )
     return parser
 
 
@@ -118,11 +130,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         spark = create_spark_session()
         try:
             spark.addTag("validations")
-            run_formulas(spark, args.formulas_csv)
+            run_formulas(spark, args.formulas_csv, args.date)
             print(
                 "Stored holder/fproceso validation violations in "
                 f"s3a://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}"
-                "/staging/temp/module-level-validations"
+                f"/staging/tmp/{args.date}/validaciones_modulo.parquet"
             )
             return 0
         finally:
