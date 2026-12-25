@@ -208,7 +208,7 @@ The Iceberg warehouse contains the registered tables; each table is identified b
 
 ### 3.2 Batch data pipelines
 
-Batch processing rely on 4 main Spark jobs that incrementaly validate, parse, transform and consolidate information into Iceberg datamats. The high-level data flows are the following:
+Batch processing rely on **4 main Spark ETLs** that incrementaly validate, parse, transform and consolidate information into Iceberg datamarts. The high-level data flows are the following:
 
 ```mermaid
     flowchart LR
