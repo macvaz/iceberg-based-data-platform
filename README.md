@@ -227,7 +227,7 @@ rejection lines; `staging/tmp/<YYYYMMDD>/` holds that date's module-level
 validation-results Parquet dataset.
 
 ```mermaid
-    flowchart TB
+    flowchart LR
     subgraph Staging["STAGING"]
         Input["input/"]
         Temp["temp/"]
@@ -250,16 +250,16 @@ validation-results Parquet dataset.
 
     Reports(("4. Reports<br/>ETL"))
 
-    Input -->|"reads source<br />files"| Prepare
-    Prepare -->|"writes declarations<br />and invalid-declaration<br />list"| Temp
-    Temp -->|"reads prepared<br />declarations"| Ingest
-    Ingest -->|"writes valid records"| DI
-    Ingest -->|"writes record-level<br />rejection lines"| Temp
-    DI -->|"reads raw records"| Consolidate
-    Consolidate -->|"writes module-level<br />validation results"| Temp
-    Consolidate -->|"writes operation/<br />holder risk"| Detailed
-    Detailed -->|"reads operation/<br />holder data"| Reports
-    Reports -->|"writes holder<br />reports"| RiskReports
+    Input -->|"source<br />files"| Prepare
+    Prepare -->|"declarations<br />and invalid-declaration<br />list"| Temp
+    Temp -->|"prepared<br />declarations"| Ingest
+    Ingest -->|"valid records"| DI
+    Ingest -->|"record-level<br />rejection lines"| Temp
+    DI -->|"raw records"| Consolidate
+    Consolidate -->|"module-level<br />validation results"| Temp
+    Consolidate -->|"operation/<br />holder risk"| Detailed
+    Detailed -->|"operation/<br />holder data"| Reports
+    Reports -->|"holder<br />reports"| RiskReports
 ```
 
 ### 3.3 Metadata-driven definitions
