@@ -208,7 +208,9 @@ The Iceberg warehouse contains the registered tables; each table is identified b
 
 ### 3.2 Batch data pipelines
 
-Batch processing rely on **4 main Spark ETLs** that incrementaly validate, parse, transform and consolidate information into Iceberg datamarts. The high-level data flows are the following:
+Batch processing rely on **4 main Spark ETLs** that incrementaly validate, parse, transform and consolidate information into Iceberg datamart (exposed.operaciones_titular). 
+
+The high-level data flows are the following:
 
 ```mermaid
     flowchart LR
@@ -439,20 +441,6 @@ and validating data:
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
 | [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the module-level formula CSV and inspects holder/fproceso-level rule violations. |
 
-The query and Parquet notebooks use the `exposed.operaciones_titular` catalog entry
-and S3-backed storage. Their sample month and holder ID are set in the cells,
-so adjust them to match the data you have loaded. Displayed elapsed times are
-useful for exploring the access paths, but results depend on data size, cache
-state, and the environment.
-
-The validation notebook calls the existing `jobs` validation engine directly
-and configures a local Spark session with the Iceberg runtime jars. It requires
-Java 17 or newer and network access to Maven the first time Spark downloads
-those jars. Start the local catalog and S3 services first. Its call to
-`run_formulas()` overwrites the Parquet dataset at
-`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulos.parquet`; see
-[Docker and S3 setup](docs/docker-setup.md) for setup details.
-
 The root project's optional `notebooks` extra provides the notebook
 dependencies: `ipykernel`, `ipython`, `polars`, and `polars-iceberg`. From the
 repository root, install them along with the workspace packages using:
@@ -594,20 +582,26 @@ The benchmarks were run on a laptop with the following hardware:
 | Memory | 16 GB RAM |
 | Disk | 512 GB Micron 2210 NVMe SSD (476.9 GiB reported capacity) |
 
-Benchmark timings are specific to this machine and the local Docker/Spark
-configuration; CPU load, available memory, and storage activity can affect
-results.
+Only 6 (out of 8) threads were used in the spark jobs to avoid resource exhaustion.
 
-Recorded execution times for a Module I run generating **30.000.000 records (2x3x5M)**, ingesting them and consolidating operations:
+Preparing mock data for the benchmark produced the following stats: 
+
+| Feature | Unit |
+|---|---:|
+| Execution time | 2m 27.32s |
+| Number of entities | 6 |
+| Total number of records | 18.000.000 (6x3x1M) |
+| Disk space| 9 GBs |
+
+Running all the ETL with the mock data took:
 
 | Operation | Execution time |
 |---|---:|
-| Generate fixed-width input for entity `0049` | 2m 36.04s |
-| Generate fixed-width input for entity `2100` | 2m 27.45s |
-| Ingest both inputs | 4m 42.69s |
-| Consolidate operations | 5m 21.90s |
-| Write detailed report for `ESO12600332`, period `202609` | 0m 03.85s |
-| **Total execution time** | **15m 11.93s** |
+| Declaration ETL | 2m 21.47s |
+| Ingestion ETL | 2m 50.99s |
+| Consolidation ETL | 3m 18.52s |
+| Reports ETL `ESO12600332`, period `202609` | 0m 03.85s |
+| **Total execution time** | **8m 34.83s** |
 
 
 
