@@ -185,47 +185,61 @@ s3://lakehouse/
 │       ├── di001/
 │       ├── di002/
 │       └── di003/
-├── staging/        # Files
-│   ├── input/entidad/<entity>/modulo/<module>/<YYYYMMDD>/
-│   └── temp/
-│       ├── entity/<entity>/module/<module>/record-level-validations/
-│       └── module-level-validations/ 
-└── lab/            # Experimental data
-    └── parquet/
+├── staging/
+│   ├── input/<YYYYMMDD>/E<ENTITY>-MODULE<MODULE_ID>-S<SUBMISSIION_ID>.txt
+│   ├── temp/
+│   │   ├── <YYYYMMDD>/
+│   │   │   ├── declaraciones.parquet
+│   │   │   └── declaraciones_invalidas.parquet
+│   │   └── entity/<entity>/module/<module>/record-level-validations/
+│   ├── tmp/<YYYYMMDD>/
+│   │   └── validaciones_modulo.parquet
+│   └── output/
+└── lab/
 ```
 
 The supported catalog tables are `exposed.operaciones_titular`,
 `raw.di001`, `raw.di002`, and `raw.di003`.
 The Iceberg warehouse is rooted at `s3://lakehouse/iceberg/`; `staging/` holds
-ingestion files and the validation-results dataset, while `lab/` holds temporary
-experimental and benchmark data. Neither prefix contains catalog-managed tables.
+ingestion files, prepared declaration datasets, and validation outputs, while
+`lab/` holds temporary experimental and benchmark data. Neither prefix contains
+catalog-managed tables.
 
 Lifecycle policies should apply only to `landing/` and `archive/`. Do not expire active Iceberg metadata or data files; use Iceberg snapshot expiration and orphan-file maintenance instead.
 
 ### 3.2 Data pipelines
 
 The zones are storage and curation boundaries for both Iceberg tables and files
-(modules). Ingestion writes valid records to `raw`, preserves rejected lines
-without modification under `staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
-Module-level validation failures are stored separately in the overwritten
-Parquet dataset at `staging/temp/module-level-validations/`.
-Consolidation runs the module-level rules itself, overwrites that validation-results
-dataset, and writes operation/holder risk to `exposed.operaciones_titular` without
-filtering operations that have validation failures. If an operation has no matching
-DI002/DI003 holder record, it is represented by one row with a null holder and
-intervention and zero risk.
-In the diagram, `staging/temp/` represents internal pipeline state shared by
-ingestion and consolidation: original record-level rejection lines and the
-overwritten module-level validation-results Parquet dataset.
+(modules). For each date, the `declarations` command reads source files from
+`staging/input/<YYYYMMDD>/`, extracts their declared fields, and writes
+`staging/temp/<YYYYMMDD>/declaraciones.parquet`. It also writes
+`declaraciones_invalidas.parquet` beside it, listing entity/module pairs whose
+records violate the module's required order. Ingestion reads the prepared
+declarations, writes valid records to `raw`, and preserves rejected lines
+without modification under
+`staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
+Module-level validation results are stored in the overwritten Parquet dataset at
+`staging/tmp/<YYYYMMDD>/validaciones_modulo.parquet`. Consolidation runs the
+module-level rules itself, overwrites that dataset, and writes operation/holder
+risk to `exposed.operaciones_titular` without filtering operations that have
+validation failures. If an operation has no matching DI002/DI003 holder record,
+it is represented by one row with a null holder and intervention and zero risk.
+`staging/temp/` holds prepared declaration datasets and original record-level
+rejection lines; `staging/tmp/<YYYYMMDD>/` holds that date's module-level
+validation-results Parquet dataset.
 
 ```mermaid
     flowchart TB
     subgraph Staging["STAGING"]
         Input["input/<br/>Input files from entities"]
-        State["temp/<br/>Temporary files"]
+        Declarations["temp/YYYYMMDD/<br/>declaraciones.parquet"]
+        InvalidDeclarations["temp/YYYYMMDD/<br/>declaraciones_invalidas.parquet<br/>(unordered entity/module pairs)"]
+        RecordErrors["temp/entity/.../record-level-validations/<br/>Original rejected lines"]
+        ModuleValidation["tmp/YYYYMMDD/<br/>validaciones_modulo.parquet"]
         RiskReports["reports/<br/>Computed risk reports"]
     end
 
+    Prepare(("Declaration ETL"))
     Ingest(("Ingestion<br/> ETL"))
 
     subgraph Raw["RAW · Iceberg"]
@@ -240,11 +254,14 @@ overwritten module-level validation-results Parquet dataset.
 
     Reports(("Reports<br/>ETL"))
 
-    Input --> Ingest
-    Ingest -->|"record-level validation errors"| State
+    Input --> Prepare
+    Prepare --> Declarations
+    Prepare --> InvalidDeclarations
+    Declarations --> Ingest
+    Ingest -->|"record-level validation errors"| RecordErrors
     Ingest -->|"valid records"| DI
     DI --> Consolidate
-    Consolidate -->|"module-level validation errors <br /> system-level validation errors"| State
+    Consolidate -->|"module-level validation results"| ModuleValidation
     Consolidate -->|"Write operation data"| Detailed
     Detailed --> Reports
     Reports --> RiskReports
@@ -446,7 +463,7 @@ and configures a local Spark session with the Iceberg runtime jars. It requires
 Java 17 or newer and network access to Maven the first time Spark downloads
 those jars. Start the local catalog and S3 services first. Its call to
 `run_formulas()` overwrites the Parquet dataset at
-`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/module-level-validations`; see
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulo.parquet`; see
 [Docker and S3 setup](docs/docker-setup.md) for setup details.
 
 The root project's optional `notebooks` extra provides the notebook
@@ -492,28 +509,32 @@ Spark session startup, but excluding `uv` setup and Python import time.
 ```bash
 # Catalog
 uv run --package jobs jobs sync_tables
-uv run --package jobs jobs truncate <namespace>
-uv run --package jobs jobs drop-table <table> --namespace <namespace>
 uv run --package jobs jobs drop-tables <namespace> 
+uv run --package jobs jobs drop-table <table> --namespace <namespace>
+uv run --package jobs jobs truncate <namespace>
 
-# Generating mocked fixed-width files
-uv run --package jobs jobs generate-fixed-width \
-  --entity <entity_id> --module I --date <YYYYMMDD> \
-  --records 5000000 --wrong-records 200 --seed 1
+# Generate module I mocked fixed-width files for sequential entity IDs
+# bin/generate-data.sh 6 1000000 1000 20260910
+bin/generate-data.sh <number_of_files> <valid_records> <wrong_records> <YYYYMMDD>
 
-# Validate declarations (and consolidates all input files into 1 parquet file)
-uv run --package jobs jobs declaration-check --date <YYYYMMDD>
+# Extract declarations and identify files with records out of order
+uv run --package jobs jobs declarations --date <YYYYMMDD>
 
 # Raw ingestion & record-level validation
 uv run --package jobs jobs ingest --date <YYYYMMDD>
 
 # Consolidates operations in raw into exposed.operaciones_titular
-uv run --package jobs consolidate
+uv run --package jobs consolidate --date <YYYYMMDD>
 
 # Write detailed or risk-dimension-aggregated holder reports to staging/reports/
 uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
+
+The script assigns entity IDs starting at `0001` and runs up to six generators
+at a time; additional files wait for a job to finish. `valid_records` maps to
+the generator's `--records` option (complete operation groups), and
+`wrong_records` is the number of unmatched records generated per record type.
 
 ### 6.4 Using REST endpoints
 

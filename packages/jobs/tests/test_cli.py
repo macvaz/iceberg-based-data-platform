@@ -5,58 +5,19 @@ from unittest.mock import Mock, patch
 
 from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
+
 from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
     _table_definitions_by_namespace,
     consolidate_risk_main,
-    declaration_check_main,
-    declarations_valid_main,
     drop_tables_main,
     main,
+    prepare_declarations_main,
     reports_main,
 )
 
 
 class EtlCliTests(unittest.TestCase):
-    @patch("jobs.cli.declarations_valid")
-    def test_declarations_valid_command_forwards_paths(self, declarations_valid):
-        declarations_valid.return_value = "/tmp/declarationes_validas.parquet"
-
-        result = main(
-            [
-                "declarations-valid",
-                "--source",
-                "/tmp/declaraciones.parquet",
-                "--output",
-                "/tmp/declarationes_validas.parquet",
-            ]
-        )
-
-        self.assertEqual(result, 0)
-        declarations_valid.assert_called_once_with(
-                "/tmp/declaraciones.parquet",
-            output_path="/tmp/declarationes_validas.parquet",
-        )
-
-    @patch("jobs.cli.load_env_file")
-    @patch("jobs.cli.declarations_valid")
-    def test_standalone_declarations_valid_command(
-        self, declarations_valid, load_environment
-    ):
-        declarations_valid.return_value = "/tmp/declarationes_validas.parquet"
-
-        self.assertEqual(
-            declarations_valid_main(
-                ["--source", "/tmp/declaraciones.parquet"]
-            ),
-            0,
-        )
-
-        load_environment.assert_called_once_with()
-        declarations_valid.assert_called_once_with(
-            "/tmp/declaraciones.parquet", output_path=None
-        )
-
     @patch("jobs.cli.generate_report")
     def test_reports_command_forwards_holder_period_and_type(self, generate_report):
         generate_report.return_value = (
@@ -89,14 +50,16 @@ class EtlCliTests(unittest.TestCase):
         self, submit_validation
     ):
         submit_validation.return_value = 0
-        result = main(["validate-modules"])
+        result = main(["validate-modules", "--date", "20261224"])
 
         self.assertEqual(result, 0)
-        submit_validation.assert_called_once_with([str(MODULE_VALIDATION_FORMULAS)])
+        submit_validation.assert_called_once_with(
+            [str(MODULE_VALIDATION_FORMULAS), "--date", "20261224"]
+        )
 
     def test_validate_modules_does_not_accept_formula_csv_argument(self):
         with self.assertRaises(SystemExit):
-            main(["validate-modules", "formulas.csv"])
+            main(["validate-modules", "formulas.csv", "--date", "20261224"])
 
     def test_aggregate_risk_command_is_not_available(self):
         with self.assertRaises(SystemExit):
@@ -125,6 +88,8 @@ class EtlCliTests(unittest.TestCase):
             main(
                 [
                     "consolidate",
+                    "--date",
+                    "20260320",
                     "--source-namespace",
                     "staging.raw",
                     "--target-namespace",
@@ -134,8 +99,15 @@ class EtlCliTests(unittest.TestCase):
             0,
         )
         consolidate.assert_called_once_with(
-            source_namespace="staging.raw", target_namespace="analytics"
+            file_date="20260320",
+            source_namespace="staging.raw",
+            target_namespace="analytics",
         )
+
+    def test_consolidate_requires_a_valid_date(self):
+        for argv in (["consolidate"], ["consolidate", "--date", "20260230"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                main(argv)
 
     def test_table_definitions_use_their_yaml_namespace(self):
         definitions = _table_definitions_by_namespace()
@@ -157,16 +129,18 @@ class EtlCliTests(unittest.TestCase):
     def test_standalone_consolidation_uses_defaults_and_loads_environment(
         self, consolidate, load_environment
     ):
-        self.assertEqual(consolidate_risk_main([]), 0)
+        self.assertEqual(consolidate_risk_main(["--date", "20260320"]), 0)
         load_environment.assert_called_once_with()
         consolidate.assert_called_once_with(
-            source_namespace="raw", target_namespace="exposed"
+            file_date="20260320", source_namespace="raw", target_namespace="exposed"
         )
 
     @patch(
         "jobs.cli.sys.argv",
         [
             "consolidate",
+            "--date",
+            "20260320",
             "--source-namespace",
             "staging.raw",
             "--target-namespace",
@@ -177,7 +151,9 @@ class EtlCliTests(unittest.TestCase):
     def test_standalone_consolidation_forwards_command_line_options(self, consolidate):
         self.assertEqual(consolidate_risk_main(), 0)
         consolidate.assert_called_once_with(
-            source_namespace="staging.raw", target_namespace="analytics"
+            file_date="20260320",
+            source_namespace="staging.raw",
+            target_namespace="analytics",
         )
 
     @patch("jobs.cli.SparkCatalog")
@@ -344,13 +320,13 @@ class EtlCliTests(unittest.TestCase):
             seed=7,
         )
 
-    @patch("jobs.cli.declaration_check")
-    def test_declaration_check_command_forwards_source_date_and_output(self, load):
+    @patch("jobs.cli.prepare_declarations")
+    def test_declarations_command_forwards_source_date_and_output(self, load):
         load.return_value = "custom/output.parquet"
 
         result = main(
             [
-                "declaration-check",
+                "declarations",
                 "--source",
                 "input/",
                 "--date",
@@ -366,13 +342,13 @@ class EtlCliTests(unittest.TestCase):
         )
 
     @patch("jobs.cli.load_env_file")
-    @patch("jobs.cli.declaration_check")
-    def test_standalone_declaration_check_command_uses_cli_options(
+    @patch("jobs.cli.prepare_declarations")
+    def test_standalone_prepare_declarations_command_uses_cli_options(
         self, load, load_environment
     ):
         load.return_value = "staging/temp/20261224/declaraciones.parquet"
 
-        result = declaration_check_main(["--date", "20261224"])
+        result = prepare_declarations_main(["--date", "20261224"])
 
         self.assertEqual(result, 0)
         load_environment.assert_called_once_with()
@@ -382,13 +358,21 @@ class EtlCliTests(unittest.TestCase):
             output_path=None,
         )
 
+    def test_prepare_declarations_requires_date(self):
+        with self.assertRaises(SystemExit):
+            main(["prepare-declarations"])
+
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.ingest")
+    @patch("jobs.cli.write_invalid_declarations")
     def test_ingest_uses_module_i_defaults(
-        self, ingest, catalog_type
+        self, write_invalid_declarations, ingest, catalog_type
     ):
         operations = []
         ingest.return_value = {"DI001": 1, "DI002": 3, "DI003": 2}
+        write_invalid_declarations.return_value = (
+            "s3a://lakehouse/staging/temp/20261224/declaraciones_invalidas.parquet"
+        )
         catalog_type.return_value.delete_table_rows.side_effect = (
             lambda *args: operations.append(("delete_rows", args))
         )
@@ -399,8 +383,11 @@ class EtlCliTests(unittest.TestCase):
         result = main(["ingest", "--date", "20261224"])
 
         self.assertEqual(result, 0)
+        write_invalid_declarations.assert_called_once_with(
+            "s3a://lakehouse/staging/temp/20261224/declaraciones.parquet"
+        )
         ingest.assert_called_once_with(
-            "s3://lakehouse/staging/input/",
+            "s3a://lakehouse/staging/temp/20261224/declaraciones.parquet",
             get_module_definition("module_i"),
             namespace="raw",
             mode="append",
@@ -420,14 +407,41 @@ class EtlCliTests(unittest.TestCase):
                 ("delete_rows", ("di001", "raw")),
                 ("delete_rows", ("di002", "raw")),
                 ("delete_rows", ("di003", "raw")),
-                ("ingest", "s3://lakehouse/staging/input/"),
+                (
+                    "ingest",
+                    "s3a://lakehouse/staging/temp/20261224/declaraciones.parquet",
+                ),
             ],
+        )
+
+    def test_ingest_requires_date_when_source_is_omitted(self):
+        with self.assertRaisesRegex(ValueError, "source or --date"):
+            main(["ingest"])
+
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli.ingest")
+    @patch("jobs.cli.write_invalid_declarations")
+    @patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "custom-bucket"})
+    def test_ingest_resolves_default_dataset_from_configured_bucket(
+        self, write_invalid_declarations, ingest, catalog_type
+    ):
+        ingest.return_value = {}
+
+        self.assertEqual(main(["ingest", "--date", "20261224"]), 0)
+
+        write_invalid_declarations.assert_called_once_with(
+            "s3a://custom-bucket/staging/temp/20261224/declaraciones.parquet"
+        )
+        self.assertEqual(
+            ingest.call_args.args[0],
+            "s3a://custom-bucket/staging/temp/20261224/declaraciones.parquet",
         )
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli.ingest")
+    @patch("jobs.cli.write_invalid_declarations")
     def test_ingest_passes_nested_source_prefix_to_spark_adapter(
-        self, ingest, catalog_type
+        self, write_invalid_declarations, ingest, catalog_type
     ):
         ingest.return_value = {"DI002": 3}
 
@@ -440,6 +454,7 @@ class EtlCliTests(unittest.TestCase):
         )
 
         self.assertEqual(result, 0)
+        write_invalid_declarations.assert_not_called()
         ingest.assert_called_once_with(
             source,
             get_module_definition("module_i"),

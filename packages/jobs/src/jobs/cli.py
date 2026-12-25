@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -22,10 +23,13 @@ from jobs.data_generator import (
     generate_and_write,
     generate_fixed_width_file,
 )
+from jobs.date_utils import validate_file_date
 from jobs.etls.consolidate import consolidate_risk
-from jobs.etls.declaration_check import declaration_check
-from jobs.etls.declarations_valid import declarations_valid
 from jobs.etls.ingestion import ingest
+from jobs.etls.prepare_declarations import (
+    prepare_declarations,
+    write_invalid_declarations,
+)
 from jobs.etls.reports import generate_report
 from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import submit as submit_validation
@@ -137,27 +141,27 @@ def _parser() -> argparse.ArgumentParser:
 
     ingest = commands.add_parser(
         "ingest",
-        help="Ingest a fixed-width CRG module text file or directory/prefix.",
+        help="Ingest a declarations Parquet dataset into raw tables.",
     )
     ingest.add_argument(
         "source",
         nargs="?",
-        default="s3://lakehouse/staging/input/",
         help=(
-            "Path or URI of a CRG module text file or directory/prefix "
-            "(defaults to s3://lakehouse/staging/input/)."
+            "Path or URI of a declarations Parquet dataset "
+            "(defaults to the date-scoped declarations dataset when --date is set)."
         ),
     )
     ingest.add_argument(
         "--date",
         help=(
-            "Only ingest files inside the matching YYYYMMDD date directory "
-            "(for example, staging/input/<date>/)."
+            "Date in YYYYMMDD format; when source is omitted, reads "
+            "staging/temp/<date>/declaraciones.parquet."
         ),
     )
 
     load = commands.add_parser(
-        "declaration-check",
+        "declarations",
+        aliases=["prepare-declarations"],
         help="Extract declared fields from source files and write Parquet.",
     )
     load.add_argument(
@@ -170,29 +174,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     load.add_argument(
         "--date",
+        required=True,
         help="Only load files inside this YYYYMMDD date directory.",
     )
     load.add_argument(
         "--output",
         help=(
             "Parquet destination (defaults to "
-            "s3a://<bucket>/staging/temp/<source-date>/declaraciones.parquet; "
-            "matching files must have one date unless --date or --output is specified)."
+            "s3a://<bucket>/staging/temp/<date>/declaraciones.parquet)."
         ),
-    )
-
-    valid = commands.add_parser(
-        "declarations-valid",
-        help="Enrich declaration records with metadata parsed from their headers.",
-    )
-    valid.add_argument(
-        "--source",
-        required=True,
-        help="Path or URI of declaraciones.parquet.",
-    )
-    valid.add_argument(
-        "--output",
-        help="Output Parquet destination (defaults beside the source dataset).",
     )
 
     merge = commands.add_parser(
@@ -208,11 +198,23 @@ def _parser() -> argparse.ArgumentParser:
         help=f"Partition fproceso in YYYYMM format (defaults to {DEFAULT_FPROCESO}).",
     )
 
-    commands.add_parser(
+    validate = commands.add_parser(
         "validate-modules", help="Execute module-level formula validations."
+    )
+    validate.add_argument(
+        "--date",
+        required=True,
+        type=validate_file_date,
+        help="Validation date in YYYYMMDD format.",
     )
     detailed = commands.add_parser(
         "consolidate", help="Consolidate validated operation/holder risk."
+    )
+    detailed.add_argument(
+        "--date",
+        required=True,
+        type=validate_file_date,
+        help="Validation date in YYYYMMDD format.",
     )
     detailed.add_argument("--source-namespace", default="raw")
     detailed.add_argument("--target-namespace", default="exposed")
@@ -231,6 +233,14 @@ def _table_definitions_by_namespace() -> tuple[tuple[str, TableDefinition], ...]
     return list_table_definitions_by_namespace()
 
 
+def _default_ingest_source(file_date: str | None) -> str:
+    """Resolve the declarations Parquet output when ingest has no source."""
+    if file_date is None:
+        raise ValueError("ingest requires a declarations Parquet source or --date")
+    bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    return f"s3a://{bucket}/staging/temp/{file_date}/declaraciones.parquet"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run an ETL table operation."""
     args = _parser().parse_args(argv)
@@ -242,9 +252,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _run_command(args: argparse.Namespace) -> int:
     """Dispatch a parsed command inside the shared execution timer."""
     if args.command == "validate-modules":
-        return submit_validation([str(MODULE_VALIDATION_FORMULAS)])
+        return submit_validation(
+            [str(MODULE_VALIDATION_FORMULAS), "--date", args.date]
+        )
     if args.command == "consolidate":
         consolidate_risk(
+            file_date=args.date,
             source_namespace=args.source_namespace,
             target_namespace=args.target_namespace,
         )
@@ -259,6 +272,10 @@ def _run_command(args: argparse.Namespace) -> int:
         print(f"Wrote {args.type} report to {destination}")
         return 0
     if args.command == "ingest":
+        source = args.source or _default_ingest_source(args.date)
+        if args.source is None:
+            invalid_source = write_invalid_declarations(source)
+            print(f"Wrote invalid declarations to {invalid_source}")
         module_definition = get_module_definition("module_i")
         catalog = SparkCatalog()
         for namespace, definition in _table_definitions_by_namespace():
@@ -266,7 +283,7 @@ def _run_command(args: argparse.Namespace) -> int:
                 catalog.delete_table_rows(definition.name, namespace)
         try:
             counts = ingest(
-                args.source,
+                source,
                 module_definition,
                 namespace="raw",
                 mode="append",
@@ -274,21 +291,17 @@ def _run_command(args: argparse.Namespace) -> int:
                 file_date=args.date,
             )
         except ValueError as error:
-            raise ValueError(f"Failed to ingest source {args.source}: {error}") from error
+            raise ValueError(f"Failed to ingest source {source}: {error}") from error
         for record_type, count in counts.items():
-            print(f"Ingested {count} {record_type} records from {args.source}")
+            print(f"Ingested {count} {record_type} records from {source}")
         return 0
-    if args.command == "declaration-check":
-        destination = declaration_check(
+    if args.command in ("declarations", "prepare-declarations"):
+        destination = prepare_declarations(
             args.source,
             file_date=args.date,
             output_path=args.output,
         )
         print(f"Wrote declared file fields to {destination}")
-        return 0
-    if args.command == "declarations-valid":
-        destination = declarations_valid(args.source, output_path=args.output)
-        print(f"Wrote valid declarations to {destination}")
         return 0
     if args.command in ("sync-tables", "sync_tables"):
         catalog = SparkCatalog()
@@ -366,14 +379,14 @@ def reports_main(argv: Sequence[str] | None = None) -> int:
     return main(["reports", *(sys.argv[1:] if argv is None else argv)])
 
 
-def declaration_check_main(argv: Sequence[str] | None = None) -> int:
+def prepare_declarations_main(argv: Sequence[str] | None = None) -> int:
     """Run declared file extraction as a standalone console command."""
-    return main(["declaration-check", *(sys.argv[1:] if argv is None else argv)])
+    return main(["prepare-declarations", *(sys.argv[1:] if argv is None else argv)])
 
 
-def declarations_valid_main(argv: Sequence[str] | None = None) -> int:
-    """Run valid declaration enrichment as a standalone console command."""
-    return main(["declarations-valid", *(sys.argv[1:] if argv is None else argv)])
+def declarations_main(argv: Sequence[str] | None = None) -> int:
+    """Run declaration extraction as a standalone console command."""
+    return main(["declarations", *(sys.argv[1:] if argv is None else argv)])
 
 
 def drop_tables_main(argv: Sequence[str] | None = None) -> int:
