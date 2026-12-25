@@ -430,27 +430,12 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 
 ## 5. Notebooks
 
-These notebooks provide hands-on examples of defining tables from CRG file
-layouts, querying and preparing data from the catalog-registered Iceberg table,
-and validating data:
-
 | Notebook | What it covers |
 |---|---|
-| [`from_module_to_tables.ipynb`](notebooks/from_module_to_tables.ipynb) | Derives five Module I detail-table definitions from the CRG file layout, carries DI000 declaration context into each table, and illustrates recommended business keys. |
 | [`iceberg_engine_benchmark.ipynb`](notebooks/iceberg_engine_benchmark.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
 | [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
-| [`validation_engine.ipynb`](notebooks/validation_engine.ipynb) | Runs the `jobs` validation engine against the module-level formula CSV and inspects holder/fproceso-level rule violations. |
-
-The root project's optional `notebooks` extra provides the notebook
-dependencies: `ipykernel`, `ipython`, `polars`, and `polars-iceberg`. From the
-repository root, install them along with the workspace packages using:
-
-```bash
-uv sync --all-packages --extra notebooks
-```
-
-Configure the S3 credentials and endpoint before running the notebooks; see
-[Docker and S3 setup](docs/docker-setup.md).
+| [`spark_proceses.ipynb`](notebooks/spark_proceses.ipynb) | Checks declarations and demonstrates Spark queries for raw tables, validation results, operations, and reports. |
+| [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the validation workload with baseline Spark and Apache DataFusion Comet. |
 
 ## 6. Cheat sheet
 
@@ -477,9 +462,7 @@ Complete serive is define in a docker compose
 With the workspace dependencies installed and the local Iceberg services
 running, use `uv` to run ETL and validation jobs:
 
-Every Spark job command prints a final `Execution time: 2m 12.34s` line,
-including failed runs. This is wall-clock time for command execution, including
-Spark session startup, but excluding `uv` setup and Python import time.
+Every Spark job command tracks the execution time.
 
 ```bash
 # Catalog
@@ -506,43 +489,9 @@ uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
 
-The script assigns entity IDs starting at `0001` and runs up to six generators
-at a time; additional files wait for a job to finish. `valid_records` maps to
-the generator's `--records` option (complete operation groups), and
-`wrong_records` is the number of unmatched records generated per record type.
-
 ### 6.4 Using REST endpoints
 
 All FastAPI REST endpoints are available here: [API documentation](http://localhost:8000/docs) 
-
-#### Catalog
-
-| Operation | Purpose |
-|---|---|
-| `GET /catalog` | List tables currently present in the configured Iceberg catalog namespace. |
-| `GET /catalog/definition?table_name=...` | Inspect schema, domains, partitions, and the estimated maximum record payload size in bytes. |
-
-The reported record size sums the fixed-width type sizes and declared string
-lengths, assuming ASCII text; it does not include serialization or
-storage-format overhead. Variable-width string and binary columns need a
-declared length for this estimate.
-
-#### Queries
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /tables/query?table_name=...&filter_columns=...&values=...` | Query a table using comma-separated filter columns and corresponding values. `filter_columns` defaults to `holder_id`; `values` defaults to `ESO12600332`. |
-
-#### Reports
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /reports?titular=...&fproceso=...&type=detailed` | Return all operation rows for the holder and reporting period. |
-| `GET /reports?titular=...&fproceso=...&type=aggregated` | Sum the eight risk amount columns grouped by holder, period, and risk dimensions. |
-
-The report response includes the selected columns, rows, execution time, and
-row/column counts. The `type` parameter accepts `detailed` or `aggregated`.
-`titular` defaults to `ESO12600332` and `fproceso` defaults to `202609`.
 
 ### 6.5 Working with local S3 server
 
@@ -584,7 +533,9 @@ The benchmarks were run on a laptop with the following hardware:
 
 Only 6 (out of 8) threads were used in the spark jobs to avoid resource exhaustion.
 
-Preparing mock data for the benchmark produced the following stats: 
+### Genaring mock data
+
+A description of the mock data used in this benchmark produced is the following:
 
 | Feature | Unit |
 |---|---:|
@@ -593,9 +544,11 @@ Preparing mock data for the benchmark produced the following stats:
 | Total number of records | 18.000.000 (6x3x1M) |
 | Disk space| 9 GBs |
 
-Running all the ETL with the mock data took:
+### Runing Spark-based ETLs
 
-| Operation | Execution time |
+The observed execution time of the different ETLs are:
+
+| ETL process | Execution time |
 |---|---:|
 | Declaration ETL | 2m 21.47s |
 | Ingestion ETL | 2m 50.99s |

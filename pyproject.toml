@@ -12,6 +12,7 @@ notebooks = [
     "ipython>=9.0.0",
     "polars>=2.1.0",
     "polars-iceberg>=0.1.0",
+    "pyiceberg>=0.8.1",
 ]
 
 [dependency-groups]
