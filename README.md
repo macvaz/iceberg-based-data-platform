@@ -433,9 +433,11 @@ See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about
 | Notebook | What it covers |
 |---|---|
 | [`iceberg_engine_benchmark.ipynb`](notebooks/iceberg_engine_benchmark.ipynb) | Benchmarks DuckDB reads of the current Iceberg table and inspects its query profile. |
-| [`prepare_parquet_datasets.ipynb`](notebooks/prepare_parquet_datasets.ipynb) | Exports the Iceberg table to ordered, unordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings and query I/O metrics. |
+| [`analysis_on_ordered_datasets.ipynb`](notebooks/analysis_on_ordered_datasets.ipynb) | Uses Spark Connect to export `operaciones_titular` from Iceberg as unordered, ordered, and randomly shuffled Parquet datasets, then compares DuckDB lookup timings, result consistency, and query I/O metrics. |
 | [`spark_proceses.ipynb`](notebooks/spark_proceses.ipynb) | Checks declarations and demonstrates Spark queries for raw tables, validation results, operations, and reports. |
 | [`comet_benchmark.ipynb`](notebooks/comet_benchmark.ipynb) | Benchmarks the validation workload with baseline Spark and Apache DataFusion Comet. |
+
+The ordered-dataset analysis requires the local Spark Connect and Iceberg services to be running and the lab bucket to be configured. Spark writes the datasets under `s3a://<ICEBERG_CATALOG_BUCKET>/lab/parquet/`; DuckDB reads those same Parquet files for the benchmarks.
 
 ## 6. Cheat sheet
 
