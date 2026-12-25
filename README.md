@@ -408,7 +408,7 @@ Iceberg REST catalog. The catalog resolves registered names, locations,
 schemas, and snapshots. The API discovers registered definitions and uses
 DuckDB to query table data from S3.
 
-### 4.2 Local Docker environment
+### 4.2 Local environment
 
 The Compose file runs the four platform services below. Their local endpoints
 are available from the host machine:
