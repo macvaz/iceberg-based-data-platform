@@ -5,7 +5,7 @@
 1. [Description](#1-description)
 2. [Technologies](#2-technologies)
 3. [Data architecture](#3-data-architecture)
-4. [Docker and S3 setup](#4-docker-compose)
+4. [Application architecture and Docker Compose](#4-application-architecture-and-docker-compose)
 5. [Notebooks](#5-notebooks)
 6. [Cheat sheet](#6-cheat-sheet)
 7. [Performance](#7-performance)
@@ -336,11 +336,18 @@ These metadata definitions support generic processes such as:
   to build consistent updates or merges.
 * **Formula engines** for validating regulatory financial reporting.
 
-### 3.4 Application components and interfaces
+## 4. Docker architecture
 
-Spark performs overnight batch writes, while DuckDB through FastAPI serves
-infrequent, low-concurrency random reads with filtering and projection
-pushdown.
+This section describes how the platform components interact and how to run the
+local services used by the API, Spark jobs, and notebooks.
+
+### 4.1 Application containers
+
+Spark handles batch processing and Iceberg table writes. The FastAPI query
+service uses DuckDB for infrequent, low-concurrency random reads with filtering
+and projection pushdown. Developer tools and notebooks can connect to Spark
+Connect; the ordered-dataset notebook also uses Spark to export Parquet to S3
+and DuckDB to query those files.
 
 ```mermaid
 flowchart TB
@@ -375,10 +382,11 @@ flowchart TB
 
         DeveloperMachine -->|"Spark Connect"| SparkService
         DeveloperMachine -->|"HTTP"| API
+        DevNotebooks -->|"DuckDB reads Parquet (S3)"| SeaweedFS
         API -->|"reads table metadata"| Catalog
         API -->|"reads table data (S3)"| SeaweedFS
         SparkService -->|"commits Iceberg metadata"| Catalog
-        SparkService -->|"writes table files / <br/> compact table files"| SeaweedFS
+        SparkService -->|"writes Iceberg files, Parquet exports / <br/> compacts table files"| SeaweedFS
     end
     ColorKey ~~~ DataFlow
 
@@ -398,16 +406,17 @@ flowchart TB
     style DataFlow fill:transparent,stroke:transparent
 ```
 
-Spark writes Iceberg data files to `seaweedfs` and commits table metadata to
-`iceberg-catalog`. The catalog resolves registered names, locations, schemas,
-and snapshots. The API discovers registered definitions and uses DuckDB to
-query table data from S3; it does not create tables or generate data.
+Spark writes Iceberg data files to SeaweedFS and commits table metadata to the
+Iceberg REST catalog. The catalog resolves registered names, locations,
+schemas, and snapshots. The API discovers registered definitions and uses
+DuckDB to query table data from S3; it does not create tables or generate data.
+For notebook analysis, Spark Connect can also write standalone Parquet
+datasets to the lab bucket, which DuckDB reads directly for benchmarking.
 
+### 4.2 Local Docker environment
 
-## 4. Docker compose
-
-The Compose file provides four services. Their host-accessible endpoints (or
-the way to access them, for services without an HTTP API) are:
+The Compose file runs the four platform services below. Their local endpoints
+are available from the host machine:
 
 | Docker service | Purpose | Local endpoints |
 |---|---|---|
@@ -416,17 +425,20 @@ the way to access them, for services without an HTTP API) are:
 | `seaweedfs` | S3-compatible object storage and management interfaces | [S3 UI](http://localhost:8888) |
 | `spark` | Spark Connect server configured for the Iceberg REST catalog and SeaweedFS | [Spark UI](http://localhost:4040) |
 
-Compose reads a `.env` file for the SeaweedFS credentials. The disposable
-`.env` values stored in the repo can be reused for simplicity.
+Compose reads the `.env` file for SeaweedFS credentials and the catalog bucket
+configuration. The example credentials in the repository are intended for
+local development.
 
-Basic commands for starting the compose:
+Build and start the services the first time, or start them again without
+rebuilding:
 
 | Command | Purpose |
 |---|---|
 | `bin/start-docker-compose.sh --build` | Build the docker images and start docker compose (use it the first time). |
 | `bin/start-docker-compose.sh` | Start docker compose without building images. |
 
-See [Docker and S3 setup](docs/docker-setup.md) for a detailed description about starting local services, configuring environment variables and provisioning the bucket.
+See [Docker and S3 setup](docs/docker-setup.md) for details on configuring
+environment variables, starting the services, and provisioning the bucket.
 
 ## 5. Notebooks
 
