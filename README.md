@@ -343,11 +343,9 @@ local services used by the API, Spark jobs, and notebooks.
 
 ### 4.1 Application containers
 
-Spark handles batch processing and Iceberg table writes. The FastAPI query
+Spark handles batch processing and writing into Iceberg table. The FastAPI query
 service uses DuckDB for infrequent, low-concurrency random reads with filtering
-and projection pushdown. Developer tools and notebooks can connect to Spark
-Connect; the ordered-dataset notebook also uses Spark to export Parquet to S3
-and DuckDB to query those files.
+and projection pushdown. 
 
 ```mermaid
 flowchart TB
@@ -382,11 +380,10 @@ flowchart TB
 
         DeveloperMachine -->|"Spark Connect"| SparkService
         DeveloperMachine -->|"HTTP"| API
-        DevNotebooks -->|"DuckDB reads Parquet (S3)"| SeaweedFS
         API -->|"reads table metadata"| Catalog
         API -->|"reads table data (S3)"| SeaweedFS
         SparkService -->|"commits Iceberg metadata"| Catalog
-        SparkService -->|"writes Iceberg files, Parquet exports / <br/> compacts table files"| SeaweedFS
+        SparkService -->|"writes Iceberg files / <br/> compacts table files"| SeaweedFS
     end
     ColorKey ~~~ DataFlow
 
@@ -409,9 +406,7 @@ flowchart TB
 Spark writes Iceberg data files to SeaweedFS and commits table metadata to the
 Iceberg REST catalog. The catalog resolves registered names, locations,
 schemas, and snapshots. The API discovers registered definitions and uses
-DuckDB to query table data from S3; it does not create tables or generate data.
-For notebook analysis, Spark Connect can also write standalone Parquet
-datasets to the lab bucket, which DuckDB reads directly for benchmarking.
+DuckDB to query table data from S3.
 
 ### 4.2 Local Docker environment
 
