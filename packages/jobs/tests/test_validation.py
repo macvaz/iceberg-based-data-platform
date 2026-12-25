@@ -30,11 +30,11 @@ class ValidationRunnerTests(unittest.TestCase):
         results = Mock()
         writer = results.write.mode.return_value
 
-        store_results(self.spark, results)
+        store_results(self.spark, results, "20240101")
 
         results.write.mode.assert_called_once_with("overwrite")
         writer.parquet.assert_called_once_with(
-            "s3a://lakehouse/staging/temp/module-level-validations"
+            "s3a://lakehouse/staging/temp/20240101/validaciones_modulos.parquet"
         )
         self.assertEqual(
             [name for name, _, _ in results.mock_calls],
@@ -314,7 +314,7 @@ class ValidationRunnerTests(unittest.TestCase):
                     "jobs.validations.engine.validation.store_results"
                 ) as store_results,
             ):
-                result = run_formulas(self.spark, formulas_path)
+                result = run_formulas(self.spark, formulas_path, "20240101")
                 results = store_results.call_args.args[1]
                 rows = results.collect()
 
@@ -348,7 +348,7 @@ class ValidationRunnerTests(unittest.TestCase):
                 patch.object(self.spark, "table", return_value=passing),
                 patch("jobs.validations.engine.validation.store_results") as store,
             ):
-                run_formulas(self.spark, formulas_path)
+                run_formulas(self.spark, formulas_path, "20240101")
                 store.assert_called_once()
                 self.assertEqual(store.call_args.args[1].count(), 0)
 
@@ -468,7 +468,7 @@ class ValidationRunnerTests(unittest.TestCase):
             ),
             patch("jobs.validations.engine.validation.store_results") as store_results,
         ):
-            run_formulas(self.spark, formulas_path)
+            run_formulas(self.spark, formulas_path, "20240101")
             result = store_results.call_args.args[1]
 
         self.assertEqual(
@@ -496,7 +496,7 @@ class ValidationRunnerTests(unittest.TestCase):
             formulas_path.write_text("RULE;FORMULA\nR1;true\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "missing required column"):
-                run_formulas(self.spark, formulas_path)
+                run_formulas(self.spark, formulas_path, "20240101")
 
     def test_rejects_empty_formula_csv(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -504,7 +504,7 @@ class ValidationRunnerTests(unittest.TestCase):
             formulas_path.write_text("VALIDATION_ID;EXPRESSION\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "contains no validations"):
-                run_formulas(self.spark, formulas_path)
+                run_formulas(self.spark, formulas_path, "20240101")
 
     def test_compiles_all_formulas_in_repository(self):
         from csv import DictReader

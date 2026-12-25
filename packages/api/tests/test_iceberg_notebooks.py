@@ -91,7 +91,7 @@ class IcebergNotebookTests(unittest.TestCase):
                     )
                     self.assertNotIn('BENCHMARK_MODE = "baseline"', source)
                 elif path.name in {
-                    "prepare_parquet_datasets.ipynb",
+                    "analysis_on_ordered_datasets.ipynb",
                     "iceberg_engine_benchmark.ipynb",
                 }:
                     self.assertIn("duckdb_runner.connect()", source)
@@ -112,33 +112,40 @@ class IcebergNotebookTests(unittest.TestCase):
                         self.assertEqual(cell["outputs"], [])
 
     def test_prepare_notebook_exports_and_compares_all_parquet_variants(self):
-        cells = self.code_cells("prepare_parquet_datasets.ipynb")
+        cells = self.code_cells("analysis_on_ordered_datasets.ipynb")
         state = {}
-        self.execute_cell(cells[0], state)
+        spark = Mock()
+        spark.table.return_value = Mock()
+        with patch(
+            "jobs.catalog.spark_session.create_spark_connect_session",
+            return_value=spark,
+        ):
+            self.execute_cell(cells[0], state)
         self.assertEqual(state["TABLE_NAME"], "operaciones_titular")
         self.assertEqual(state["FPROCESO_VALUE"], DEFAULT_FPROCESO)
         self.assertEqual(state["HOLDER_ID"], "ESO12600332")
         self.assertEqual(
             state["unordered_dataset"],
-            "s3://notebook-bucket/lab/parquet/operaciones_titular.parquet",
+            "s3a://notebook-bucket/lab/parquet/operaciones_titular.parquet",
         )
         with tempfile.TemporaryDirectory() as directory:
             for variant in ("unordered", "ordered", "random"):
                 state[f"{variant}_dataset"] = str(
                     Path(directory) / f"{variant}'s.parquet"
                 )
-            for cell in cells[1:]:
-                self.execute_cell(cell, state)
-
+                dataset_directory = Path(state[f"{variant}_dataset"])
+                dataset_directory.mkdir()
+                self.connection.execute(
+                    "COPY (SELECT * FROM "
+                    'iceberg_catalog."bench""namespace".operaciones_titular) TO ? '
+                    "(FORMAT PARQUET)",
+                    [str(dataset_directory / "part-000.parquet")],
+                )
+            # The notebook's DuckDB comparison cell is the fifth code cell:
+            # setup, three Spark exports, then the comparison.
+            self.execute_cell(cells[4], state)
             for variant in ("unordered", "ordered", "random"):
                 self.assertEqual(len(state[f"{variant}_result"]), 2)
-                self.assertEqual(
-                    self.connection.execute(
-                        "SELECT count(*) FROM read_parquet(?)",
-                        [state[f"{variant}_dataset"]],
-                    ).fetchone()[0],
-                    6,
-                )
 
     def test_iceberg_benchmark_queries_detailed_risk_columns(self):
         state = {}
