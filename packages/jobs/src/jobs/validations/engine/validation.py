@@ -105,7 +105,7 @@ def store_results(
     validate_file_date(file_date)
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
     results.write.mode("overwrite").parquet(
-        f"s3a://{bucket}/staging/tmp/{file_date}/validaciones_modulos.parquet"
+        f"s3a://{bucket}/staging/temp/{file_date}/validaciones_modulos.parquet"
     )
 
 
@@ -134,7 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 "Stored holder/fproceso validation violations in "
                 f"s3a://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}"
-                f"/staging/tmp/{args.date}/validaciones_modulos.parquet"
+                f"/staging/temp/{args.date}/validaciones_modulos.parquet"
             )
             return 0
         finally:

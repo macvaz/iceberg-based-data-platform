@@ -209,7 +209,7 @@ class OperacionesTitularTests(unittest.TestCase):
 
         self.assertIs(failures, spark.read.parquet.return_value)
         spark.read.parquet.assert_called_once_with(
-            "s3a://test-bucket/staging/tmp/20260320/validaciones_modulos.parquet"
+            "s3a://test-bucket/staging/temp/20260320/validaciones_modulos.parquet"
         )
 
     def test_dataframe_builder_keeps_rows_for_validation_filtering(self):

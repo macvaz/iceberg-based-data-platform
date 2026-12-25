@@ -37,7 +37,7 @@ dependency.
 The `validate-modules` command evaluates the built-in module-level formula CSV
 against its referenced Spark/Iceberg tables and replaces
 the Parquet dataset at
-`s3a://<ICEBERG_CATALOG_BUCKET>/staging/tmp/<YYYYMMDD>/validaciones_modulos.parquet`
+`s3a://<ICEBERG_CATALOG_BUCKET>/staging/temp/<YYYYMMDD>/validaciones_modulos.parquet`
 with one row per failing holder or uncovered operation. Each row contains the
 IDs of the rules violated in that month.
 This dataset stores module-level validation failures. Replacing the batch
