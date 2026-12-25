@@ -250,16 +250,16 @@ validation-results Parquet dataset.
 
     Reports(("4. Reports<br/>ETL"))
 
-    Input -->|"reads source files"| Prepare
-    Prepare -->|"writes declarations and invalid-declaration list"| Temp
-    Temp -->|"reads prepared declarations"| Ingest
+    Input -->|"reads source<br />files"| Prepare
+    Prepare -->|"writes declarations<br />and invalid-declaration<br />list"| Temp
+    Temp -->|"reads prepared<br />declarations"| Ingest
     Ingest -->|"writes valid records"| DI
-    Ingest -->|"writes record-level rejection lines"| Temp
+    Ingest -->|"writes record-level<br />rejection lines"| Temp
     DI -->|"reads raw records"| Consolidate
-    Consolidate -->|"writes module-level validation results"| Temp
-    Consolidate -->|"writes operation/holder risk"| Detailed
-    Detailed -->|"reads operation/holder data"| Reports
-    Reports -->|"writes holder reports"| RiskReports
+    Consolidate -->|"writes module-level<br />validation results"| Temp
+    Consolidate -->|"writes operation/<br />holder risk"| Detailed
+    Detailed -->|"reads operation/<br />holder data"| Reports
+    Reports -->|"writes holder<br />reports"| RiskReports
 ```
 
 ### 3.3 Metadata-driven definitions
