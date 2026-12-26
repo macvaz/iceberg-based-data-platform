@@ -1,6 +1,6 @@
 name: operaciones_titular
 description: 'Validated CIR operation/holder risk: one row per holder, or one null-holder row when an operation has no holder records'
-imports: [cirbe]
+imports: [crg]
 business_key: [codigo_titular, fproceso, codigo_operacion, entidad]
 partition_columns: [fproceso]
 records_per_business_key: 6

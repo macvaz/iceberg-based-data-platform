@@ -52,7 +52,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
             )
 
     def test_yaml_domains_resolve_to_shared_domain_definitions(self):
-        domains = importlib.import_module("datamodel.domains").DOMAIN_OPTIONS["cirbe"]
+        domains = importlib.import_module("datamodel.domains").DOMAIN_OPTIONS["crg"]
         definition = datamodel_module.get_table_definition("operaciones_titular")
         columns = {column.name: column for column in definition.columns}
 

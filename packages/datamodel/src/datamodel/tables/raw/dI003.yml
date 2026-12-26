@@ -1,6 +1,6 @@
 name: di003
 description: Registro de datos de los riesgos indirectos.
-imports: [cirbe]
+imports: [crg]
 business_key: [codigo_entidad, proceso, codigo_operacion, codigo_titular_riesgo]
 partition_columns: []
 columns:
