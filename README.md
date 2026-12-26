@@ -225,6 +225,7 @@ The high-level data flows are the following:
         Collect(("1. Collection<br/>ETL"))
         Ingest(("2. Ingestion<br/>ETL"))
     end
+    style CollectionIngestion fill:transparent
 
     subgraph Raw["RAW · Iceberg"]
         DI["- di001 <br /> - di002 <br /> - di003 <br/> - gtr21"]
