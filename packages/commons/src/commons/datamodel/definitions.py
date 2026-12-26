@@ -21,6 +21,7 @@ class FileField:
     domain: tuple[DomainValue, ...] = ()
     domain_expr: str = ""
     fixed_value: str | None = None
+    domain_ref: str = ""
 
     @property
     def end_position(self) -> int:
@@ -50,6 +51,7 @@ class ColumnDefinition:
     desc: str = ""
     length: int | None = None
     domain: tuple[DomainValue, ...] = ()
+    domain_ref: str = ""
     domain_expr: str = ""
     min_value: int | None = None
     max_value: int | None = None

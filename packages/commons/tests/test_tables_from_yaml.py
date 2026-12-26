@@ -48,8 +48,9 @@ fixed_values:
 imports: [example]
 fields:
   - {record: A0001, number: '1.1', name: code, format: X(03), start: 1, length: 3, domain: EXAMPLE_VALUES}
-  - {record: A0001, number: '2', name: period, format: 9(06), start: 4, length: 6, domain_expr: "N{6}", fixed_value: '202601'}
-  - {record: A0001, number: '3', name: reserved, format: X(11), start: 10, length: 11, domain_expr: OPERATION_EXPR, fixed_value: RESERVED}
+  - {record: A0001, number: '1.2', name: external_code, format: X(02), start: 4, length: 2, domain_ref: ISO_3166_1_ALPHA_2}
+  - {record: A0001, number: '2', name: period, format: 9(06), start: 6, length: 6, domain_expr: "N{6}", fixed_value: '202601'}
+  - {record: A0001, number: '3', name: reserved, format: X(11), start: 12, length: 11, domain_expr: OPERATION_EXPR, fixed_value: RESERVED}
 """,
             domain_options={"example": {"EXAMPLE_VALUES": values}},
             domain_exprs=domain_expressions_from_yaml(expressions),
@@ -70,10 +71,19 @@ fields:
                 ),
                 FileField(
                     record_type="A0001",
+                    field_number="1.2",
+                    field_name="external_code",
+                    field_format="X(02)",
+                    start_position=4,
+                    length=2,
+                    domain_ref="ISO_3166_1_ALPHA_2",
+                ),
+                FileField(
+                    record_type="A0001",
                     field_number="2",
                     field_name="period",
                     field_format="9(06)",
-                    start_position=4,
+                    start_position=6,
                     length=6,
                     domain_expr="NNNNNN",
                     fixed_value="202601",
@@ -83,7 +93,7 @@ fields:
                     field_number="3",
                     field_name="reserved",
                     field_format="X(11)",
-                    start_position=10,
+                    start_position=12,
                     length=11,
                     domain_expr="OP" + "N" * 59,
                     fixed_value=" " * 11,
@@ -91,13 +101,17 @@ fields:
             ),
         )
         self.assertIs(fields[0].domain, values)
-        self.assertEqual(fields[1].end_position, 9)
+        self.assertEqual(fields[2].end_position, 11)
 
     def test_file_fields_reject_unknown_domains_and_unexpected_schema_fields(self):
         for source, message in (
             (
                 "fields: [{record: A, number: '1', name: code, format: X(03), start: 1, length: 3, domain: MISSING}]",
                 "Unknown domain: 'MISSING'",
+            ),
+            (
+                "fields: [{record: A, number: '1', name: code, format: X(03), start: 1, length: 3, domain_ref: []}]",
+                "File field domain_ref must be a non-empty string",
             ),
             ("fields: []\nunexpected: true", "Unexpected file schema fields"),
         ):
@@ -117,7 +131,7 @@ partition_columns: [fproceso]
 records_per_business_key: 6
 columns:
   - {name: holder, type: string, length: 11, domain_expr: ESNNNNNNNNL}
-  - {name: fproceso, type: int32, description: Reporting period., min_value: 201001, max_value: 209912}
+  - {name: fproceso, type: int32, description: Reporting period., min_value: 201001, max_value: 209912, domain_ref: REPORTING_PERIODS}
   - {name: event_time, type: {kind: timestamp, unit: us, timezone: UTC}}
   - {name: failures, type: {kind: array, element_type: string}, nullable: true}
 """
@@ -139,6 +153,7 @@ columns:
         self.assertEqual(definition.columns[1].desc, "Reporting period.")
         self.assertEqual(definition.columns[1].min_value, 201001)
         self.assertEqual(definition.columns[1].max_value, 209912)
+        self.assertEqual(definition.columns[1].domain_ref, "REPORTING_PERIODS")
         self.assertEqual(definition.columns[2].dtype, timestamp("us", timezone="UTC"))
         self.assertEqual(definition.columns[3].dtype, array(string()))
         self.assertTrue(definition.columns[3].nullable)
@@ -156,6 +171,22 @@ columns:
 
         self.assertIs(definition.columns[0].domain, values)
         self.assertEqual(definition.columns[0].codes, ("001",))
+
+    def test_table_columns_reject_invalid_domain_references(self):
+        for value in ([], "  "):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(
+                    ValueError, "Column domain_ref must be a non-empty string"
+                ),
+            ):
+                table_from_yaml(
+                    f"""
+name: example
+columns:
+  - {{name: code, type: string, domain_ref: {value!r}}}
+"""
+                )
 
     def test_preserves_relationships_and_join_field_pairs(self):
         definition = table_from_yaml(

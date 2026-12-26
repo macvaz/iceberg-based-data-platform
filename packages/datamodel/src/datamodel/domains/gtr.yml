@@ -1,8 +1,8 @@
 # Dominios finitos del GTR A1, registro 21 (Anejo 1, §§8.1–8.12).
-# CNAE 2025 e ISO-2 son referencias externas dinámicas y no se enumeran aquí;
-# país de nacimiento admite además el valor especial Y2.
-# ACTIVIDAD_ECONOMICA_OCUPACION_VALORES contiene únicamente los códigos FAxx
-# adicionales enumerados por el GTR; no sustituye el dominio CNAE 2025.
+# CNAE 2025 e ISO-3166-1 alpha-2 se enlazan desde module_a1.yml mediante
+# domain_ref (CNAE_2025 e ISO_3166_1_ALPHA_2), sin duplicar listas dinámicas.
+# PAIS_NACIMIENTO_VALORES conserva el código especial Y2. El dominio de
+# actividad contiene los FAxx adicionales enumerados por el GTR, junto a CNAE.
 domains:
   MOTIVO_DECLARACION_VALORES:
     - code: T78

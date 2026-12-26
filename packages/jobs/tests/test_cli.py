@@ -117,6 +117,7 @@ class EtlCliTests(unittest.TestCase):
                 ("raw", "di001"),
                 ("raw", "di002"),
                 ("raw", "di003"),
+                ("raw", "gtr21"),
                 ("exposed", "operaciones_titular"),
             },
         )
@@ -398,7 +399,12 @@ class EtlCliTests(unittest.TestCase):
                 call.args
                 for call in catalog_type.return_value.delete_table_rows.call_args_list
             ],
-            [("di001", "raw"), ("di002", "raw"), ("di003", "raw")],
+            [
+                ("di001", "raw"),
+                ("di002", "raw"),
+                ("di003", "raw"),
+                ("gtr21", "raw"),
+            ],
         )
         self.assertEqual(
             operations,
@@ -406,6 +412,7 @@ class EtlCliTests(unittest.TestCase):
                 ("delete_rows", ("di001", "raw")),
                 ("delete_rows", ("di002", "raw")),
                 ("delete_rows", ("di003", "raw")),
+                ("delete_rows", ("gtr21", "raw")),
                 (
                     "ingest",
                     "s3a://lakehouse/staging/temp/20261224/declaraciones.parquet",

@@ -45,6 +45,32 @@ class TableDescriptionStoreTests(unittest.TestCase):
         self.assertTrue(serialized["relationships"])
         self.assertEqual(restored, definition)
 
+    def test_serialization_preserves_domain_references(self):
+        definition = next(
+            definition
+            for definition in list_table_definitions()
+            if definition.name == "gtr21"
+        )
+
+        serialized = json.loads(_serialize_definition(definition))
+        restored = _deserialize_definition(json.dumps(serialized))
+
+        domain_ref_columns = {
+            column.name: column.domain_ref
+            for column in definition.columns
+            if column.domain_ref
+        }
+        self.assertTrue(domain_ref_columns)
+        self.assertEqual(
+            {
+                column["name"]: column["domain_ref"]
+                for column in serialized["columns"]
+                if column.get("domain_ref")
+            },
+            domain_ref_columns,
+        )
+        self.assertEqual(restored, definition)
+
     def test_deserialization_defaults_missing_relationships_to_empty(self):
         payload = {
             "name": "legacy",

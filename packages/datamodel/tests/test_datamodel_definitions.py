@@ -24,6 +24,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
                 "di001",
                 "di002",
                 "di003",
+                "gtr21",
             ],
         )
         self.assertTrue(
@@ -44,6 +45,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
                 ("raw", "di001"),
                 ("raw", "di002"),
                 ("raw", "di003"),
+                ("raw", "gtr21"),
             ],
         )
         for _, definition in namespaced:

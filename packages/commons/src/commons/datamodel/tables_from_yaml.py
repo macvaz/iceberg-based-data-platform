@@ -123,6 +123,9 @@ def _column(
     dtype = _data_type(data.pop("type"))
     description = data.pop("description", "")
     domain_name = data.pop("domain", "")
+    domain_ref = data.pop("domain_ref", "")
+    if not isinstance(domain_ref, str) or (domain_ref and not domain_ref.strip()):
+        raise TypeError("Column domain_ref must be a non-empty string")
     if "domain_expr" in data:
         data["domain_expr"] = _resolve_domain_expr(data["domain_expr"], domain_exprs)
     if not isinstance(domain_name, str):
@@ -133,7 +136,9 @@ def _column(
             domain = domains[domain_name]
         except KeyError as error:
             raise ValueError(f"Unknown domain: {domain_name!r}") from error
-    return ColumnDefinition(dtype=dtype, desc=description, domain=domain, **data)
+    return ColumnDefinition(
+        dtype=dtype, desc=description, domain=domain, domain_ref=domain_ref, **data
+    )
 
 
 def domain_options_from_yaml(source: str) -> dict[str, tuple[DomainValue, ...]]:
@@ -325,6 +330,9 @@ def file_fields_from_yaml(
             domain_name = field.pop("domain", "")
             if not isinstance(domain_name, str):
                 raise TypeError("File field domain must be a domain name")
+            domain_ref = field.pop("domain_ref", "")
+            if not isinstance(domain_ref, str) or (domain_ref and not domain_ref.strip()):
+                raise TypeError("File field domain_ref must be a non-empty string")
             if "domain_expr" in field:
                 field["domain_expr"] = _resolve_domain_expr(
                     field["domain_expr"], domain_exprs
@@ -339,7 +347,7 @@ def file_fields_from_yaml(
                     domain = domains[domain_name]
                 except KeyError as error:
                     raise ValueError(f"Unknown domain: {domain_name!r}") from error
-            fields.append(FileField(domain=domain, **field))
+            fields.append(FileField(domain=domain, domain_ref=domain_ref, **field))
         if data:
             raise ValueError(
                 "Unexpected file schema fields: " + ", ".join(sorted(data))

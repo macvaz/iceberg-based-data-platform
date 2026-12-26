@@ -1,0 +1,51 @@
+name: gtr21
+description: Registro 21 — Alta de persona del GTR A1.
+imports: [gtr]
+business_key: [referencia_envio, entidad_declarante, codigo_persona_cip]
+partition_columns: []
+columns:
+  - {name: tipo_registro, type: string, length: 2}
+  - {name: referencia_envio, type: string, length: 10}
+  - {name: entidad_declarante, type: string, length: 6}
+  - {name: codigo_persona_cip, type: string, length: 11, domain_expr: TITULAR_EXPR}
+  - {name: motivo_declaracion, type: string, length: 3, domain: MOTIVO_DECLARACION_VALORES}
+  - {name: apellidos_razon_social, type: string, length: 60}
+  - {name: nombre_persona, type: string, length: 30}
+  - {name: domicilio_informado, type: string, length: 1, domain: DOMICILIO_INFORMADO_VALORES}
+  - {name: tipo_via, type: string, length: 2, domain: TIPO_VIA_VALORES}
+  - {name: nombre_via, type: string, length: 60}
+  - {name: numero_via, type: string, length: 5}
+  - {name: bloque_portal, type: string, length: 5}
+  - {name: planta, type: string, length: 5}
+  - {name: puerta, type: string, length: 5}
+  - {name: municipio, type: string, length: 50}
+  - {name: poblacion, type: string, length: 50}
+  - {name: codigo_postal, type: string, length: 20}
+  - {name: pais_domicilio, type: string, length: 2, domain_ref: ISO_3166_1_ALPHA_2}
+  - {name: provincia_persona, type: string, length: 2, domain: PROVINCIA_PERSONA_VALORES}
+  - {name: sector_institucional, type: string, length: 3, domain: SECTOR_INSTITUCIONAL_VALORES}
+  - {name: parte_vinculada, type: string, length: 3, domain: PARTE_VINCULADA_VALORES}
+  - {name: actividad_economica, type: string, length: 4, domain: ACTIVIDAD_ECONOMICA_OCUPACION_VALORES, domain_ref: CNAE_2025}
+  - {name: estado_procedimiento_legal, type: string, length: 3, domain: ESTADO_PROCEDIMIENTO_LEGAL_VALORES}
+  - {name: fecha_incoacion_procedimiento_legal, type: int32, length: 8}
+  - {name: fecha_nacimiento, type: int32, length: 8}
+  - {name: pais_nacimiento, type: string, length: 2, domain: PAIS_NACIMIENTO_VALORES, domain_ref: ISO_3166_1_ALPHA_2}
+  - {name: sexo, type: string, length: 3, domain: SEXO_VALORES}
+  - {name: forma_juridica, type: string, length: 3, domain: FORMA_JURIDICA_VALORES}
+  - {name: codigo_lei, type: string, length: 20}
+  - {name: sede_central, type: string, length: 11}
+  - {name: codigo_entidad_matriz_inmediata, type: string, length: 11}
+  - {name: codigo_entidad_matriz_ultima, type: string, length: 11}
+  - {name: vinculacion_administraciones_publicas, type: string, length: 3, domain: VINCULACION_ADMINISTRACIONES_PUBLICAS_VALORES}
+  - {name: tamano_empresa, type: string, length: 3, domain: TAMANO_EMPRESA_VALORES}
+  - {name: fecha_tamano_empresa, type: int32, length: 8}
+  - {name: numero_empleados, type: int32, length: 7}
+  - {name: balance_total, type: int64, length: 15}
+  - {name: importe_neto_cifra_negocio_individual, type: int64, length: 15}
+  - {name: fecha_datos_financieros_individuales, type: int32, length: 8}
+  - {name: importe_neto_cifra_negocio_consolidado, type: int64, length: 15}
+  - {name: fecha_datos_financieros_consolidados, type: int32, length: 8}
+  - {name: nif_nie, type: string, length: 11}
+  - {name: codigo_anterior_banco_espana, type: string, length: 11}
+  - {name: datos_mensaje, type: string, length: 97}
+  - {name: resto, type: string, length: 12}
