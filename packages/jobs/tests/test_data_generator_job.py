@@ -3,7 +3,6 @@ from unittest.mock import Mock, patch
 
 from datamodel.defaults import (
     DEFAULT_FPROCESO,
-    DEFAULT_HOLDER_ID,
     FPROCESO,
     IDENTIFICADOR_TITULAR,
 )
@@ -49,7 +48,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         )
         self.assertEqual(
             generate_dataframe.call_args.kwargs["field_values"],
-            {"fproceso": (202603,), IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,)},
+            {"fproceso": (202603,)},
         )
         self.assertEqual(generate_dataframe.call_args.kwargs["seed"], 7)
         catalog.write.assert_called_once_with(
@@ -59,7 +58,7 @@ class DataGeneratorJobTests(unittest.TestCase):
     @patch("jobs.data_generator.job.merge_dataframe")
     @patch("jobs.data_generator.job.generate_dataframe")
     @patch("jobs.data_generator.job.SparkCatalog")
-    def test_generates_1000_rows_with_default_holder_and_merges(
+    def test_generates_1000_rows_and_merges(
         self, catalog_type, generate_dataframe, merge_dataframe
     ):
         definition = get_table_definition("operaciones_titular")
@@ -84,7 +83,6 @@ class DataGeneratorJobTests(unittest.TestCase):
             row_count=1000,
             field_values={
                 FPROCESO: (DEFAULT_FPROCESO,),
-                IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
             },
             seed=11,
         )

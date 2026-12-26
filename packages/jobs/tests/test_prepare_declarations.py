@@ -187,7 +187,7 @@ class LoadFilesTests(unittest.TestCase):
     def test_prepares_gtr_declarations_with_gtr_schema_and_staging_layout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            payload = "R" * 698
+            payload = "R" * 699
             self._write_source(
                 root,
                 "20261224",
@@ -217,7 +217,7 @@ class LoadFilesTests(unittest.TestCase):
             self.assertEqual(
                 [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
                  for row in rows],
-                [("0100", "A1", "21", payload)],
+                [("0100", "A1", "21", payload[36:])],
             )
             self.assertEqual(
                 self.spark.read.parquet(

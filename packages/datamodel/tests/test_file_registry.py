@@ -111,7 +111,7 @@ class FileRegistryTests(unittest.TestCase):
                 ("entidad_declarante", "X(06)", 13, 6),
                 ("fecha_proceso", "X(06)", 20, 6),
                 ("codigo_persona_cip", "X(11)", 27, 11),
-                ("registro", None, 38, 663),
+                ("registro", None, 39, 663),
             ],
         )
         self.assertEqual(

@@ -8,7 +8,7 @@ import yaml
 from commons.datamodel.definitions import FileField
 from commons.datamodel.tables_from_yaml import file_fields_from_yaml
 
-from datamodel.domains import DOMAIN_EXPRESSIONS, DOMAIN_OPTIONS, FIXED_VALUES
+from datamodel.domains import DOMAIN_EXPRESSIONS, DOMAIN_OPTIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +55,6 @@ def _load_module(resource: Any) -> ModuleDefinition:
             source,
             domain_options=DOMAIN_OPTIONS,
             domain_exprs=DOMAIN_EXPRESSIONS,
-            fixed_values=FIXED_VALUES,
         )
         return ModuleDefinition(
             name=name,

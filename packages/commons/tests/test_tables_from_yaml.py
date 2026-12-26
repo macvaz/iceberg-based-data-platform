@@ -41,7 +41,7 @@ columns:
 domain_exprs:
   OPERATION_EXPR: "OPN{59}"
 fixed_values:
-  RESERVED: '           '
+  RESERVED: ' {11}'
 """
         fields = file_fields_from_yaml(
             """
@@ -50,7 +50,7 @@ fields:
   - {record: A0001, number: '1.1', name: code, format: X(03), start: 1, length: 3, domain: EXAMPLE_VALUES}
   - {record: A0001, number: '1.2', name: external_code, format: X(02), start: 4, length: 2, domain_ref: ISO_3166_1_ALPHA_2}
   - {record: A0001, number: '2', name: period, format: 9(06), start: 6, length: 6, domain_expr: "N{6}", fixed_value: '202601'}
-  - {record: A0001, number: '3', name: reserved, format: X(11), start: 12, length: 11, domain_expr: OPERATION_EXPR, fixed_value: RESERVED}
+  - {record: A0001, number: '3', name: reserved, format: X(11), start: 12, length: 11, domain_expr: EMPTY}
 """,
             domain_options={"example": {"EXAMPLE_VALUES": values}},
             domain_exprs=domain_expressions_from_yaml(expressions),
@@ -95,8 +95,7 @@ fields:
                     field_format="X(11)",
                     start_position=12,
                     length=11,
-                    domain_expr="OP" + "N" * 59,
-                    fixed_value=" " * 11,
+                    domain_expr="EMPTY",
                 ),
             ),
         )

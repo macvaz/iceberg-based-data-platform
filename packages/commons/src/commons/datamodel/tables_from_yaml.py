@@ -67,10 +67,10 @@ def _sequence(value: object, context: str) -> list[Any]:
     return value
 
 
-def _expand_domain_expr(expression: str) -> str:
-    """Expand compact token repetition such as ``N{59}`` in a domain expression."""
+def _expand_repetition_expr(expression: str) -> str:
+    """Expand compact character repetitions such as ``N{59}`` or `` {7}``."""
     return re.sub(
-        r"([A-Z])\{([1-9]\d*)\}",
+        r"([A-Z ])\{([1-9]\d*)\}",
         lambda match: match.group(1) * int(match.group(2)),
         expression,
     )
@@ -80,14 +80,14 @@ def _resolve_domain_expr(value: object, domain_exprs: DomainExpressions | None) 
     if not isinstance(value, str):
         raise TypeError("Domain expression must be a string")
     expression = (domain_exprs or {}).get(value, value)
-    return _expand_domain_expr(expression)
+    return _expand_repetition_expr(expression)
 
 
 def _resolve_fixed_value(
     value: object, fixed_values: Mapping[str, str] | None
 ) -> object:
     if isinstance(value, str):
-        return (fixed_values or {}).get(value, value)
+        return _expand_repetition_expr((fixed_values or {}).get(value, value))
     return value
 
 

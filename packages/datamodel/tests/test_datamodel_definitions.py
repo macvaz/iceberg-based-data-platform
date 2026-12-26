@@ -143,7 +143,7 @@ class DatamodelDefinitionsTests(unittest.TestCase):
                 for column in definition.columns
                 if column.name == "codigo_titular"
             ),
-            "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
+            "ESNNNNNNNNV",
         )
 
     def test_detailed_risk_contains_only_validated_risk(self):

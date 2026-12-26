@@ -12,25 +12,25 @@ fields:
   - {record: '00', number: '2.2', name: numero_referencia, format: '9(02)', start: 11, length: 2}
   - {record: '00', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6}
   - {record: '00', number: '4', name: nombre_entidad_declarante, format: 'X(60)', start: 19, length: 60}
-  - {record: '00', number: '5', name: reservado, format: 'X(622)', start: 79, length: 622}
+  - {record: '00', number: '5', name: reservado, format: 'X(622)', start: 79, length: 622, domain_expr: EMPTY}
 
   # Registro 21 — Alta de persona (700 posiciones)
   - {record: '21', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2}
   - {record: '21', number: '2', name: referencia_envio, format: 'X(10)', start: 3, length: 10}
   - {record: '21', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6}
-  - {record: '21', number: '4', name: reservado_4, format: 'X(01)', start: 19, length: 1}
+  - {record: '21', number: '4', name: reservado_4, format: 'X(01)', start: 19, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '5', name: fecha_proceso, format: 'X(06)', start: 20, length: 6}
-  - {record: '21', number: '6', name: reservado_6, format: 'X(01)', start: 26, length: 1}
+  - {record: '21', number: '6', name: reservado_6, format: 'X(01)', start: 26, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '7', name: codigo_persona_cip, format: 'X(11)', start: 27, length: 11, domain_expr: TITULAR_EXPR}
-  - {record: '21', number: '8', name: reservado_8, format: 'X(01)', start: 38, length: 1}
+  - {record: '21', number: '8', name: reservado_8, format: 'X(01)', start: 38, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '9', name: motivo_declaracion, format: 'X(03)', start: 39, length: 3, domain: MOTIVO_DECLARACION_VALORES}
-  - {record: '21', number: '10', name: reservado_10, format: 'X(01)', start: 42, length: 1}
+  - {record: '21', number: '10', name: reservado_10, format: 'X(01)', start: 42, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '11', name: apellidos_razon_social, format: 'X(60)', start: 43, length: 60}
-  - {record: '21', number: '12', name: reservado_12, format: 'X(01)', start: 103, length: 1}
+  - {record: '21', number: '12', name: reservado_12, format: 'X(01)', start: 103, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '13', name: nombre_persona, format: 'X(30)', start: 104, length: 30}
-  - {record: '21', number: '14', name: reservado_14, format: 'X(01)', start: 134, length: 1}
+  - {record: '21', number: '14', name: reservado_14, format: 'X(01)', start: 134, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '15', name: domicilio_informado, format: 'X(01)', start: 135, length: 1, domain: DOMICILIO_INFORMADO_VALORES}
-  - {record: '21', number: '16', name: reservado_16, format: 'X(01)', start: 136, length: 1}
+  - {record: '21', number: '16', name: reservado_16, format: 'X(01)', start: 136, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '17.1', name: tipo_via, format: 'X(02)', start: 137, length: 2, domain: TIPO_VIA_VALORES}
   - {record: '21', number: '17.2', name: nombre_via, format: 'X(60)', start: 139, length: 60}
   - {record: '21', number: '17.3', name: numero_via, format: 'X(05)', start: 199, length: 5}
@@ -40,66 +40,66 @@ fields:
   - {record: '21', number: '17.7', name: municipio, format: 'X(50)', start: 219, length: 50}
   - {record: '21', number: '17.8', name: poblacion, format: 'X(50)', start: 269, length: 50}
   - {record: '21', number: '17.9', name: codigo_postal, format: 'X(20)', start: 319, length: 20}
-  - {record: '21', number: '17.10', name: reservado_domicilio, format: 'X(05)', start: 339, length: 5}
+  - {record: '21', number: '17.10', name: reservado_domicilio, format: 'X(05)', start: 339, length: 5, domain_expr: EMPTY}
   - {record: '21', number: '17.11', name: pais_domicilio, format: 'X(02)', start: 344, length: 2, domain_ref: ISO_3166_1_ALPHA_2}
-  - {record: '21', number: '18', name: reservado_18, format: 'X(01)', start: 346, length: 1}
+  - {record: '21', number: '18', name: reservado_18, format: 'X(01)', start: 346, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '19', name: provincia_persona, format: 'X(02)', start: 347, length: 2, domain: PROVINCIA_PERSONA_VALORES}
-  - {record: '21', number: '20', name: reservado_20, format: 'X(01)', start: 349, length: 1}
-  - {record: '21', number: '21', name: sector_institucional, format: 'X(03)', start: 350, length: 3, domain: SECTOR_INSTITUCIONAL_VALORES}
-  - {record: '21', number: '22', name: reservado_22, format: 'X(01)', start: 353, length: 1}
+  - {record: '21', number: '20', name: reservado_20, format: 'X(01)', start: 349, length: 1, domain_expr: EMPTY}
+  - {record: '21', number: '21', name: sector_institucional, format: 'X(03)', start: 350, length: 3, fixed_value: S47, domain: SECTOR_INSTITUCIONAL_VALORES}
+  - {record: '21', number: '22', name: reservado_22, format: 'X(01)', start: 353, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '23', name: parte_vinculada, format: 'X(03)', start: 354, length: 3, domain: PARTE_VINCULADA_VALORES}
-  - {record: '21', number: '24', name: reservado_24, format: 'X(01)', start: 357, length: 1}
+  - {record: '21', number: '24', name: reservado_24, format: 'X(01)', start: 357, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '25', name: actividad_economica, format: 'X(04)', start: 358, length: 4, domain: ACTIVIDAD_ECONOMICA_OCUPACION_VALORES, domain_ref: CNAE_2025}
-  - {record: '21', number: '26', name: reservado_26, format: 'X(01)', start: 362, length: 1}
+  - {record: '21', number: '26', name: reservado_26, format: 'X(01)', start: 362, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '27', name: estado_procedimiento_legal, format: 'X(03)', start: 363, length: 3, domain: ESTADO_PROCEDIMIENTO_LEGAL_VALORES}
-  - {record: '21', number: '28', name: reservado_28, format: 'X(01)', start: 366, length: 1}
+  - {record: '21', number: '28', name: reservado_28, format: 'X(01)', start: 366, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '29', name: fecha_incoacion_procedimiento_legal, format: '9(08)', start: 367, length: 8}
-  - {record: '21', number: '30', name: reservado_30, format: 'X(01)', start: 375, length: 1}
+  - {record: '21', number: '30', name: reservado_30, format: 'X(01)', start: 375, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '31', name: fecha_nacimiento, format: '9(08)', start: 376, length: 8}
-  - {record: '21', number: '32', name: reservado_32, format: 'X(01)', start: 384, length: 1}
-  - {record: '21', number: '33', name: pais_nacimiento, format: 'X(02)', start: 385, length: 2, domain: PAIS_NACIMIENTO_VALORES, domain_ref: ISO_3166_1_ALPHA_2}
-  - {record: '21', number: '34', name: reservado_34, format: 'X(01)', start: 387, length: 1}
+  - {record: '21', number: '32', name: reservado_32, format: 'X(01)', start: 384, length: 1, domain_expr: EMPTY}
+  - {record: '21', number: '33', name: pais_nacimiento, format: 'X(02)', start: 385, length: 2, fixed_value: ES, domain: PAIS_NACIMIENTO_VALORES, domain_ref: ISO_3166_1_ALPHA_2}
+  - {record: '21', number: '34', name: reservado_34, format: 'X(01)', start: 387, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '35', name: sexo, format: 'X(03)', start: 388, length: 3, domain: SEXO_VALORES}
-  - {record: '21', number: '36', name: reservado_36, format: 'X(01)', start: 391, length: 1}
-  - {record: '21', number: '37', name: forma_juridica, format: 'X(03)', start: 392, length: 3, domain: FORMA_JURIDICA_VALORES}
-  - {record: '21', number: '38', name: reservado_38, format: 'X(01)', start: 395, length: 1}
+  - {record: '21', number: '36', name: reservado_36, format: 'X(01)', start: 391, length: 1, domain_expr: EMPTY}
+  - {record: '21', number: '37', name: forma_juridica, format: 'X(03)', start: 392, length: 3, domain: FORMA_JURIDICA_VALORES, fixed_value: "   "}
+  - {record: '21', number: '38', name: reservado_38, format: 'X(01)', start: 395, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '39', name: codigo_lei, format: 'X(20)', start: 396, length: 20}
-  - {record: '21', number: '40', name: reservado_40, format: 'X(01)', start: 416, length: 1}
+  - {record: '21', number: '40', name: reservado_40, format: 'X(01)', start: 416, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '41', name: sede_central, format: 'X(11)', start: 417, length: 11}
-  - {record: '21', number: '42', name: reservado_42, format: 'X(01)', start: 428, length: 1}
+  - {record: '21', number: '42', name: reservado_42, format: 'X(01)', start: 428, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '43', name: codigo_entidad_matriz_inmediata, format: 'X(11)', start: 429, length: 11}
-  - {record: '21', number: '44', name: reservado_44, format: 'X(01)', start: 440, length: 1}
+  - {record: '21', number: '44', name: reservado_44, format: 'X(01)', start: 440, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '45', name: codigo_entidad_matriz_ultima, format: 'X(11)', start: 441, length: 11}
-  - {record: '21', number: '46', name: reservado_46, format: 'X(01)', start: 452, length: 1}
+  - {record: '21', number: '46', name: reservado_46, format: 'X(01)', start: 452, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '47', name: vinculacion_administraciones_publicas, format: 'X(03)', start: 453, length: 3, domain: VINCULACION_ADMINISTRACIONES_PUBLICAS_VALORES}
-  - {record: '21', number: '48', name: reservado_48, format: 'X(01)', start: 456, length: 1}
+  - {record: '21', number: '48', name: reservado_48, format: 'X(01)', start: 456, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '49', name: tamano_empresa, format: 'X(03)', start: 457, length: 3, domain: TAMANO_EMPRESA_VALORES}
-  - {record: '21', number: '50', name: reservado_50, format: 'X(01)', start: 460, length: 1}
+  - {record: '21', number: '50', name: reservado_50, format: 'X(01)', start: 460, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '51', name: fecha_tamano_empresa, format: '9(08)', start: 461, length: 8}
-  - {record: '21', number: '52', name: reservado_52, format: 'X(01)', start: 469, length: 1}
+  - {record: '21', number: '52', name: reservado_52, format: 'X(01)', start: 469, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '53', name: numero_empleados, format: '9(07)', start: 470, length: 7}
-  - {record: '21', number: '54', name: reservado_54, format: 'X(01)', start: 477, length: 1}
+  - {record: '21', number: '54', name: reservado_54, format: 'X(01)', start: 477, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '55', name: balance_total, format: '9(15)', start: 478, length: 15}
-  - {record: '21', number: '56', name: reservado_56, format: 'X(01)', start: 493, length: 1}
+  - {record: '21', number: '56', name: reservado_56, format: 'X(01)', start: 493, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '57', name: importe_neto_cifra_negocio_individual, format: '9(15)', start: 494, length: 15}
-  - {record: '21', number: '58', name: reservado_58, format: 'X(01)', start: 509, length: 1}
+  - {record: '21', number: '58', name: reservado_58, format: 'X(01)', start: 509, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '59', name: fecha_datos_financieros_individuales, format: '9(08)', start: 510, length: 8}
-  - {record: '21', number: '60', name: reservado_60, format: 'X(01)', start: 518, length: 1}
+  - {record: '21', number: '60', name: reservado_60, format: 'X(01)', start: 518, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '61', name: importe_neto_cifra_negocio_consolidado, format: '9(15)', start: 519, length: 15}
-  - {record: '21', number: '62', name: reservado_62, format: 'X(01)', start: 534, length: 1}
+  - {record: '21', number: '62', name: reservado_62, format: 'X(01)', start: 534, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '63', name: fecha_datos_financieros_consolidados, format: '9(08)', start: 535, length: 8}
-  - {record: '21', number: '64', name: reservado_64, format: 'X(01)', start: 543, length: 1}
+  - {record: '21', number: '64', name: reservado_64, format: 'X(01)', start: 543, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '65', name: nif_nie, format: 'X(11)', start: 544, length: 11}
-  - {record: '21', number: '66', name: reservado_66, format: 'X(01)', start: 555, length: 1}
+  - {record: '21', number: '66', name: reservado_66, format: 'X(01)', start: 555, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '67', name: codigo_anterior_banco_espana, format: 'X(11)', start: 556, length: 11}
-  - {record: '21', number: '68', name: reservado_uso_entidad, format: 'X(22)', start: 567, length: 22}
-  - {record: '21', number: '69', name: reservado_sector_recomendado, format: 'X(03)', start: 589, length: 3}
+  - {record: '21', number: '68', name: reservado_uso_entidad, format: 'X(22)', start: 567, length: 22, domain_expr: EMPTY}
+  - {record: '21', number: '69', name: reservado_sector_recomendado, format: 'X(03)', start: 589, length: 3, domain_expr: EMPTY}
   - {record: '21', number: '70', name: datos_mensaje, format: 'X(97)', start: 592, length: 97}
   - {record: '21', number: '71', name: resto, format: 'X(12)', start: 689, length: 12}
 
   # Registro 80 — Finalización de declaración (700 posiciones)
   - {record: '80', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2}
-  - {record: '80', number: '2', name: reservado_2, format: 'X(10)', start: 3, length: 10}
+  - {record: '80', number: '2', name: reservado_2, format: 'X(10)', start: 3, length: 10, domain_expr: EMPTY}
   - {record: '80', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6}
-  - {record: '80', number: '4', name: reservado_4, format: 'X(06)', start: 19, length: 6}
+  - {record: '80', number: '4', name: reservado_4, format: 'X(06)', start: 19, length: 6, domain_expr: EMPTY}
   - {record: '80', number: '5', name: resto, format: 'X(676)', start: 25, length: 676}

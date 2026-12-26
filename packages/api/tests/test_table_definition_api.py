@@ -150,7 +150,7 @@ class CatalogApiTests(unittest.TestCase):
         )
         self.assertEqual(
             codigo_titular["domain_expr"],
-            "ESNNNNNNNNL || ESLNNNNNNNN || USNNNNNNNNN",
+            "ESNNNNNNNNV",
         )
         product_type = next(
             column

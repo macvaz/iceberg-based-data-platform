@@ -27,7 +27,9 @@ class FileDefinitionTests(unittest.TestCase):
         expression_fields = [
             field
             for field in risk_fields
-            if field.domain_expr and field.field_name != "codigo_operacion"
+            if field.domain_expr
+            and field.domain_expr != "EMPTY"
+            and field.field_name != "codigo_operacion"
         ]
         operation_fields = [
             field for field in risk_fields if field.field_name == "codigo_operacion"
@@ -80,14 +82,23 @@ class FileDefinitionTests(unittest.TestCase):
         self.assertEqual(len(declaration_fields), 2)
         self.assertTrue(all(field.fixed_value == "D" for field in declaration_fields))
 
-    def test_di003_reserved_field_resolves_its_named_fixed_value(self):
+    def test_di003_reserved_field_uses_empty_domain_expression(self):
         reserved_field = next(
             field
             for field in MODULE_I_FIELDS
             if field.record_type == "DI003" and field.field_name == "reservado_corr"
         )
 
-        self.assertEqual(reserved_field.fixed_value, " " * 11)
+        self.assertEqual(reserved_field.domain_expr, "EMPTY")
+        self.assertIsNone(reserved_field.fixed_value)
+
+    def test_all_reserved_fields_use_empty_domain_expression(self):
+        reserved_fields = [
+            field for field in MODULE_I_FIELDS if "reservado" in field.field_name
+        ]
+
+        self.assertTrue(reserved_fields)
+        self.assertTrue(all(field.domain_expr == "EMPTY" for field in reserved_fields))
 
     def test_each_record_has_contiguous_fields_through_character_500(self):
         fields_by_record = defaultdict(list)

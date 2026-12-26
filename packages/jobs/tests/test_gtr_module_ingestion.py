@@ -63,6 +63,7 @@ class GtrModuleIngestionTests(unittest.TestCase):
                     {
                         "referencia_envio": "ENVIO-0001",
                         "entidad_declarante": "123456",
+                        "fecha_proceso": "202612",
                         "codigo_persona_cip": "ES123456789",
                         "motivo_declaracion": "001",
                         "apellidos_razon_social": "Apellidos de prueba",
@@ -97,6 +98,7 @@ class GtrModuleIngestionTests(unittest.TestCase):
             self.assertEqual(output.count(), 1)
             row = output.first().asDict()
             self.assertEqual(row["referencia_envio"], "ENVIO-0001")
+            self.assertEqual(row["fproceso"], "202612")
             self.assertEqual(row["codigo_persona_cip"], "ES123456789")
             self.assertEqual(row["balance_total"], 123456789012345)
             self.assertEqual(row["fecha_datos_financieros_individuales"], 20241231)

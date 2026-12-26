@@ -1,10 +1,6 @@
 import unittest
 
-from datamodel.defaults import (
-    DEFAULT_FPROCESO,
-    DEFAULT_HOLDER_ID,
-    IDENTIFICADOR_TITULAR,
-)
+from datamodel.defaults import DEFAULT_FPROCESO
 from datamodel.tables.registry import get_table_definition
 
 
@@ -49,7 +45,6 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 row_count=10_000_000,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),
-                    IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
                     "codigo_operacion": ("OP" + "0" * 58,),
                     "entidad": ("0049",),
                 },
@@ -84,7 +79,6 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 row_count=10,
                 field_values={
                     "fproceso": (DEFAULT_FPROCESO,),
-                    IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
                 },
                 seed=11,
             )
@@ -97,12 +91,13 @@ class SparkDataGeneratorTests(unittest.TestCase):
 
             self.assertIs(type(timestamp_type), TimestampType)
 
-            self.assertIn(
-                DEFAULT_HOLDER_ID,
-                {
-                    row[IDENTIFICADOR_TITULAR]
-                    for row in dataframe.select(IDENTIFICADOR_TITULAR).collect()
-                },
+            generated_holders = {
+                row["codigo_titular"]
+                for row in dataframe.select("codigo_titular").collect()
+            }
+            self.assertTrue(generated_holders)
+            self.assertTrue(
+                all(holder.startswith("ES") for holder in generated_holders)
             )
             self.assertEqual(
                 {row["fproceso"] for row in dataframe.select("fproceso").collect()},

@@ -10,7 +10,6 @@ from os import PathLike
 
 import boto3
 from commons.env import required_env
-from datamodel.defaults import DEFAULT_HOLDER_ID
 from datamodel.files import get_file_definition
 from datamodel.modules.registry import get_module_definition
 from pyspark.sql import DataFrame, SparkSession
@@ -300,7 +299,6 @@ def _module_i_dataframe(
                     spark_seed,
                     entity,
                     operation_index,
-                    record_starts.get(record_type),
                 )
                 for index, field in enumerate(fields)
             )
@@ -338,12 +336,14 @@ def _field_expression(
     seed: int,
     entity: str,
     operation_index=None,
-    default_holder_sequence: int | None = None,
 ):
+    if field.fixed_value is not None:
+        # A configured literal overrides domain- and expression-based values.
+        return F.rpad(F.lit(field.fixed_value), field.length, " ")
+    if field.domain_expr == "EMPTY":
+        return F.lit(" " * field.length)
     if field.field_name == "tipo_registro":
         return F.lit(field.record_type)
-    if field.fixed_value is not None:
-        return F.rpad(F.lit(field.fixed_value), field.length, " ")
     if field.field_name == "codigo_entidad":
         return F.rpad(F.lit(entity), field.length, " ")
     if (
@@ -369,15 +369,15 @@ def _field_expression(
         )
         return F.rpad(value, field.length, " ")
     if field.domain_expr:
+        if field.field_name == "codigo_titular_riesgo":
+            holder_index = operation_index if operation_index is not None else F.col("id")
+            value = expression_domain_value(
+                field.domain_expr,
+                holder_index + F.lit(1),
+                seed=0,
+            )
+            return F.rpad(value, field.length, " ")
         value = expression_domain_value(field.domain_expr, random_index, seed)
-        if (
-            field.field_name == "codigo_titular_riesgo"
-            and default_holder_sequence is not None
-        ):
-            value = F.when(
-                F.col("id") == default_holder_sequence,
-                F.lit(DEFAULT_HOLDER_ID),
-            ).otherwise(value)
         return F.rpad(value, field.length, " ")
     if field.field_format.startswith("9"):
         return F.lpad(
@@ -386,13 +386,8 @@ def _field_expression(
             "0",
         )
 
-    value = F.upper(
-        F.sha2(
-            F.concat_ws(":", F.col("id"), F.lit(seed), F.lit(field_index)),
-            256,
-        )
-    )
-    return F.rpad(value, field.length, "0")
+    value = field.field_name[: field.length]
+    return F.rpad(F.lit(value), field.length, " ")
 
 
 __all__ = ("generate_fixed_width_file",)

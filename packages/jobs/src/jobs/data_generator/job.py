@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-from datamodel.defaults import (
-    DEFAULT_FPROCESO,
-    DEFAULT_HOLDER_ID,
-    IDENTIFICADOR_TITULAR,
-)
+from datamodel.defaults import DEFAULT_FPROCESO
 from datamodel.tables.registry import get_table_definition
 from pyspark.sql import SparkSession
 
@@ -45,7 +41,6 @@ def generate_and_write(
             raise ValueError("fproceso must be in YYYYMM format")
         field_values = {
             "fproceso": (fproceso,),
-            IDENTIFICADOR_TITULAR: (DEFAULT_HOLDER_ID,),
         }
     else:
         if fproceso is not None:
@@ -74,7 +69,6 @@ def generate_and_merge(
 ) -> object:
     """Generate and merge 1,000 rows, optionally using an existing session."""
     definition = get_table_definition(table_name)
-    column_names = {column.name for column in definition.columns}
     field_values = {}
 
     if definition.partition_columns:
@@ -89,9 +83,6 @@ def generate_and_merge(
         field_values["fproceso"] = (fproceso,)
     elif fproceso is not None:
         raise ValueError("fproceso can only be used with a fproceso-partitioned table")
-
-    if IDENTIFICADOR_TITULAR in column_names:
-        field_values[IDENTIFICADOR_TITULAR] = (DEFAULT_HOLDER_ID,)
 
     catalog = SparkCatalog(spark)
     dataframe = generate_dataframe(

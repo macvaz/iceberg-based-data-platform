@@ -88,7 +88,12 @@ def _parse_records(
             value = F.coalesce(value, F.lit(field.fixed_value))
         if field.field_format.startswith("9("):
             value = value.cast("long")
-        expressions.append(value.alias(field.field_name))
+        output_name = (
+            "fproceso"
+            if field.field_name == "fecha_proceso"
+            else field.field_name
+        )
+        expressions.append(value.alias(output_name))
     return dataframe.select(*expressions)
 
 

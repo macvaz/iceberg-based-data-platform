@@ -1,13 +1,15 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from datamodel.defaults import DEFAULT_HOLDER_ID
+from commons.datamodel.definitions import DomainValue, FileField
 from datamodel.modules.registry import get_module_definition
 from jobs.data_generator import generate_fixed_width_file
-from jobs.data_generator.fixed_width import _module_i_dataframe
+from jobs.data_generator.fixed_width import _field_expression, _module_i_dataframe
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 
 _MODULE_I = get_module_definition("module_i")
+_MODULE_A1 = get_module_definition("module_a1")
 MODULE_I_DETAIL_RECORD_TYPES = _MODULE_I.detail_record_types
 MODULE_I_FIELDS = _MODULE_I.fields
 
@@ -73,6 +75,91 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             name_field.fixed_value.ljust(name_field.length),
         )
 
+    def test_fixed_value_overrides_domain_and_domain_expression(self):
+        field = FileField(
+            record_type="DI001",
+            field_number="6",
+            field_name="codigo_operacion",
+            field_format="X(10)",
+            start_position=1,
+            length=10,
+            domain=(DomainValue(code="DOMAIN", description=""),),
+            domain_expr="EMPTY",
+            fixed_value="FIXED",
+        )
+
+        value = (
+            self.spark.range(1)
+            .select(
+                _field_expression(
+                    field,
+                    field_index=0,
+                    seed=1,
+                    entity="1234",
+                    operation_index=F.lit(0),
+                ).alias("value")
+            )
+            .first()
+            .value
+        )
+
+        self.assertEqual(value, "FIXED     ")
+
+    def test_empty_domain_expression_generates_spaces_matching_field_length(self):
+        field = FileField(
+            record_type="21",
+            field_number="5",
+            field_name="blank_field",
+            field_format="X(04)",
+            start_position=1,
+            length=4,
+            domain_expr="EMPTY",
+        )
+
+        value = (
+            self.spark.range(1)
+            .select(_field_expression(field, 0, 1, "1234").alias("value"))
+            .first()
+            .value
+        )
+
+        self.assertEqual(value, " " * field.length)
+
+    def test_unspecified_module_i_string_uses_its_field_name(self):
+        field = FileField(
+            record_type="DI001",
+            field_number="99",
+            field_name="campo_prueba",
+            field_format="X(16)",
+            start_position=1,
+            length=16,
+        )
+
+        value = (
+            self.spark.range(1)
+            .select(_field_expression(field, 0, 1, "1234").alias("value"))
+            .first()
+            .value
+        )
+
+        self.assertEqual(value, "campo_prueba".ljust(field.length))
+
+    def test_unspecified_gtr_a1_string_uses_its_field_name(self):
+        field = next(
+            field
+            for field in _MODULE_A1.fields
+            if field.record_type == "21" and field.field_name == "referencia_envio"
+        )
+
+        value = (
+            self.spark.range(1)
+            .select(_field_expression(field, 0, 1, "1234").alias("value"))
+            .first()
+            .value
+        )
+
+        self.assertEqual(value, field.field_name[: field.length].ljust(field.length))
+
     def test_declared_domains_and_numeric_fields_are_formatted(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
         counts.update({"DI001": 1, "DI002": 1, "DI003": 1})
@@ -93,6 +180,8 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                             value.strip(),
                             tuple(domain_value.code for domain_value in field.domain),
                         )
+                    elif field.domain_expr == "EMPTY":
+                        self.assertEqual(value, " " * field.length)
                     elif field.domain_expr:
                         regex = (
                             "^(?:"
@@ -170,38 +259,40 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         self.assertEqual(codes_by_type["DI002"], codes_by_type["DI001"])
         self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
 
-    def test_risk_records_generate_random_holders_including_the_default(self):
-        rows = (
-            _module_i_dataframe(
-                self.spark,
-                {"DI001": 12, "DI002": 12, "DI003": 12},
-                seed=11,
-                entity="1234",
-            )
-            .orderBy("sequence")
-            .collect()
-        )
+    def test_risk_records_generate_reproducible_sequential_holders(self):
         holder_field = next(
             field
             for field in MODULE_I_FIELDS
             if field.field_name == "codigo_titular_riesgo"
         )
 
-        holder_values_by_type = {
-            record_type: [
-                row.value[
-                    holder_field.start_position - 1 : holder_field.end_position
-                ].strip()
-                for row in rows
-                if row.value.startswith(record_type)
-            ]
-            for record_type in ("DI002", "DI003")
-        }
+        def holder_values(seed):
+            rows = (
+                _module_i_dataframe(
+                    self.spark,
+                    {"DI001": 12, "DI002": 12, "DI003": 12},
+                    seed=seed,
+                    entity="1234",
+                )
+                .orderBy("sequence")
+                .collect()
+            )
+            return {
+                record_type: [
+                    row.value[
+                        holder_field.start_position - 1 : holder_field.end_position
+                    ].strip()
+                    for row in rows
+                    if row.value.startswith(record_type)
+                ]
+                for record_type in ("DI002", "DI003")
+            }
 
-        for record_type, holder_values in holder_values_by_type.items():
-            with self.subTest(record_type=record_type):
-                self.assertIn(DEFAULT_HOLDER_ID, holder_values)
-                self.assertGreater(len(set(holder_values)), 1)
+        expected = [f"ES{index:08d}V" for index in range(1, 13)]
+        holders = holder_values(seed=11)
+        self.assertEqual(holders["DI002"], expected)
+        self.assertEqual(holders["DI003"], expected)
+        self.assertEqual(holder_values(seed=99), holders)
 
     def test_wrong_records_are_unmatched_for_each_detail_type(self):
         rows = (
