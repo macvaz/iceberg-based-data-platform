@@ -170,14 +170,16 @@ In this environment, only bucket is used: `lakehouse`.
 s3://lakehouse/
 ├── iceberg/        # Iceberg tables
 │   ├── exposed/
-│   │   └── operaciones_titular/
+│   │   ├── operaciones_titular/
+│   │   └── titulares/
 │   └── raw/
 │       ├── di001/
 │       ├── di002/
-│       └── di003/
+│       ├── di003/
+|       └── gtr21/
 ├── staging/
 │   ├── input/<YYYYMMDD>/E<entity_id>-MODULE<module_id>-S<submission_id>.txt
-│   ├── temp/<YYYYMMDD>/<APP>/<MODULE>
+│   ├── temp/<YYYYMMDD>/<APP>/<MODULE>/
 │   │       ├── declaraciones.parquet
 │   │       ├── declaraciones_invalidas.parquet
 │   │       └── validaciones_modulos.parquet
