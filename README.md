@@ -180,12 +180,12 @@ s3://lakehouse/
 ├── staging/
 │   ├── input/<YYYYMMDD>/
 │   │       └── E<entity_id>-MODULE<module_id>-S<submission_id>.txt
-│   ├── reports/
+│   ├── output/
 │   ├── temp/<YYYYMMDD>/<APP>/<MODULE>/
 │   │       ├── declaraciones.parquet
 │   │       ├── declaraciones_invalidas.parquet
 │   │       └── validaciones_modulos.parquet
-│   └── output/
+│   └── reports/
 └── lab/
 ```
 
