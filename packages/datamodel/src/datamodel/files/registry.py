@@ -176,7 +176,7 @@ def _file_schemas(directory: Any) -> tuple[FileDefinition, ...]:
     for resource in sorted(directory.iterdir(), key=lambda entry: entry.name):
         if resource.is_dir():
             definitions.extend(_file_schemas(resource))
-        elif resource.is_file() and resource.name.endswith((".yaml", ".yml")):
+        elif resource.is_file() and resource.name.endswith(".yml"):
             definitions.append(_load_file_definition(resource))
     return tuple(definitions)
 

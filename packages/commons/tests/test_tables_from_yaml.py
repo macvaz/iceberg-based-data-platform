@@ -256,7 +256,7 @@ columns:
             root = Path(temporary_directory)
             (root / "raw").mkdir()
             (root / "raw" / "b.yml").write_text("name: second\ncolumns: []\n")
-            (root / "a.yaml").write_text("name: first\ncolumns: []\n")
+            (root / "a.yml").write_text("name: first\ncolumns: []\n")
             (root / "ignored.py").write_text("raise RuntimeError('Do not import')")
 
             definitions = tables_from_yaml(root)
@@ -267,8 +267,8 @@ columns:
         with TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             (root / "raw").mkdir()
-            (root / "a.yaml").write_text("name: duplicate\ncolumns: []\n")
-            (root / "raw" / "b.yaml").write_text("name: duplicate\ncolumns: []\n")
+            (root / "a.yml").write_text("name: duplicate\ncolumns: []\n")
+            (root / "raw" / "b.yml").write_text("name: duplicate\ncolumns: []\n")
 
             with self.assertRaisesRegex(
                 ValueError, "Duplicate table definition: duplicate"
@@ -278,10 +278,10 @@ columns:
     def test_invalid_file_error_identifies_the_schema(self):
         with TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            (root / "invalid.yaml").write_text("name: example\ncolumns: invalid\n")
+            (root / "invalid.yml").write_text("name: example\ncolumns: invalid\n")
 
             with self.assertRaisesRegex(
-                ValueError, r"invalid\.yaml: .*Columns must be a list"
+                ValueError, r"invalid\.yml: .*Columns must be a list"
             ):
                 tables_from_yaml(root)
 

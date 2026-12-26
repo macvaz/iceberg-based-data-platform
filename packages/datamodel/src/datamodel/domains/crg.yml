@@ -1,0 +1,164 @@
+domains:
+  TIPO_DE_PRODUCTO_VALORES:
+  - code: V19
+    description: 'Valores prestados: operación en la que la entidad declarante cede al prestatario la
+      plena titularidad de unos valores con el compromiso de devolver otros de la misma clase que los
+      recibidos sin efectuar ningún desembolso, salvo el pago de comisiones.'
+  - code: V24
+    description: 'Crédito comercial con recurso: crédito concedido sobre la base de derechos de cobro
+      (efectos u otros documentos), que surgen al aplazar el cobro de operaciones de compraventa de bienes
+      o prestación de servicios, en las que el cedente de los derechos de cobro retiene sustancialmente
+      todos los riesgos y beneficios, con independencia de cómo se denomine la operación en el contrato,
+      o cuando, sin transferirlos ni retenerlos sustancialmente, la entidad declarante no adquiere el
+      control de sus flujos de efectivo; el riesgo directo se atribuye al cedente de los derechos de cobro.'
+  - code: V27
+    description: 'Crédito comercial sin recurso: crédito concedido sobre la base de derechos de cobro
+      (efectos u otros documentos), que surge al aplazar el cobro de operaciones de compraventa de bienes
+      o prestación de servicios, en las que el cedente de los derechos de cobro transfiere sustancialmente
+      todos los riesgos y beneficios a la entidad declarante, o cuando, sin transferirlos ni retenerlos
+      sustancialmente, esta adquiere el control de sus flujos de efectivo; el riesgo directo se imputa
+      al obligado al pago de los derechos de cobro.'
+  - code: V32
+    description: 'Crédito financiero: préstamo que no tiene la naturaleza de crédito comercial, arrendamiento
+      financiero o pacto de recompra inversa, cualquiera que sea la forma en la que se instrumente, como
+      cuentas de crédito, excedidos de cuentas de crédito, descubiertos, tarjetas de crédito, efectos
+      financieros, hipotecas inversas, anticipos de pensión o nómina, etc.).'
+  - code: V51
+    description: 'Arrendamiento financiero para el arrendatario: operación en la que el arrendatario adquiere
+      sustancialmente todos los riesgos y beneficios inherentes a la propiedad del activo arrendado; este
+      concepto comprende las cuotas que ha de pagar el arrendatario y el valor residual del contrato.'
+  - code: V53
+    description: 'Pacto de retrocesión inversa (o adquisición temporal de activos): operación de financiación
+      concedida al titular del riesgo directo a cambio de valores u oro adquiridos mediante un pacto de
+      recompra con retrocesión no opcional o recibidos en un contrato de préstamo de valores.'
+  - code: V54
+    description: 'Valores representativos de deuda: obligación u otro valor negociable que cree o reconozca
+      una deuda para su emisor y se instrumente en títulos o en anotaciones en cuenta.'
+  - code: V55
+    description: 'Avales financieros: operación en la que se garantiza una deuda del titular del riesgo
+      directo.'
+  - code: V62
+    description: 'Depósitos a futuro: operación en la que la entidad se compromete a dar al titular del
+      riesgo directo en una determinada fecha un préstamo, o a efectuar un depósito, a un tipo de interés
+      y plazo especificados.'
+  - code: V63
+    description: 'Avales y cauciones no financieros prestados: toda clase de garantía o fianza distinta
+      de las garantías financieras en las que la entidad declarante asume el riesgo de incumplimiento
+      por el titular del riesgo directo, como las fianzas dadas para asegurar la participación en subastas
+      y concursos, o el buen fin de una obra u operación, así como cualquier otra clase de aval técnico,
+      de importación o exportación, etc.'
+  - code: V67
+    description: 'Créditos documentarios irrevocables: compromiso irrevocable de pago de una deuda del
+      titular del riesgo directo adquirido contra entrega de documentos.'
+  - code: V68
+    description: 'Disponible en otros compromisos: disponible a nombre del titular del riesgo directo
+      en pólizas de riesgo global-multiuso, líneas de avales, líneas de créditos documentarios y crédito
+      por disposiciones.'
+
+  NATURALEZA_INTERVENCION_VALORES:
+  - code: T11
+    description: 'Titular de riesgo directo: el titular del informe es el primer obligado al pago del
+      préstamo, el emisor de los valores representativos de deuda, la persona sobre cuyas operaciones
+      se ha concedido una garantía financiera u otro tipo de aval o caución o la contraparte de los restantes
+      compromisos y de los préstamos de valores.'
+  - code: T19
+    description: 'Garante: el titular del informe ha avalado, afianzado o contraavalado una operación,
+      salvo que esta consista en efectos financieros o comerciales.'
+  - code: T22
+    description: 'Compromiso de firma de efectos: el titular del informe, sin ser un titular de riesgo
+      directo, ha comprometido su firma en los efectos financieros o comerciales en los que se instrumente
+      la operación.'
+
+  RELACION_SOLIDARIA_COLECTIVA_VALORES:
+  - code: T33
+    description: 'Solidario: el titular del informe responde solidariamente de la operación con otras
+      personas. Debajo de esta información, en el informe se indica el número de partícipes solidarios
+      en la operación.'
+  - code: T34
+    description: 'Colectivo: el titular del informe responde colectivamente. En los riesgos con sociedades
+      colectivas o comanditarias, agrupaciones de interés económico (AIE) y agrupaciones europeas de interés
+      económico (AEIE), además de las sociedades y agrupaciones, también son declarables como titulares
+      colectivos cada uno de los socios colectivos de las sociedades y de los integrantes de las agrupaciones.
+      Debajo de esta información, en el informe se indica el número de partícipes colectivos en la operación.'
+
+  MONEDAS_VALORES:
+  - {code: EUR, description: Euro}
+  - {code: GBP, description: Libra esterlina}
+  - {code: SEK, description: Corona sueca}
+  - {code: DKK, description: Corona danesa}
+  - {code: NOK, description: Corona noruega}
+  - {code: USD, description: Dólar USA}
+  - {code: CAD, description: Dólar canadiense}
+  - {code: JPY, description: Yen japonés}
+  - {code: CHF, description: Franco suizo}
+  - {code: '999', description: Otras monedas}
+
+  PLAZO_RESIDUAL_VALORES:
+  - {code: L08, description: Hasta tres meses.}
+  - {code: L09, description: Más de tres meses y hasta un año.}
+  - {code: L10, description: Más de un año y hasta cinco años.}
+  - {code: L06, description: Más de cinco años.}
+  - {code: L07, description: Vencimiento indeterminado.}
+
+  TIPO_GARANTIA_REAL_PRINCIPAL_VALORES:
+  - code: G13
+    description: 'Garantía pignoraticia/activos financieros: operación con garantía real en la que los
+      activos recibidos en garantía son instrumentos de deuda, de patrimonio u otros activos financieros.'
+  - {code: G19, description: 'Sin garantía real: operación que no cuenta con garantía real.'}
+  - code: G20
+    description: 'Hipoteca inmobiliaria: operación con garantía hipotecaria, ordinaria o de máximo, sobre
+      activos inmobiliarios.'
+  - code: G21
+    description: 'Resto de garantías reales: operación con una garantía real distinta de las descritas
+      anteriormente, como inscripción en el Registro de Ventas a Plazo de Bienes Muebles o hipoteca naval.'
+
+  TIPO_GARANTIA_PERSONAL_PRINCIPAL_VALORES:
+  - code: G01
+    description: 'Garantía de Administraciones Públicas: operación garantizada o reafianzada por una administración
+      pública.'
+  - code: G10
+    description: 'Resto de garantías personales: operación garantizada por una persona diferente de los
+      titulares del riesgo directo, distinta de las mencionadas en otros valores.'
+  - {code: G33, description: Garantía de entidad declarante a la CIR.}
+  - code: G22
+    description: Garantía CESCE o de empresas públicas cuya actividad principal sea el aseguramiento o
+      aval de crédito.
+
+  COBERTURA_GARANTIA_VALORES:
+  - {code: E14, description: 'Total: la garantía cubre la totalidad del riesgo dispuesto y disponible.'}
+  - {code: E15, description: 'Parcial: la garantía cubre solo parte del riesgo dispuesto y disponible.'}
+
+  SITUACION_OPERACION_VALORES:
+  - code: I16
+    description: 'Operación reestructurada al amparo del Real Decreto-ley 6/2012: operación que, no estando
+      clasificada como en suspenso o convenio de acreedores, ha sido reestructurada o reunificada al amparo
+      del Real Decreto-ley 6/2012 y, además: i) tiene importes impagados antes de la reestructuración
+      o reunificación pendientes de cobro a la fecha a la que se refieren los datos, y ii) con posterioridad
+      a la reestructuración o reunificación, no tiene importes impagados, o los importes impagados pendientes
+      de cobro tienen una antigüedad igual o inferior a 90 días.'
+  - code: I17
+    description: 'Operación de refinanciación, refinanciada o reestructurada por otros motivos: operación
+      que, no estando clasificada como en suspenso o convenio de acreedores, se ha utilizado en una refinanciación,
+      o ha sido refinanciada o reestructurada (excepto que esté amparada en el Real Decreto-ley 6/2012),
+      y, además: i) tiene importes impagados antes de la reestructuración o reunificación pendientes de
+      cobro a la fecha a la que se refieren los datos, y ii) con posterioridad a la refinanciación o reestructuración,
+      no tiene importes impagados, o los importes impagados pendientes de cobro tienen una antigüedad
+      igual o inferior a 90 días.'
+  - code: I18
+    description: 'Operación incluida en convenio de acreedores: operación procedente de un convenio de
+      acreedores, siempre que, después de la aprobación judicial del convenio, el deudor esté cumpliendo
+      con los pagos pactados o tenga incumplimientos posteriores con una antigüedad igual o inferior a
+      90 días.'
+  - code: I19
+    description: 'Otras situaciones con incumplimiento entre más de 90 días y hasta cuatro años: operación
+      no incluida en otros valores con importes impagados o incumplidos, siempre que desde el primer incumplimiento
+      hasta la fecha a que se refieren los datos hayan transcurrido entre más de 90 días y hasta cuatro
+      años.'
+  - code: I20
+    description: 'Otras situaciones con incumplimiento de más de cuatro años: operación no incluida en
+      otros valores con importes impagados o incumplidos, siempre que desde el primer incumplimiento hasta
+      la fecha a que se refieren los datos hayan transcurrido más de cuatro años.'
+  - code: I21
+    description: 'Operación en suspenso: operación calificada contablemente como fallida por razón de
+      la insolvencia del cliente, siempre que tenga importes impagados o incumplidos con más de 90 días
+      de antigüedad.'

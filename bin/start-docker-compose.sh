@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-COMPOSE_FILE="${PROJECT_ROOT}/docker/compose.yaml"
+COMPOSE_FILE="${PROJECT_ROOT}/docker/compose.yml"
 ENV_FILE="${PROJECT_ROOT}/.env"
 
 BUILD_ARG=()

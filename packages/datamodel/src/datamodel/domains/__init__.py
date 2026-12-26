@@ -8,18 +8,18 @@ from commons.datamodel.tables_from_yaml import (
     fixed_values_from_yaml,
 )
 
-_EXPRESSIONS = files(__name__).joinpath("expr.yaml").read_text(encoding="utf-8")
+_EXPRESSIONS = files(__name__).joinpath("expr.yml").read_text(encoding="utf-8")
 DOMAIN_EXPRESSIONS = domain_expressions_from_yaml(_EXPRESSIONS)
 FIXED_VALUES = fixed_values_from_yaml(_EXPRESSIONS)
 
 DOMAIN_OPTIONS = {
-    resource.name.removesuffix(".yaml").removesuffix(".yml"): (
+    resource.name.removesuffix(".yml"): (
         domain_options_from_yaml(resource.read_text(encoding="utf-8"))
     )
     for resource in sorted(files(__name__).iterdir(), key=lambda item: item.name)
     if resource.is_file()
-    and resource.name.endswith((".yaml", ".yml"))
-    and resource.name != "expr.yaml"
+    and resource.name.endswith(".yml")
+    and resource.name != "expr.yml"
 }
 
 __all__ = ("DOMAIN_EXPRESSIONS", "DOMAIN_OPTIONS", "FIXED_VALUES")

@@ -84,7 +84,7 @@ def _module_schemas(directory: Any) -> tuple[ModuleDefinition, ...]:
     for resource in sorted(directory.iterdir(), key=lambda entry: entry.name):
         if resource.is_dir():
             modules.extend(_module_schemas(resource))
-        elif resource.is_file() and resource.name.endswith((".yaml", ".yml")):
+        elif resource.is_file() and resource.name.endswith(".yml"):
             modules.append(_load_module(resource))
     return tuple(modules)
 

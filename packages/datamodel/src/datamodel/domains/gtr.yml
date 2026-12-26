@@ -1,0 +1,501 @@
+# Dominios finitos del GTR A1, registro 21 (Anejo 1, §§8.1–8.12).
+# CNAE 2025 e ISO-2 son referencias externas dinámicas y no se enumeran aquí;
+# país de nacimiento admite además el valor especial Y2.
+# ACTIVIDAD_ECONOMICA_OCUPACION_VALORES contiene únicamente los códigos FAxx
+# adicionales enumerados por el GTR; no sustituye el dominio CNAE 2025.
+domains:
+  MOTIVO_DECLARACION_VALORES:
+    - code: T78
+      description: Personas declarables a la CIR
+    - code: T75
+      description: Sociedades emisoras y/o tenedoras de valores que no sean titulares de riesgos declarables a la CIR
+    - code: ZZZ
+      description: No aplicable (solo entidades sujetas a declaración reducida)
+
+  DOMICILIO_INFORMADO_VALORES:
+    - code: S
+      description: Sí
+    - code: N
+      description: 'No'
+
+  TIPO_VIA_VALORES:
+    - code: AL
+      description: Alameda o aldea
+    - code: AP
+      description: Apartamento
+    - code: AV
+      description: Avenida
+    - code: BL
+      description: Bloque
+    - code: BO
+      description: Barrio
+    - code: CH
+      description: Chalet
+    - code: CL
+      description: Calle
+    - code: CM
+      description: Camino
+    - code: CO
+      description: Colonia
+    - code: CR
+      description: Carretera
+    - code: CS
+      description: Caserío
+    - code: CT
+      description: Cuesta
+    - code: ED
+      description: Edificio
+    - code: GL
+      description: Glorieta
+    - code: GR
+      description: Grupo
+    - code: LG
+      description: Lugar
+    - code: MC
+      description: Mercado
+    - code: MN
+      description: Municipio
+    - code: MZ
+      description: Manzana
+    - code: PB
+      description: Poblado
+    - code: PD
+      description: Partida
+    - code: PG
+      description: Polígono
+    - code: PJ
+      description: Pasaje
+    - code: PQ
+      description: Parque
+    - code: PZ
+      description: Plaza
+    - code: PR
+      description: Prolongación
+    - code: PS
+      description: Paseo
+    - code: RB
+      description: Rambla
+    - code: RD
+      description: Ronda
+    - code: TR
+      description: Travesía
+    - code: UR
+      description: Urbanización
+    - code: ZZ
+      description: Desconocida
+
+  PROVINCIA_PERSONA_VALORES:
+    - code: '01'
+      description: Álava
+    - code: '02'
+      description: Albacete
+    - code: '03'
+      description: Alicante
+    - code: '04'
+      description: Almería
+    - code: '05'
+      description: Ávila
+    - code: '06'
+      description: Badajoz
+    - code: '07'
+      description: Baleares
+    - code: '08'
+      description: Barcelona
+    - code: '09'
+      description: Burgos
+    - code: '10'
+      description: Cáceres
+    - code: '11'
+      description: Cádiz
+    - code: '12'
+      description: Castellón
+    - code: '13'
+      description: Ciudad Real
+    - code: '14'
+      description: Córdoba
+    - code: '15'
+      description: La Coruña
+    - code: '16'
+      description: Cuenca
+    - code: '17'
+      description: Gerona
+    - code: '18'
+      description: Granada
+    - code: '19'
+      description: Guadalajara
+    - code: '20'
+      description: Guipúzcoa
+    - code: '21'
+      description: Huelva
+    - code: '22'
+      description: Huesca
+    - code: '23'
+      description: Jaén
+    - code: '24'
+      description: León
+    - code: '25'
+      description: Lérida
+    - code: '26'
+      description: La Rioja
+    - code: '27'
+      description: Lugo
+    - code: '28'
+      description: Madrid
+    - code: '29'
+      description: Málaga
+    - code: '30'
+      description: Murcia
+    - code: '31'
+      description: Navarra
+    - code: '32'
+      description: Orense
+    - code: '33'
+      description: Asturias
+    - code: '34'
+      description: Palencia
+    - code: '35'
+      description: Las Palmas
+    - code: '36'
+      description: Pontevedra
+    - code: '37'
+      description: Salamanca
+    - code: '38'
+      description: Santa Cruz de Tenerife
+    - code: '39'
+      description: Cantabria
+    - code: '40'
+      description: Segovia
+    - code: '41'
+      description: Sevilla
+    - code: '42'
+      description: Soria
+    - code: '43'
+      description: Tarragona
+    - code: '44'
+      description: Teruel
+    - code: '45'
+      description: Toledo
+    - code: '46'
+      description: Valencia
+    - code: '47'
+      description: Valladolid
+    - code: '48'
+      description: Vizcaya
+    - code: '49'
+      description: Zamora
+    - code: '50'
+      description: Zaragoza
+    - code: '51'
+      description: Ceuta
+    - code: '52'
+      description: Melilla
+
+  PAIS_NACIMIENTO_VALORES:
+    - code: Y2
+      description: No disponible
+
+  SECTOR_INSTITUCIONAL_VALORES:
+    - code: S00
+      description: Administración Central. Estado
+    - code: S01
+      description: Administración Central. Organismos autónomos y similares
+    - code: S02
+      description: Administración Central. Empresas
+    - code: S03
+      description: Administraciones Autonómicas o Regionales. Administración General
+    - code: S04
+      description: Administraciones Autonómicas o Regionales. Organismos autónomos y similares
+    - code: S05
+      description: Administraciones Autonómicas o Regionales. Empresas
+    - code: S06
+      description: Administraciones Locales. Administración General
+    - code: S07
+      description: Administraciones Locales. Organismos autónomos y similares
+    - code: S08
+      description: Administraciones Locales. Empresas
+    - code: S09
+      description: Administraciones de la Seguridad Social
+    - code: S10
+      description: Organismos internacionales y supranacionales (excepto bancos multilaterales de desarrollo). Administraciones Públicas
+    - code: S11
+      description: Otros intermediarios financieros
+    - code: S12
+      description: Bancos multilaterales de desarrollo. Instituciones financieras monetarias
+    - code: S13
+      description: Bancos multilaterales de desarrollo. Resto
+    - code: S14
+      description: Bancos centrales (incluido el Banco Central Europeo) y autoridades monetarias nacionales
+    - code: S15
+      description: Entidades de crédito [artículo 4.1 del Reglamento (UE) nº 575/2013]
+    - code: S49
+      description: Entidades tomadoras de depósitos distintas de entidades de crédito. Establecimientos financieros de crédito (EFC)
+    - code: S16
+      description: Entidades tomadoras de depósitos distintas de entidades de crédito. Entidades de dinero electrónico
+    - code: S18
+      description: Entidades tomadoras de depósitos distintas de entidades de crédito. Otras instituciones financieras monetarias
+    - code: S17
+      description: Fondos del Mercado Monetario (FMM)
+    - code: S21
+      description: Fondos de inversión que no son FMM. Fondos de inversión mobiliaria, excepto los FMM
+    - code: S50
+      description: Fondos de inversión que no son FMM. Fondos de inversión inmobiliaria
+    - code: S51
+      description: Fondos de inversión que no son FMM. Fondos de inversión libre
+    - code: S52
+      description: Fondos de inversión que no son FMM. Fondos de capital-riesgo
+    - code: S23
+      description: Fondos de inversión que no son FMM. Sociedades de inversión mobiliaria
+    - code: S53
+      description: Fondos de inversión que no son FMM. Sociedades de inversión inmobiliaria
+    - code: S54
+      description: Fondos de inversión que no son FMM. Sociedades de inversión libre
+    - code: S25
+      description: Fondos de inversión que no son FMM. Resto de las instituciones de inversión colectiva
+    - code: S19
+      description: Entidades de seguros
+    - code: S20
+      description: Fondos de pensiones
+    - code: S29
+      description: Sociedades y fondos de titulización
+    - code: S60
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Sociedades de valores (ESI) clasificadas como entidades de crédito
+    - code: S26
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Sociedades de valores (ESI) distintas de entidades de crédito
+    - code: S27
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Sociedades anónimas cotizadas de inversión en el mercado inmobiliario
+    - code: S28
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Sociedades de capital-riesgo
+    - code: S30
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Entidades de contrapartida central
+    - code: S55
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Sociedades de gestión de activos (ley 9/2012)
+    - code: S31
+      description: Otros intermediarios financieros, excepto sociedades y fondos de titulización. Resto de los otros intermediarios financieros
+    - code: S32
+      description: Auxiliares financieros. Entidades holding que gestionan filiales mayoritariamente financieras
+    - code: S33
+      description: Auxiliares financieros. Agencias de valores (ESI)
+    - code: S34
+      description: Auxiliares financieros. Sociedades gestoras de cartera (ESI)
+    - code: S35
+      description: Auxiliares financieros. Sociedades gestoras de otros intermediarios financieros
+    - code: S36
+      description: Auxiliares financieros. Sociedades de garantía recíproca y reafianzamiento
+    - code: S37
+      description: Auxiliares financieros. Sociedades de tasación
+    - code: S38
+      description: Auxiliares financieros. Entidades de pago
+    - code: S39
+      description: Auxiliares financieros. Establecimientos de cambio de moneda
+    - code: S56
+      description: Auxiliares financieros. Entidades de asesoramiento financiero
+    - code: S48
+      description: Auxiliares financieros. Corredores y agentes de seguros
+    - code: S40
+      description: Auxiliares financieros. Resto de los auxiliares financieros
+    - code: S41
+      description: Instituciones financieras de ámbito limitado y prestamistas de dinero. Filiales instrumentales emisoras de valores que se clasifican como sociedades financieras
+    - code: S43
+      description: Instituciones financieras de ámbito limitado y prestamistas de dinero. Empresas holding que no gestionan filiales
+    - code: S42
+      description: Instituciones financieras de ámbito limitado y prestamistas de dinero. Otras entidades financieras especializadas
+    - code: S57
+      description: Instituciones financieras de ámbito limitado y prestamistas de dinero. Resto de instituciones financieras de ámbito limitado y prestamistas de dinero
+    - code: S44
+      description: Sociedades no financieras
+    - code: S45
+      description: Instituciones sin fines de lucro al servicio de los hogares (ISFLSH)
+    - code: S46
+      description: Hogares (excluidas ISFLSH). Empresarios individuales
+    - code: S47
+      description: Hogares (excluidas ISFLSH). Personas físicas
+    - code: S58
+      description: Hogares (excluidas ISFLSH). Comunidades de propietarios y de bienes con naturaleza jurídica propia
+    - code: S59
+      description: Hogares (excluidas ISFLSH). Resto
+
+  PARTE_VINCULADA_VALORES:
+    - code: B00
+      description: Parte vinculada. Entidad o persona dominante
+    - code: B01
+      description: Parte vinculada. Entidad o persona que tiene control conjunto de la entidad declarante
+    - code: B02
+      description: Parte vinculada. Resto de las entidades del grupo
+    - code: B03
+      description: Parte vinculada. Entidad asociada
+    - code: B04
+      description: Parte vinculada. Entidad multigrupo
+    - code: B05
+      description: Parte vinculada. Personal clave de la dirección de la entidad o de su entidad dominante
+    - code: B06
+      description: Parte vinculada. Familiares o entidades vinculadas con personal clave de la dirección de la entidad o de su entidad dominante
+    - code: B07
+      description: Parte vinculada. Resto de las partes vinculadas
+    - code: B08
+      description: Parte no vinculada. Entidad gestionada por el grupo de la entidad declarante
+    - code: B09
+      description: Parte no vinculada. Entidad no residente en la que la entidad declarante participa, directa o indirectamente, al menos en un 10 % de su capital
+    - code: B10
+      description: Parte no vinculada. Entidad no residente que posee, directa o indirectamente, al menos un 10 % del capital de la entidad declarante
+    - code: B11
+      description: Parte no vinculada. Resto de las personas
+    - code: ZZZ
+      description: No aplicable (solo entidades sujetas a declaración reducida)
+
+  ACTIVIDAD_ECONOMICA_OCUPACION_VALORES:
+    - code: FA00
+      description: Funcionario o similar (militar, policía, notarios, registradores,…)
+    - code: FA03
+      description: Empleado de la entidad
+    - code: FA04
+      description: Empleado de otra entidad de su grupo económico
+    - code: FA05
+      description: Resto de los trabajadores por cuenta ajena
+    - code: FA01
+      description: Pensionista
+    - code: FA02
+      description: Rentista
+    - code: FA06
+      description: Parado
+    - code: FA07
+      description: Estudiante
+    - code: FA08
+      description: Ama de casa o similar
+    - code: FA09
+      description: Otro
+
+  ESTADO_PROCEDIMIENTO_LEGAL_VALORES:
+    - code: I74
+      description: Sujeto a administración judicial o medidas análogas
+    - code: I73
+      description: Sujeto a administración judicial o medidas análogas. Solicitud de concurso
+    - code: I08
+      description: Sujeto a administración judicial o medidas análogas. Concurso de acreedores sin petición de liquidación
+    - code: I09
+      description: Sujeto a administración judicial o medidas análogas. Concurso de acreedores con petición de liquidación
+    - code: I10
+      description: Sujeto a administración judicial o medidas análogas. Convenio de acreedores sin incumplimiento
+    - code: I11
+      description: Sujeto a administración judicial o medidas análogas. Convenio de acreedores con incumplimiento
+    - code: I06
+      description: Sujeto a administración judicial o medidas análogas. Acuerdo de refinanciación homologado judicialmente
+    - code: I07
+      description: Sujeto a administración judicial o medidas análogas. Incumplimiento del acuerdo de refinanciación homologado
+    - code: I87
+      description: Sujeto a administración judicial o medidas análogas. Plan de reestructuración homologado judicialmente
+    - code: I76
+      description: Insolvencia
+    - code: I12
+      description: Insolvencia. Concurso de acreedores en fase de liquidación
+    - code: I13
+      description: Insolvencia. Disolución y concurso concluido por insuficiencia de la masa activa del deudor
+    - code: I75
+      description: Otras medidas legales.
+    - code: I04
+      description: Otras medidas legales. Comunicación al juzgado de negociaciones con los acreedores
+    - code: I05
+      description: Otras medidas legales. Acuerdo de refinanciación
+    - code: I72
+      description: Otras medidas legales. Acuerdo extrajudicial de pagos
+    - code: I86
+      description: Otras medidas legales. Plan de reestructuración
+    - code: I82
+      description: Otras medidas legales. Otros procedimientos judiciales fuera de la ley concursal
+    - code: I77
+      description: Sin procedimientos legales incoados.
+    - code: I83
+      description: Sin procedimientos legales incoados. Disolución societaria voluntaria
+    - code: I14
+      description: Sin procedimientos legales incoados. Resto de las situaciones
+    - code: ZY2
+      description: No disponible
+    - code: ZZZ
+      description: No aplicable
+
+  VINCULACION_ADMINISTRACIONES_PUBLICAS_VALORES:
+    - code: B12
+      description: Dependiente de la Administración Central española
+    - code: B13
+      description: Dependiente de una Administración Autonómica española
+    - code: B14
+      description: Dependiente de una Administración Local española
+    - code: B15
+      description: Participada por Administraciones Públicas españolas sin ser dependientes
+    - code: B16
+      description: Resto
+    - code: ZZZ
+      description: No aplicable
+
+  SEXO_VALORES:
+    - code: C02
+      description: Hombre
+    - code: C03
+      description: Mujer
+
+  FORMA_JURIDICA_VALORES:
+    - code: C04
+      description: Sociedad anónima
+    - code: C05
+      description: Sociedad anónima unipersonal
+    - code: C06
+      description: Sociedad anónima laboral (Ley 4/1997)
+    - code: C07
+      description: Sociedad de responsabilidad limitada
+    - code: C08
+      description: Sociedad de responsabilidad limitada unipersonal
+    - code: C09
+      description: Sociedad limitada laboral (Ley 4/1997)
+    - code: C11
+      description: Sociedad colectiva
+    - code: C12
+      description: Sociedad comanditaria simple
+    - code: C13
+      description: Sociedad comanditaria por acciones
+    - code: C14
+      description: Sociedad cooperativa
+    - code: C15
+      description: Sociedad cooperativa europea
+    - code: C16
+      description: Sociedades de garantía recíproca
+    - code: C17
+      description: Sociedad agraria de transformación
+    - code: C18
+      description: Sociedad anónima europea o "sociedad europea"
+    - code: C19
+      description: Sociedad civil
+    - code: C30
+      description: Sociedad profesional
+    - code: C20
+      description: Mutua
+    - code: C21
+      description: Agrupación de interés económico
+    - code: C22
+      description: Agrupación europea de interés económico
+    - code: C31
+      description: Fundación
+    - code: C32
+      description: Asociaciones y otras instituciones sin fines de lucro al servicio de los hogares
+    - code: C23
+      description: Sucursal en país distinto al de su sede social
+    - code: C33
+      description: Entidad de derecho público
+    - code: C34
+      description: Fondo de inversión sin personalidad jurídica
+    - code: C24
+      description: Resto de las entidades sin personalidad jurídica
+    - code: C25
+      description: Otra forma jurídica
+
+  TAMANO_EMPRESA_VALORES:
+    - code: C26
+      description: Grande
+    - code: C27
+      description: Mediana
+    - code: C28
+      description: Pequeña
+    - code: C29
+      description: Microempresa
+    - code: ZZZ
+      description: No aplicable
+    - code: ZY2
+      description: No disponible

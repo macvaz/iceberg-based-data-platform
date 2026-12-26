@@ -356,7 +356,7 @@ def tables_from_yaml(
     domain_options: DomainOptions | None = None,
     domain_exprs: DomainExpressions | None = None,
 ) -> tuple[TableDefinition, ...]:
-    """Discover packaged .yaml/.yml schemas recursively in filename order."""
+    """Discover packaged .yml schemas recursively in filename order."""
     definitions: dict[str, TableDefinition] = {}
     for resource in sorted(directory.iterdir(), key=lambda entry: entry.name):
         if resource.is_dir():
@@ -366,7 +366,7 @@ def tables_from_yaml(
                 domain_options=domain_options,
                 domain_exprs=domain_exprs,
             )
-        elif resource.is_file() and resource.name.endswith((".yaml", ".yml")):
+        elif resource.is_file() and resource.name.endswith(".yml"):
             try:
                 tables = (
                     table_from_yaml(

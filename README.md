@@ -46,7 +46,7 @@ rules in the data model instead of duplicating them in individual operations:
   domain-specific [`formula language`](packages/jobs/src/jobs/validations/formulas/module-level.csv).
   Those formulas are translated into Spark columnar expressions executed in a distributed manner. 
 
-[`Docker Compose`](docker/compose.yaml) provides a local environment for the
+[`Docker Compose`](docker/compose.yml) provides a local environment for the
 architecture, bringing up SeaweedFS for **S3-compatible storage**, the **Iceberg REST
 catalog**, an Apache **Spark engine** and the random-access **query API**.
 
@@ -64,7 +64,7 @@ The main source code, tests, and project configuration are organized as follows:
 ├── README.md
 ├── bin/                         # Local service and S3 helper scripts
 ├── docker/
-│   ├── compose.yaml
+│   ├── compose.yml
 │   ├── query-api/
 │   │   ├── Dockerfile           # Query API image
 │   ├── spark/
@@ -288,7 +288,7 @@ columns:
   - {name: naturaleza_intervencion, type: string, nullable: true, length: 3, domain: NATURALEZA_INTERVENCION_VALORES}
 ```
 
-See the complete [`operaciones_titular` YAML schema](packages/datamodel/src/datamodel/tables/exposed/operaciones_titular.yaml)
+See the complete [`operaciones_titular` YAML schema](packages/datamodel/src/datamodel/tables/exposed/operaciones_titular.yml)
 for all columns and domain references.
 
 The **table registry** discovers packaged YAML files automatically; no Python table module
@@ -315,7 +315,7 @@ modules = list_module_definitions()
 ```
 
 For a complete module schema and examples of using it to generate table
-definitions from file records, see the [CRG Module I YAML](packages/datamodel/src/datamodel/modules/crg/module_i.yaml)
+definitions from file records, see the [CRG Module I YAML](packages/datamodel/src/datamodel/modules/crg/module_i.yml)
 and the [`from_module_to_tables` notebook](notebooks/from_module_to_tables.ipynb).
 
 #### Metadata-driven processes

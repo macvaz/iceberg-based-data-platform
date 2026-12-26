@@ -1,4 +1,4 @@
-imports: [cirbe]
+imports: [crg]
 module:
   header_record_type: DI000
   detail_record_types: [DI001, DI002, DI003]

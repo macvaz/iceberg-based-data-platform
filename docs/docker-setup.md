@@ -3,7 +3,7 @@
 Start the local environment and provision the shared lakehouse bucket:
 
 ```bash
-docker compose -f docker/compose.yaml --env-file .env up -d --build
+docker compose -f docker/compose.yml --env-file .env up -d --build
 ./bin/create-s3-catalog.sh
 ```
 
@@ -17,7 +17,7 @@ benchmark results and methodology.
 Open a Spark SQL session and check that the REST catalog is reachable:
 
 ```bash
-docker compose -f docker/compose.yaml exec spark /opt/spark/bin/spark-sql
+docker compose -f docker/compose.yml exec spark /opt/spark/bin/spark-sql
 ```
 
 At the `spark-sql` prompt, the `iceberg_catalog` catalog is available, for example:
@@ -29,14 +29,14 @@ SHOW NAMESPACES IN iceberg_catalog;
 Run a packaged job directly with Spark, using `SPARK_LOCAL_CORES` from `.env`:
 
 ```bash
-docker compose -f docker/compose.yaml exec spark sh -c \
+docker compose -f docker/compose.yml exec spark sh -c \
   'exec /opt/spark/bin/spark-submit --master "local[$SPARK_LOCAL_CORES]" /app/packages/jobs/src/jobs/cli.py create-table operaciones_titular --namespace exposed'
 ```
 
 The Spark image includes Apache DataFusion Comet 1.2.0 for Spark 4.1 / Scala 2.13, but Comet is disabled by default. To benchmark the Spark Connect validation workload without changing `.env`, create a temporary Compose override:
 
 ```bash
-cat >/tmp/spark-benchmark.yaml <<'YAML'
+cat >/tmp/spark-benchmark.yml <<'YAML'
 services:
   spark:
     environment:
@@ -51,8 +51,8 @@ Start the baseline server with the override, then run the setup cell in
 server mode; no notebook edits are needed:
 
 ```bash
-docker compose -f docker/compose.yaml --env-file .env \
-  -f /tmp/spark-benchmark.yaml up -d --force-recreate spark
+docker compose -f docker/compose.yml --env-file .env \
+  -f /tmp/spark-benchmark.yml up -d --force-recreate spark
 ```
 
 For the Comet run, change `SPARK_BENCHMARK_MODE` in the temporary override to
@@ -72,8 +72,8 @@ in this setup. Spark settings are fixed when the Connect server starts, so
 recreate the server with the baseline override above before rerunning:
 
 ```bash
-docker compose -f docker/compose.yaml --env-file .env \
-  -f /tmp/spark-benchmark.yaml up -d --force-recreate spark
+docker compose -f docker/compose.yml --env-file .env \
+  -f /tmp/spark-benchmark.yml up -d --force-recreate spark
 uv run --package jobs jobs validate-modules --date <YYYYMMDD>
 ```
 
