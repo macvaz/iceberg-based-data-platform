@@ -178,13 +178,14 @@ s3://lakehouse/
 │       ├── di003/
 |       └── gtr21/
 ├── staging/
-│   ├── input/<YYYYMMDD>/E<entity_id>-MODULE<module_id>-S<submission_id>.txt
+│   ├── input/<YYYYMMDD>/
+│   │       └── E<entity_id>-MODULE<module_id>-S<submission_id>.txt
+│   ├── reports/
 │   ├── temp/<YYYYMMDD>/<APP>/<MODULE>/
 │   │       ├── declaraciones.parquet
 │   │       ├── declaraciones_invalidas.parquet
 │   │       └── validaciones_modulos.parquet
-│   ├── output/
-│   ├── reports/
+│   └── output/
 └── lab/
 ```
 
