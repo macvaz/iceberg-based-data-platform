@@ -341,6 +341,18 @@ def file_fields_from_yaml(
                 field["fixed_value"] = _resolve_fixed_value(
                     field["fixed_value"], fixed_values
                 )
+            value_from = field.get("value_from")
+            if value_from is not None and value_from not in {
+                "file_date",
+                "file_year_month",
+            }:
+                raise ValueError(
+                    "File field value_from must be 'file_date' or 'file_year_month'"
+                )
+            if value_from is not None and "fixed_value" in field:
+                raise ValueError(
+                    "File field cannot define both value_from and fixed_value"
+                )
             domain: tuple[DomainValue, ...] = ()
             if domain_name:
                 try:

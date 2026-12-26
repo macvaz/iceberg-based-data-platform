@@ -22,6 +22,7 @@ class FileField:
     domain_expr: str = ""
     fixed_value: str | None = None
     domain_ref: str = ""
+    value_from: Literal["file_date", "file_year_month"] | None = None
 
     @property
     def end_position(self) -> int:

@@ -3,23 +3,24 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: bin/generate-data.sh NUMBER_OF_FILES VALID_RECORDS WRONG_RECORDS DATE
+Usage: bin/generate-data.sh MODULE_ID NUMBER_OF_FILES VALID_RECORDS WRONG_RECORDS DATE
 
-Generates Module I fixed-width files for entities 0001 through N, with at most
-six jobs running at once. VALID_RECORDS is passed to generate-fixed-width's
---records option (complete operation groups).
+Generates fixed-width files for MODULE_ID and entities 0001 through N, with at
+most six jobs running at once. VALID_RECORDS is passed to
+generate-fixed-width's --records option (complete operation groups).
 EOF
 }
 
-if [[ $# -ne 4 ]]; then
+if [[ $# -ne 5 ]]; then
   usage >&2
   exit 2
 fi
 
-number_of_files=$1
-valid_records=$2
-wrong_records=$3
-file_date=$4
+module_id=$1
+number_of_files=$2
+valid_records=$3
+wrong_records=$4
+file_date=$5
 
 for value_name in number_of_files valid_records wrong_records; do
   value=${!value_name}
@@ -44,9 +45,13 @@ if [[ ! $file_date =~ ^[0-9]{8}$ ]]; then
   echo "Error: DATE must use YYYYMMDD format." >&2
   exit 2
 fi
+if [[ -z $module_id ]]; then
+  echo "Error: MODULE_ID must not be empty." >&2
+  exit 2
+fi
 
 project_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-export project_root valid_records wrong_records file_date
+export project_root valid_records wrong_records file_date module_id
 
 {
   for ((index = 1; index <= number_of_files; index++)); do
@@ -56,7 +61,7 @@ export project_root valid_records wrong_records file_date
   entity=$(printf "%04d" "$1")
   cd "$project_root"
   uv run --package jobs jobs generate-fixed-width \
-    --module I \
+    --module "$module_id" \
     --entity "$entity" \
     --records "$valid_records" \
     --wrong-records "$wrong_records" \

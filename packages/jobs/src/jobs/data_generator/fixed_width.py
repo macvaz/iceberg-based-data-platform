@@ -1,4 +1,4 @@
-"""Generate fixed-width CRG Module I text files."""
+"""Generate fixed-width files from registered module schemas."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from os import PathLike
 import boto3
 from commons.env import required_env
 from datamodel.files import get_file_definition
-from datamodel.modules.registry import get_module_definition
+from datamodel.modules.registry import ModuleDefinition, get_module_definition
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -35,7 +35,7 @@ def generate_fixed_width_file(
     seed: int | None = None,
     spark: SparkSession | None = None,
 ) -> str:
-    """Generate Module I records and write them to the staging S3 prefix.
+    """Generate records for a registered module and write them to staging.
 
     ``risk_records`` is the number of complete DI001/DI002/DI003 operation
     groups to generate. By default, one group is generated. When
@@ -78,20 +78,32 @@ def generate_fixed_width_file(
     module_label = (
         module_name[:-4] if module_name.lower().endswith(".txt") else module_name
     )
-    if module_label.lower().startswith("module-"):
+    if module_label.lower().startswith(("module-", "module_", "modulo_", "modulo-")):
         module_label = module_label[len("module-") :]
-    elif module_label.lower().startswith("modulo_"):
-        module_label = module_label[len("modulo_") :]
+    elif module_label.lower().startswith("module"):
+        module_label = module_label[len("module") :]
+    elif module_label.lower().startswith("modulo"):
+        module_label = module_label[len("modulo") :]
     if not module_label.strip() or any(char in module_label for char in "/-\\"):
         raise ValueError("module_name must produce a valid filename module")
-    output_filename = f"E{entity}-MODULE{module_label.lower()}-S{submission}.txt"
+    try:
+        module_definition = get_module_definition(f"module_{module_label.lower()}")
+    except KeyError as error:
+        raise ValueError(f"Unknown module: {module_name}") from error
+    module_label = module_definition.name.removeprefix("module_")
+    output_filename = f"E{entity}-MODULE{module_label}-S{submission}.txt"
     relative_filename = f"{file_date}/{output_filename}"
     if re.search(_DECLARATIONS_FILE.file_pattern, relative_filename) is None:
         raise ValueError(
             "Generated filename does not match the declaraciones.parquet convention"
         )
 
-    counts = _validated_detail_counts(detail_counts, risk_records, wrong_records)
+    counts = _validated_detail_counts(
+        detail_counts,
+        risk_records,
+        wrong_records,
+        module_definition=module_definition,
+    )
     bucket = required_env("ICEBERG_CATALOG_BUCKET")
     session = spark or create_spark_connect_session(app_name="fixed-width-generator")
     output_prefix = f"staging/input/{file_date}"
@@ -99,7 +111,15 @@ def generate_fixed_width_file(
 
     try:
         (
-            _module_i_dataframe(session, counts, seed, entity, wrong_records)
+            _module_i_dataframe(
+                session,
+                counts,
+                seed,
+                entity,
+                wrong_records,
+                file_date=file_date,
+                module_definition=module_definition,
+            )
             .orderBy("sequence")
             .coalesce(1)
             .select("value")
@@ -171,6 +191,8 @@ def _validated_detail_counts(
     detail_counts: Mapping[str, int] | None,
     risk_records: int | None,
     wrong_records: int = 0,
+    *,
+    module_definition: ModuleDefinition = _MODULE_I,
 ) -> dict[str, int]:
     if (
         isinstance(wrong_records, bool)
@@ -179,28 +201,38 @@ def _validated_detail_counts(
     ):
         raise ValueError("wrong_records must be a non-negative integer")
 
-    counts = {record_type: 0 for record_type in _MODULE_I.detail_record_types}
-    if detail_counts is None:
-        counts["DI001"] = 1
-        default_risk_count = 1 if risk_records is None else risk_records
-        counts["DI002"] = counts["DI003"] = default_risk_count
-
+    record_types = module_definition.detail_record_types
+    counts = {record_type: 0 for record_type in record_types}
+    has_detail_counts = detail_counts is not None
     detail_counts = detail_counts or {}
-    unknown = set(detail_counts) - set(_MODULE_I.detail_record_types)
+    unknown = set(detail_counts) - set(record_types)
     if unknown:
+        module_label = module_definition.display_name.replace("Modulo_", "Module ")
         raise ValueError(
-            "Unknown Module I detail record types: " + ", ".join(sorted(unknown))
-        )
-    risk_types = {"DI002", "DI003"}
-    separate_risk_counts = set(detail_counts) & risk_types
-    if separate_risk_counts:
-        raise ValueError(
-            "Use risk_records for both DI002 and DI003; do not set them separately"
+            f"Unknown {module_label} detail record types: "
+            + ", ".join(sorted(unknown))
         )
     for record_type, count in detail_counts.items():
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError(f"Count for {record_type} must be a non-negative integer")
         counts[record_type] = count
+
+    if module_definition.name == _MODULE_I.name:
+        if not has_detail_counts:
+            counts["DI001"] = 1
+            default_risk_count = 1 if risk_records is None else risk_records
+            counts["DI002"] = counts["DI003"] = default_risk_count
+        risk_types = {"DI002", "DI003"}
+        separate_risk_counts = set(detail_counts) & risk_types
+        if separate_risk_counts:
+            raise ValueError(
+                "Use risk_records for both DI002 and DI003; "
+                "do not set them separately"
+            )
+    elif not has_detail_counts:
+        count = 1 if risk_records is None else risk_records
+        counts = {record_type: count for record_type in record_types}
+
     if risk_records is not None:
         if (
             isinstance(risk_records, bool)
@@ -208,13 +240,23 @@ def _validated_detail_counts(
             or risk_records < 0
         ):
             raise ValueError("risk_records must be a non-negative integer")
-        if "DI001" in detail_counts and counts["DI001"] != risk_records:
+        if module_definition.name == _MODULE_I.name and (
+            "DI001" in detail_counts and counts["DI001"] != risk_records
+        ):
             raise ValueError(
                 "DI001 count must match risk_records so each operation has "
                 "one DI001, DI002, and DI003 record"
             )
-        counts["DI001"] = counts["DI002"] = counts["DI003"] = risk_records
-    for record_type in _MODULE_I.detail_record_types:
+        if module_definition.name == _MODULE_I.name:
+            counts["DI001"] = counts["DI002"] = counts["DI003"] = risk_records
+        else:
+            for record_type in record_types:
+                if record_type in detail_counts and counts[record_type] != risk_records:
+                    raise ValueError(
+                        f"{record_type} count must match risk_records"
+                    )
+                counts[record_type] = risk_records
+    for record_type in record_types:
         counts[record_type] += wrong_records
     return counts
 
@@ -225,11 +267,14 @@ def _module_i_dataframe(
     seed: int | None,
     entity: str,
     wrong_records: int = 0,
+    *,
+    file_date: str | None = None,
+    module_definition: ModuleDefinition = _MODULE_I,
 ) -> DataFrame:
     """Build ordered record lines as Spark expressions, without driver rows."""
     sequence_start = 1
     record_type_ranges: list[tuple[str, int, int, int]] = []
-    for record_type in _MODULE_I.detail_record_types:
+    for record_type in module_definition.detail_record_types:
         record_count = detail_counts.get(record_type, 0)
         sequence_end = sequence_start + record_count
         record_type_ranges.append(
@@ -251,12 +296,15 @@ def _module_i_dataframe(
     )
     records = spark.range(total_records).withColumn(
         "record_type",
-        _record_type_expression(record_type_ranges, trailer_sequence),
+        _record_type_expression(
+            record_type_ranges, trailer_sequence, module_definition
+        ),
     )
     record_starts = {
         record_type: start for record_type, start, _, _ in record_type_ranges
     }
-    operation_count = detail_counts.get("DI001", 0)
+    is_module_i = module_definition.name == _MODULE_I.name
+    operation_count = detail_counts.get("DI001", 0) if is_module_i else 0
     matched_operation_count = max(0, operation_count - wrong_records)
     matched_counts = {
         record_type: matched_count
@@ -264,10 +312,10 @@ def _module_i_dataframe(
     }
 
     line_by_type = None
-    record_types = _MODULE_I.record_order
+    record_types = module_definition.record_order
     for record_index, record_type in enumerate(record_types):
         operation_index = None
-        if record_type in {"DI001", "DI002", "DI003"}:
+        if is_module_i and record_type in {"DI001", "DI002", "DI003"}:
             local_index = F.col("id") - record_starts[record_type]
             matched_count = matched_counts[record_type]
             if record_type == "DI001":
@@ -288,7 +336,11 @@ def _module_i_dataframe(
                     local_index < matched_count, matched_index
                 ).otherwise(unmatched_index)
         fields = sorted(
-            (field for field in _MODULE_I.fields if field.record_type == record_type),
+            (
+                field
+                for field in module_definition.fields
+                if field.record_type == record_type
+            ),
             key=lambda field: field.start_position,
         )
         line = F.concat(
@@ -299,6 +351,7 @@ def _module_i_dataframe(
                     spark_seed,
                     entity,
                     operation_index,
+                    file_date=file_date,
                 )
                 for index, field in enumerate(fields)
             )
@@ -319,15 +372,18 @@ def _module_i_dataframe(
 def _record_type_expression(
     detail_ranges: list[tuple[str, int, int, int]],
     trailer_sequence: int,
+    module_definition: ModuleDefinition = _MODULE_I,
 ):
-    expression = F.when(F.col("id") == 0, F.lit(_MODULE_I.header_record_type))
+    expression = F.when(
+        F.col("id") == 0, F.lit(module_definition.header_record_type)
+    )
     for record_type, start, end, _ in detail_ranges:
         if start < end:
             expression = expression.when(
                 (F.col("id") >= start) & (F.col("id") < end),
                 F.lit(record_type),
             )
-    return expression.otherwise(F.lit(_MODULE_I.trailer_record_type))
+    return expression.otherwise(F.lit(module_definition.trailer_record_type))
 
 
 def _field_expression(
@@ -336,7 +392,19 @@ def _field_expression(
     seed: int,
     entity: str,
     operation_index=None,
+    file_date: str | None = None,
 ):
+    if field.value_from is not None:
+        if file_date is None or len(file_date) != 8 or not file_date.isdigit():
+            raise ValueError(
+                f"Field {field.field_name!r} requires file_date in YYYYMMDD format"
+            )
+        value = (
+            file_date
+            if field.value_from == "file_date"
+            else file_date[:6]
+        )
+        return F.rpad(F.lit(value), field.length, " ")
     if field.fixed_value is not None:
         # A configured literal overrides domain- and expression-based values.
         return F.rpad(F.lit(field.fixed_value), field.length, " ")
@@ -344,7 +412,7 @@ def _field_expression(
         return F.lit(" " * field.length)
     if field.field_name == "tipo_registro":
         return F.lit(field.record_type)
-    if field.field_name == "codigo_entidad":
+    if field.field_name in {"codigo_entidad", "entidad_declarante"}:
         return F.rpad(F.lit(entity), field.length, " ")
     if (
         field.field_name == "codigo_operacion"

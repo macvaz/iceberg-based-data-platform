@@ -30,6 +30,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             {record_type: 1 for record_type in MODULE_I_DETAIL_RECORD_TYPES},
             seed=1,
             entity="1234",
+            file_date="20261226",
         )
         rows = frame.orderBy("sequence").collect()
         lines = [row.value for row in rows]
@@ -48,17 +49,54 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                     {record_type: 1 for record_type in MODULE_I_DETAIL_RECORD_TYPES},
                     seed=1,
                     entity="1234",
+                    file_date="20261226",
                 )
                 .orderBy("sequence")
                 .collect()
             ],
         )
 
+    def test_module_a1_generates_its_own_record_layout_and_content(self):
+        a1_lines = [
+            row.value
+            for row in _module_i_dataframe(
+                self.spark,
+                {"21": 1},
+                seed=1,
+                entity="1234",
+                file_date="20261226",
+                module_definition=_MODULE_A1,
+            )
+            .orderBy("sequence")
+            .collect()
+        ]
+        module_i_lines = [
+            row.value
+            for row in _module_i_dataframe(
+                self.spark,
+                {"DI001": 1, "DI002": 1, "DI003": 1},
+                seed=1,
+                entity="1234",
+                file_date="20261226",
+            )
+            .orderBy("sequence")
+            .collect()
+        ]
+
+        self.assertEqual([line[:2] for line in a1_lines], ["00", "21", "80"])
+        self.assertTrue(all(len(line) == 700 for line in a1_lines))
+        self.assertEqual([line[:5] for line in module_i_lines], [
+            "DI000", "DI001", "DI002", "DI003", "ZI990"
+        ])
+        self.assertNotEqual(a1_lines, module_i_lines)
+
     def test_di000_uses_the_declared_fixed_entity_name(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
 
         header = (
-            _module_i_dataframe(self.spark, counts, seed=1, entity="0049")
+            _module_i_dataframe(
+                self.spark, counts, seed=1, entity="0049", file_date="20261226"
+            )
             .orderBy("sequence")
             .first()
             .value
@@ -70,6 +108,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             if field.record_type == "DI000" and field.field_name == "nombre_entidad"
         )
         self.assertEqual(header[22:26], "0049")
+        self.assertEqual(header[6:14], "20261226")
+        self.assertEqual(header[14:16], "00")
+        self.assertEqual(header[16:22], "202612")
         self.assertEqual(
             header[name_field.start_position - 1 : name_field.end_position],
             name_field.fixed_value.ljust(name_field.length),
@@ -163,7 +204,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_declared_domains_and_numeric_fields_are_formatted(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
         counts.update({"DI001": 1, "DI002": 1, "DI003": 1})
-        rows = _module_i_dataframe(self.spark, counts, seed=11, entity="1234").collect()
+        rows = _module_i_dataframe(
+            self.spark, counts, seed=11, entity="1234", file_date="20261226"
+        ).collect()
 
         for row in rows:
             line = row.value
@@ -200,7 +243,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_generated_numeric_values_stay_below_one_thousand(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
         counts.update({"DI001": 1, "DI002": 1, "DI003": 1})
-        rows = _module_i_dataframe(self.spark, counts, seed=11, entity="1234").collect()
+        rows = _module_i_dataframe(
+            self.spark, counts, seed=11, entity="1234", file_date="20261226"
+        ).collect()
 
         for row in rows:
             record_type = row.value[:5]
@@ -211,6 +256,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                     or field.domain
                     or field.domain_expr
                     or field.fixed_value is not None
+                    or field.value_from is not None
                 ):
                     continue
                 value = row.value[field.start_position - 1 : field.end_position]
@@ -224,7 +270,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "DI003": 3,
         }
         rows = (
-            _module_i_dataframe(self.spark, counts, seed=11, entity="1234")
+            _module_i_dataframe(
+                self.spark, counts, seed=11, entity="1234", file_date="20261226"
+            )
             .orderBy("sequence")
             .collect()
         )
@@ -277,6 +325,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                     {"DI001": 12, "DI002": 12, "DI003": 12},
                     seed=seed,
                     entity="1234",
+                    file_date="20261226",
                 )
                 .orderBy("sequence")
                 .collect()
@@ -306,6 +355,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                 seed=11,
                 entity="1234",
                 wrong_records=1,
+                file_date="20261226",
             )
             .orderBy("sequence")
             .collect()
@@ -344,7 +394,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "DI003": 1_000_000,
         }
 
-        frame = _module_i_dataframe(self.spark, counts, seed=7, entity="1234")
+        frame = _module_i_dataframe(
+            self.spark, counts, seed=7, entity="1234", file_date="20261226"
+        )
 
         self.assertEqual(frame.count(), 3_000_002)
         rows = frame.orderBy("sequence").limit(4).collect()
@@ -402,16 +454,19 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             spark=Mock(),
         )
 
-        module_i_dataframe.assert_called_once_with(
-            unittest.mock.ANY,
-            {
-                "DI001": 5,
-                "DI002": 5,
-                "DI003": 5,
-            },
-            1,
-            "1234",
-            0,
+        module_i_dataframe.assert_called_once()
+        self.assertEqual(
+            module_i_dataframe.call_args.args[1:],
+            (
+                {"DI001": 5, "DI002": 5, "DI003": 5},
+                1,
+                "1234",
+                0,
+            ),
+        )
+        self.assertEqual(
+            module_i_dataframe.call_args.kwargs,
+            {"file_date": "20261224", "module_definition": _MODULE_I},
         )
         dataframe.orderBy.assert_called_once_with("sequence")
         ordered.coalesce.assert_called_once_with(1)
@@ -485,14 +540,14 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_rejects_invalid_detail_counts(self):
         with self.assertRaisesRegex(ValueError, "Unknown Module I detail"):
             generate_fixed_width_file(
-                "unused",
+                "I",
                 entity="1234",
                 file_date="20261224",
                 detail_counts={"DI000": 1},
             )
         with self.assertRaisesRegex(ValueError, "non-negative integer"):
             generate_fixed_width_file(
-                "unused",
+                "I",
                 entity="1234",
                 file_date="20261224",
                 detail_counts={"DI001": -1},
@@ -524,7 +579,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             "DI003": 2,
         }
         rows = (
-            _module_i_dataframe(self.spark, counts, seed=1, entity="AB12")
+            _module_i_dataframe(
+                self.spark, counts, seed=1, entity="AB12", file_date="20261226"
+            )
             .orderBy("sequence")
             .collect()
         )
@@ -553,6 +610,28 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         self.assertEqual(
             _validated_detail_counts(None, risk_records=4),
             {"DI001": 4, "DI002": 4, "DI003": 4},
+        )
+
+    def test_generic_module_default_and_explicit_detail_counts(self):
+        from jobs.data_generator.fixed_width import _validated_detail_counts
+
+        self.assertEqual(
+            _validated_detail_counts(
+                None, risk_records=None, module_definition=_MODULE_A1
+            ),
+            {"21": 1},
+        )
+        self.assertEqual(
+            _validated_detail_counts(
+                None, risk_records=3, module_definition=_MODULE_A1
+            ),
+            {"21": 3},
+        )
+        self.assertEqual(
+            _validated_detail_counts(
+                {"21": 2}, risk_records=None, module_definition=_MODULE_A1
+            ),
+            {"21": 2},
         )
 
     def test_wrong_records_add_to_each_detail_type(self):
@@ -584,7 +663,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_rejects_separate_risk_record_counts(self):
         with self.assertRaisesRegex(ValueError, "risk_records"):
             generate_fixed_width_file(
-                "unused",
+                "I",
                 entity="1234",
                 file_date="20261224",
                 detail_counts={"DI002": 1},

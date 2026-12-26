@@ -120,6 +120,37 @@ fields:
             ):
                 file_fields_from_yaml(source)
 
+    def test_file_fields_parse_dynamic_value_sources(self):
+        fields = file_fields_from_yaml(
+            """
+fields:
+  - {record: A0001, number: '1', name: date, format: 9(08), start: 1, length: 8, value_from: file_date}
+  - {record: A0001, number: '2', name: period, format: 9(06), start: 9, length: 6, value_from: file_year_month}
+"""
+        )
+
+        self.assertEqual(
+            tuple(field.value_from for field in fields),
+            ("file_date", "file_year_month"),
+        )
+
+    def test_file_fields_reject_invalid_or_conflicting_value_sources(self):
+        for source, message in (
+            (
+                "fields: [{record: A, number: '1', name: date, format: 9(08), start: 1, length: 8, value_from: unknown}]",
+                "File field value_from must be",
+            ),
+            (
+                "fields: [{record: A, number: '1', name: date, format: 9(08), start: 1, length: 8, value_from: file_date, fixed_value: '20260101'}]",
+                "cannot define both value_from and fixed_value",
+            ),
+        ):
+            with (
+                self.subTest(source=source),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                file_fields_from_yaml(source)
+
     def test_preserves_table_and_column_metadata(self):
         definition = table_from_yaml(
             """

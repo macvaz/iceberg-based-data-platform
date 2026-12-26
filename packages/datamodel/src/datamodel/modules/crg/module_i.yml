@@ -9,9 +9,9 @@ fields:
   # DI000 — Declaration header
   - {record: DI000, number: '1', name: tipo_registro, format: X(05), start: 1, length: 5}
   - {record: DI000, number: '2', name: tipo_declaracion, format: X(01), start: 6, length: 1, fixed_value: D}
-  - {record: DI000, number: '3.1', name: fecha_referencia, format: 9(08), start: 7, length: 8, fixed_value: '20261010'}
+  - {record: DI000, number: '3.1', name: fecha_referencia, format: 9(08), start: 7, length: 8, value_from: file_date}
   - {record: DI000, number: '3.2', name: numero_referencia, format: 9(02), start: 15, length: 2, fixed_value: '00'}
-  - {record: DI000, number: '4', name: proceso, format: 9(06), start: 17, length: 6, fixed_value: '202609'}
+  - {record: DI000, number: '4', name: proceso, format: 9(06), start: 17, length: 6, value_from: file_year_month}
   - {record: DI000, number: '5', name: codigo_entidad, format: X(04), start: 23, length: 4, domain_expr: NNNN}
   - {record: DI000, number: '6', name: nombre_entidad, format: X(60), start: 27, length: 60, fixed_value: NOMBRE DE ENTIDAD}
   - {record: DI000, number: '7', name: reservado_notif, format: X(05), start: 87, length: 5, domain_expr: EMPTY}

@@ -487,9 +487,10 @@ uv run --package jobs jobs drop-tables <namespace>
 uv run --package jobs jobs drop-table <table> --namespace <namespace>
 uv run --package jobs jobs truncate <namespace>
 
-# Generate module I mocked fixed-width files for sequential entity IDs
-# bin/generate-data.sh 6 1000000 1000 20260910
-bin/generate-data.sh <number_of_files> <valid_records> <wrong_records> <YYYYMMDD>
+# Generate mocked fixed-width files for sequential entity IDs
+# bin/generate-data.sh Modulo_I 6 1000000 1000 20260910
+# bin/generate-data.sh Modulo_A1 6 1000000 1000 20260910
+bin/generate-data.sh <module_id> <number_of_files> <valid_records> <wrong_records> <YYYYMMDD>
 
 # Collect declarations and convert to parquet
 # uv run --package jobs jobs collect --date 20260910 --module Modulo_I
