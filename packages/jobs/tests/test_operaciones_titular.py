@@ -147,11 +147,14 @@ class OperacionesTitularTests(unittest.TestCase):
             patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
             patch(
                 "jobs.etls.consolidate.run_formulas",
-                side_effect=lambda *_: events.append("validate"),
+                side_effect=lambda *_args, **_kwargs: events.append("validate"),
             ) as run_formulas,
             patch(
                 "jobs.etls.consolidate._load_module_validation_failures",
-                side_effect=lambda *_: (events.append("load_failures"), failures)[1],
+                side_effect=lambda *_args, **_kwargs: (
+                    events.append("load_failures"),
+                    failures,
+                )[1],
             ) as load_failures,
             patch(
                 "jobs.etls.consolidate.merge_dataframe",
@@ -163,9 +166,9 @@ class OperacionesTitularTests(unittest.TestCase):
             replace_keys = merge.call_args.kwargs["replace_keys"].collect()
         self.assertEqual(table.call_args_list, [call(name) for name in tables])
         run_formulas.assert_called_once_with(
-            self.spark, _MODULE_VALIDATION_FORMULAS, "20260320"
+            self.spark, _MODULE_VALIDATION_FORMULAS, "20260320", application="crg"
         )
-        load_failures.assert_called_once_with(self.spark, "20260320")
+        load_failures.assert_called_once_with(self.spark, "20260320", "crg")
         self.assertEqual(events, ["validate", "load_failures", "merge"])
         self.assertEqual(len(merged), 5)
         self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
@@ -208,7 +211,21 @@ class OperacionesTitularTests(unittest.TestCase):
 
         self.assertIs(failures, spark.read.parquet.return_value)
         spark.read.parquet.assert_called_once_with(
-            "s3a://test-bucket/staging/temp/20260320/validaciones_modulos.parquet"
+            "s3a://test-bucket/staging/temp/20260320/CRG/Modulo_I/"
+            "validaciones_modulos.parquet"
+        )
+
+    def test_gtr_module_validation_failures_use_gtr_staging_directory(self):
+        spark = Mock()
+        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+            failures = _load_module_validation_failures(
+                spark, "20260320", application="gtr"
+            )
+
+        self.assertIs(failures, spark.read.parquet.return_value)
+        spark.read.parquet.assert_called_once_with(
+            "s3a://test-bucket/staging/temp/20260320/GTR/Modulo_A1/"
+            "validaciones_modulos.parquet"
         )
 
     def test_dataframe_builder_keeps_rows_for_validation_filtering(self):

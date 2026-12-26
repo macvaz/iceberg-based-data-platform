@@ -5,7 +5,7 @@ from datamodel.files import get_file_definition, list_file_definitions
 
 class FileRegistryTests(unittest.TestCase):
     def test_loads_declarations_definition(self):
-        definition = get_file_definition("declaraciones.parquet")
+        definition = get_file_definition("crg", "declaraciones.parquet")
 
         self.assertEqual(definition.format, "parquet")
         self.assertEqual(
@@ -37,12 +37,12 @@ class FileRegistryTests(unittest.TestCase):
             [
                 ("orden_linea", "line_number", None, None),
                 ("tipo_registro", "line", 1, 5),
-                ("registro", "line", 6, 495),
+                ("registro", "line", 6, 695),
             ],
         )
-        self.assertIs(list_file_definitions()[0], definition)
+        self.assertIs(list_file_definitions("crg")[0], definition)
         self.assertEqual(
-            [item.name for item in list_file_definitions()],
+            [item.name for item in list_file_definitions("crg")],
             [
                 "declaraciones.parquet",
                 "declaraciones_invalidas.parquet",
@@ -51,7 +51,7 @@ class FileRegistryTests(unittest.TestCase):
         )
 
     def test_loads_declaraciones_invalidas_definition(self):
-        definition = get_file_definition("declaraciones_invalidas.parquet")
+        definition = get_file_definition("crg", "declaraciones_invalidas.parquet")
 
         self.assertEqual(
             [(field.name, field.source, field.capture) for field in definition.fields],
@@ -62,7 +62,7 @@ class FileRegistryTests(unittest.TestCase):
         )
 
     def test_loads_module_validation_definition(self):
-        definition = get_file_definition("validaciones_modulos.parquet")
+        definition = get_file_definition("crg", "validaciones_modulos.parquet")
 
         self.assertEqual(definition.format, "parquet")
         self.assertEqual(
@@ -78,6 +78,53 @@ class FileRegistryTests(unittest.TestCase):
                     "validaciones_incumplidas",
                 ),
             ],
+        )
+
+    def test_loads_gtr_declarations_with_requested_record_fields(self):
+        definition = get_file_definition("gtr", "declaraciones.parquet")
+
+        self.assertEqual(definition.application, "gtr")
+        self.assertEqual(
+            [field.name for field in definition.fields],
+            [
+                "presentadora",
+                "modulo",
+                "fecha_envio",
+                "envio",
+                "orden_linea",
+                "tipo_registro",
+                "referencia_envio",
+                "entidad_declarante",
+                "fecha_proceso",
+                "codigo_persona_cip",
+                "registro",
+            ],
+        )
+        self.assertEqual(
+            [
+                (field.name, field.format, field.start, field.length)
+                for field in definition.fields[5:]
+            ],
+            [
+                ("tipo_registro", "9(02)", 1, 2),
+                ("referencia_envio", "X(10)", 3, 10),
+                ("entidad_declarante", "X(06)", 13, 6),
+                ("fecha_proceso", "X(06)", 20, 6),
+                ("codigo_persona_cip", "X(11)", 27, 11),
+                ("registro", None, 38, 663),
+            ],
+        )
+        self.assertEqual(
+            next(
+                field.domain_expr
+                for field in definition.fields
+                if field.name == "codigo_persona_cip"
+            ),
+            "TITULAR_EXPR",
+        )
+        self.assertEqual(
+            [item.name for item in list_file_definitions("gtr")],
+            ["declaraciones.parquet"],
         )
 
 if __name__ == "__main__":

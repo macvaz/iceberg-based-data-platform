@@ -7,6 +7,7 @@ columns:
   - {name: tipo_registro, type: string, length: 2}
   - {name: referencia_envio, type: string, length: 10}
   - {name: entidad_declarante, type: string, length: 6}
+  - {name: fproceso, type: string, length: 6}
   - {name: codigo_persona_cip, type: string, length: 11, domain_expr: TITULAR_EXPR}
   - {name: motivo_declaracion, type: string, length: 3, domain: MOTIVO_DECLARACION_VALORES}
   - {name: apellidos_razon_social, type: string, length: 60}

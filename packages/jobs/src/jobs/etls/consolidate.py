@@ -12,7 +12,10 @@ from pyspark.sql import functions as F
 from jobs.catalog.catalog_management import SPARK_CATALOG, SparkCatalog
 from jobs.date_utils import validate_file_date
 from jobs.etls.commons.merge import merge_dataframe
-from jobs.validations.engine.validation import run_formulas
+from jobs.staging import application_staging_directory
+from jobs.validations.engine.validation import (
+    run_formulas,
+)
 
 _OPERATION_KEY = ["fproceso", "entidad", "codigo_operacion"]
 _MODULE_VALIDATION_FORMULAS = (
@@ -132,13 +135,16 @@ def build_operaciones_titular_dataframe(
 
 
 def _load_module_validation_failures(
-    spark: SparkSession, file_date: str
+    spark: SparkSession, file_date: str, application: str = "crg"
 ) -> DataFrame:
     """Read module-validation failures for the requested processing date."""
     validate_file_date(file_date)
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    app_directory, module_directory = application_staging_directory(application)
     return spark.read.parquet(
-        f"s3a://{bucket}/staging/temp/{file_date}/validaciones_modulos.parquet"
+        f"s3a://{bucket}/staging/temp/{file_date}/"
+        f"{app_directory}/{module_directory}/"
+        "validaciones_modulos.parquet"
     )
 
 
@@ -147,6 +153,7 @@ def consolidate_risk(
     source_namespace: str = "raw",
     target_namespace: str = "exposed",
     spark: SparkSession | None = None,
+    application: str = "crg",
 ) -> DataFrame:
     """Validate, filter failing operations, then replace their complete key groups."""
     validate_file_date(file_date)
@@ -155,10 +162,12 @@ def consolidate_risk(
         session.table(_table_identifier(source_namespace, name))
         for name in ("di001", "di002", "di003")
     )
-    run_formulas(session, _MODULE_VALIDATION_FORMULAS, file_date)
+    run_formulas(
+        session, _MODULE_VALIDATION_FORMULAS, file_date, application=application
+    )
     consolidated = build_operaciones_titular_dataframe(di001, di002, di003)
     failed_operation_keys = (
-        _load_module_validation_failures(session, file_date)
+        _load_module_validation_failures(session, file_date, application)
         .select(*_OPERATION_KEY)
         .distinct()
     )

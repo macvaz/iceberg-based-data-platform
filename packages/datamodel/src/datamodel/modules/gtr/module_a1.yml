@@ -1,10 +1,10 @@
 imports: [gtr]
 module:
+  name: Modulo_A1
   header_record_type: '00'
   detail_record_types: ['21']
   trailer_record_type: '80'
   record_order: ['00', '21', '80']
-
 fields:
   # Registro 00 — Cabecera de entidad (700 posiciones)
   - {record: '00', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2}
@@ -19,7 +19,7 @@ fields:
   - {record: '21', number: '2', name: referencia_envio, format: 'X(10)', start: 3, length: 10}
   - {record: '21', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6}
   - {record: '21', number: '4', name: reservado_4, format: 'X(01)', start: 19, length: 1}
-  - {record: '21', number: '5', name: reservado_5, format: 'X(06)', start: 20, length: 6}
+  - {record: '21', number: '5', name: fecha_proceso, format: 'X(06)', start: 20, length: 6}
   - {record: '21', number: '6', name: reservado_6, format: 'X(01)', start: 26, length: 1}
   - {record: '21', number: '7', name: codigo_persona_cip, format: 'X(11)', start: 27, length: 11, domain_expr: TITULAR_EXPR}
   - {record: '21', number: '8', name: reservado_8, format: 'X(01)', start: 38, length: 1}

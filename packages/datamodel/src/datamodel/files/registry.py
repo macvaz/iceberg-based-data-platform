@@ -21,12 +21,14 @@ class FileDefinitionField:
     length: int | None = None
     format: str | None = None
     reference: str | None = None
+    domain_expr: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class FileDefinition:
     """Output-file metadata and its source-field rules."""
 
+    application: str
     name: str
     format: str
     file_pattern: str | None
@@ -91,6 +93,10 @@ def _load_file_definition(resource: Any) -> FileDefinition:
                 source=source,
                 **field,
             )
+            if not isinstance(definition_field.domain_expr, str):
+                raise ValueError(
+                    f"Field {field_name!r} domain expression must be a string"
+                )
             if source == "path":
                 if pattern is None:
                     raise ValueError(
@@ -162,6 +168,7 @@ def _load_file_definition(resource: Any) -> FileDefinition:
             fields.append(definition_field)
 
         return FileDefinition(
+            application=resource.parent.name,
             name=name,
             format=file_format,
             file_pattern=file_pattern,
@@ -185,22 +192,32 @@ FILE_DEFINITIONS = _file_schemas(files("datamodel.files"))
 if not FILE_DEFINITIONS:
     raise ValueError("No YAML file definitions found in datamodel.files")
 
-_DEFINITIONS_BY_NAME = {definition.name: definition for definition in FILE_DEFINITIONS}
-if len(_DEFINITIONS_BY_NAME) != len(FILE_DEFINITIONS):
-    raise ValueError("Duplicate file definitions across YAML files")
+_DEFINITIONS_BY_APPLICATION_AND_NAME = {
+    (definition.application, definition.name): definition
+    for definition in FILE_DEFINITIONS
+}
+if len(_DEFINITIONS_BY_APPLICATION_AND_NAME) != len(FILE_DEFINITIONS):
+    raise ValueError("Duplicate file definitions within an application")
 
 
-def get_file_definition(name: str) -> FileDefinition:
-    """Resolve a registered file definition by its output filename."""
+def get_file_definition(application: str, name: str) -> FileDefinition:
+    """Resolve a registered file definition by application and output filename."""
     try:
-        return _DEFINITIONS_BY_NAME[name]
+        return _DEFINITIONS_BY_APPLICATION_AND_NAME[(application.lower(), name)]
     except KeyError as error:
-        raise KeyError(f"Unknown file definition: {name}") from error
+        raise KeyError(
+            f"Unknown file definition for application {application!r}: {name}"
+        ) from error
 
 
-def list_file_definitions() -> tuple[FileDefinition, ...]:
-    """Return the file definitions registered by this package."""
-    return FILE_DEFINITIONS
+def list_file_definitions(application: str) -> tuple[FileDefinition, ...]:
+    """Return the file definitions registered for one application."""
+    normalized_application = application.lower()
+    return tuple(
+        definition
+        for definition in FILE_DEFINITIONS
+        if definition.application == normalized_application
+    )
 
 
 __all__ = (

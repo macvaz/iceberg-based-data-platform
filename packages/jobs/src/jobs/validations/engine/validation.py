@@ -13,6 +13,7 @@ from jobs.catalog.spark_session import (
     create_spark_connect_session as _create_spark_connect_session,
 )
 from jobs.date_utils import validate_file_date
+from jobs.staging import application_staging_directory
 from jobs.timing import report_execution_time
 from jobs.validations.engine.catalog import (
     SPARK_CATALOG,
@@ -85,7 +86,10 @@ def run_validation(
 
 
 def run_formulas(
-    spark: SparkSession, formulas_csv: str | Path, file_date: str
+    spark: SparkSession,
+    formulas_csv: str | Path,
+    file_date: str,
+    application: str = "crg",
 ) -> None:
     """Run a formula batch and replace the staged validation results dataset."""
     validate_file_date(file_date)
@@ -93,19 +97,28 @@ def run_formulas(
     relations = (
         _load_relations() if any(rule.relation_id for rule in formulas) else None
     )
-    store_results(spark, _run_rules(spark, formulas, relations), file_date)
+    store_results(
+        spark,
+        _run_rules(spark, formulas, relations),
+        file_date,
+        application=application,
+    )
 
 
 def store_results(
     spark: SparkSession,
     results: DataFrame,
     file_date: str,
+    application: str = "crg",
 ) -> None:
     """Replace date-scoped staged validation results without writing risk tables."""
     validate_file_date(file_date)
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
+    app_directory, module_directory = application_staging_directory(application)
     results.write.mode("overwrite").parquet(
-        f"s3a://{bucket}/staging/temp/{file_date}/validaciones_modulos.parquet"
+        f"s3a://{bucket}/staging/temp/{file_date}/"
+        f"{app_directory}/{module_directory}/"
+        "validaciones_modulos.parquet"
     )
 
 
@@ -120,6 +133,12 @@ def _argument_parser() -> argparse.ArgumentParser:
         type=validate_file_date,
         help="Validation date in YYYYMMDD format.",
     )
+    parser.add_argument(
+        "--application",
+        choices=("crg", "gtr"),
+        default="crg",
+        help="Application whose module validations are being run (default: crg).",
+    )
     return parser
 
 
@@ -130,11 +149,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         spark = create_spark_session()
         try:
             spark.addTag("validations")
-            run_formulas(spark, args.formulas_csv, args.date)
+            run_formulas(
+                spark, args.formulas_csv, args.date, application=args.application
+            )
+            app_directory, module_directory = application_staging_directory(
+                args.application
+            )
             print(
                 "Stored holder/fproceso validation violations in "
                 f"s3a://{os.getenv('ICEBERG_CATALOG_BUCKET', 'lakehouse')}"
-                f"/staging/temp/{args.date}/validaciones_modulos.parquet"
+                f"/staging/temp/{args.date}/"
+                f"{app_directory}/{module_directory}/"
+                "validaciones_modulos.parquet"
             )
             return 0
         finally:

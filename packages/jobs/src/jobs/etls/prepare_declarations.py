@@ -14,6 +14,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
 from jobs.catalog.spark_session import create_spark_connect_session
+from jobs.staging import application_staging_directory
 
 _DECLARATION_NAME = "declaraciones.parquet"
 _INVALID_DECLARATION_NAME = "declaraciones_invalidas.parquet"
@@ -24,12 +25,15 @@ _DECLARATION_FILE_KEY = ("presentadora", "modulo", "fecha_envio", "envio")
 def prepare_declarations(
     source: str = "s3://lakehouse/staging/input/",
     *,
+    module_definition: ModuleDefinition,
     file_date: str,
     output_path: str | None = None,
     spark: SparkSession | None = None,
 ) -> str:
     """Write raw declarations and identify files with unordered records."""
-    definition = get_file_definition(_DECLARATION_NAME)
+    application = module_definition.application.lower()
+    application_staging_directory(application)
+    definition = get_file_definition(application, _DECLARATION_NAME)
     if definition.file_pattern is None:
         raise ValueError(f"File definition {definition.name!r} has no file pattern")
     source_pattern = re.compile(definition.file_pattern)
@@ -51,7 +55,7 @@ def prepare_declarations(
         )
     lines = _add_source_line_numbers(lines)
     if output_path is None:
-        output_path = _default_output_path(file_date, definition)
+        output_path = _default_output_path(file_date, definition, module_definition)
 
     extracted = _extract_fields(lines, definition)
     extracted.write.mode("overwrite").parquet(output_path)
@@ -92,7 +96,8 @@ def _write_invalid_declarations(
         }
         for record_type, rank in record_ranks.items():
             condition = (F.upper(F.col("modulo")) == code) & (
-                F.col("tipo_registro") == record_type
+                F.substring(F.col("tipo_registro"), 1, len(record_type))
+                == record_type
             )
             rank_expression = (
                 F.when(condition, F.lit(rank))
@@ -199,10 +204,20 @@ def _source_for_date(source: str, file_date: str) -> str:
     return f"{source_prefix}/{file_date}"
 
 
-def _default_output_path(file_date: str, definition: FileDefinition) -> str:
+def _default_output_path(
+    file_date: str,
+    definition: FileDefinition,
+    module_definition: ModuleDefinition,
+) -> str:
     """Return the date-partitioned S3 destination for extracted declarations."""
     bucket = os.getenv("ICEBERG_CATALOG_BUCKET", "lakehouse")
-    return f"s3a://{bucket}/staging/temp/{file_date}/{definition.name}"
+    app_directory, module_directory = application_staging_directory(
+        module_definition.application
+    )
+    return (
+        f"s3a://{bucket}/staging/temp/{file_date}/"
+        f"{app_directory}/{module_directory}/{definition.name}"
+    )
 
 
 def _sibling_output_path(source_path: str, output_name: str) -> str:

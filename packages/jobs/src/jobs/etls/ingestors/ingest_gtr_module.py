@@ -1,9 +1,8 @@
-"""Ingest ordered Module I declaration records from Parquet."""
+"""Ingestion for fixed-width GTR module records prepared as Parquet."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
 
 from datamodel.modules.registry import ModuleDefinition
 from datamodel.tables.registry import get_table_definition
@@ -12,23 +11,12 @@ from pyspark.sql import functions as F
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.catalog.spark_session import create_spark_connect_session
-from jobs.validations.engine.formulas import load_formulas
-from jobs.validations.engine.record_level import split_record_level
 
 _DECLARATION_KEYS = ("presentadora", "modulo", "fecha_envio", "envio")
-_HEADER_METADATA = (
-    "codigo_entidad",
-    "proceso",
-    "fecha_referencia",
-    "numero_referencia",
-    "nombre_entidad",
-)
-_FORMULAS_PATH = (
-    Path(__file__).resolve().parents[2] / "validations" / "formulas" / "record-level.csv"
-)
+_RECORD_TYPE_LENGTH = 2
 
 
-def ingest_module_i(
+def ingest_module(
     source: str | Sequence[str],
     module_definition: ModuleDefinition,
     *,
@@ -38,13 +26,13 @@ def ingest_module_i(
     catalog: SparkCatalog | None = None,
     file_date: str | None = None,
 ) -> dict[str, int]:
-    """Parse ordered declarations, validate details, and write valid raw rows."""
-    del file_date  # The declarations Parquet path is already date-scoped.
+    """Parse GTR details from declarations Parquet and write raw rows."""
+    del file_date  # Prepared declaration paths are already date-scoped.
     paths = [source] if isinstance(source, str) else list(source)
     if not paths:
         raise ValueError("At least one declarations Parquet source is required")
 
-    spark = spark or create_spark_connect_session(app_name="module-i-ingestion")
+    spark = spark or create_spark_connect_session(app_name="gtr-module-ingestion")
     catalog = catalog or SparkCatalog(spark)
     declarations = spark.read.parquet(*(_spark_read_path(path) for path in paths))
 
@@ -56,64 +44,48 @@ def ingest_module_i(
             + ", ".join(sorted(missing))
         )
 
-    module_fields = module_definition.fields
-    header_fields = tuple(
-        field
-        for field in module_fields
-        if field.record_type == module_definition.header_record_type
-        and field.field_name in _HEADER_METADATA
-    )
-    details = {
-        record_type: tuple(
-            field
-            for field in module_fields
-            if field.record_type == record_type and field.field_name != "tipo_registro"
-        )
-        for record_type in module_definition.detail_record_types
-    }
-    headers = _parse_records(
-        declarations.where(
-            F.col("tipo_registro") == module_definition.header_record_type
-        ),
-        header_fields,
-    ).select(*_DECLARATION_KEYS, *[field.field_name for field in header_fields])
-
-    formulas = load_formulas(_FORMULAS_PATH)
     counts: dict[str, int] = {}
     for record_type in module_definition.detail_record_types:
-        table_name = record_type.lower()
+        table_name = f"gtr{record_type.lower()}"
         table_definition = get_table_definition(table_name)
-        parsed = _parse_records(
-            declarations.where(F.col("tipo_registro") == record_type),
-            details[record_type],
+        detail_fields = tuple(
+            field
+            for field in module_definition.fields
+            if field.record_type == record_type
         )
-        with_header = parsed.join(headers, on=list(_DECLARATION_KEYS), how="left")
-        valid, _invalid = split_record_level(with_header, record_type, formulas)
-        output = _cast_to_table_schema(valid, table_definition)
+        parsed = _parse_records(
+            declarations.where(
+                F.substring(F.col("tipo_registro"), 1, _RECORD_TYPE_LENGTH)
+                == record_type
+            ),
+            detail_fields,
+            record_type,
+        )
+        output = _cast_to_table_schema(parsed, table_definition)
         counts[record_type] = output.count()
         catalog.write(table_name, namespace, output, mode=mode)
     return counts
 
 
-def _parse_records(dataframe: DataFrame, fields: Sequence[object]) -> DataFrame:
-    """Extract fields from the 495-character remainder after tipo_registro."""
-    expressions = [F.col(key) for key in _DECLARATION_KEYS]
-    expressions.append(F.col("tipo_registro"))
+def _parse_records(
+    dataframe: DataFrame,
+    fields: Sequence[object],
+    record_type: str,
+) -> DataFrame:
+    """Extract fields by their positions in the complete fixed-width record."""
+    full_record = F.concat(F.col("tipo_registro"), F.col("registro"))
+    expressions = [
+        F.col(key) for key in _DECLARATION_KEYS
+    ] + [F.lit(record_type).alias("tipo_registro")]
     for field in fields:
-        # FileField positions are one-based in the whole fixed-width record;
-        # `registro` starts at position six.
+        if field.field_name == "tipo_registro":
+            continue
         raw = F.trim(
-            F.substring(
-                F.col("registro"),
-                field.start_position - 5,
-                field.length,
-            )
+            F.substring(full_record, field.start_position, field.length)
         )
         value = F.when(raw == "", F.lit(None)).otherwise(raw)
         if field.fixed_value is not None:
             value = F.coalesce(value, F.lit(field.fixed_value))
-        elif field.field_name.startswith("reservado"):
-            value = F.coalesce(value, F.lit(" " * field.length))
         if field.field_format.startswith("9("):
             value = value.cast("long")
         expressions.append(value.alias(field.field_name))
@@ -146,4 +118,4 @@ def _spark_read_path(path: str) -> str:
     return f"s3a://{path[len('s3://') :]}" if path.startswith("s3://") else path
 
 
-__all__ = ("ingest_module_i",)
+__all__ = ("ingest_module",)

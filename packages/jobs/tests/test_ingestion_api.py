@@ -1,15 +1,15 @@
 import unittest
-from dataclasses import replace
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from datamodel.modules.registry import get_module_definition
-from jobs.etls.ingestion import ingest
+from jobs.etls.ingestion import _load_ingestor, ingest
 
 
 class IngestApiTests(unittest.TestCase):
-    @patch("jobs.etls.ingestors.module_i.ingest_module_i")
-    def test_dispatches_to_adapter_declared_by_module_definition(self, adapter):
-        adapter.return_value = {"DI001": 2}
+    @patch("jobs.etls.ingestors.ingest_crg_module.ingest_module")
+    def test_dispatches_to_crg_ingestor(self, ingestor):
+        ingestor.return_value = {"DI001": 2}
         module_definition = get_module_definition("module_i")
         result = ingest(
             "input/module_i.txt",
@@ -19,7 +19,7 @@ class IngestApiTests(unittest.TestCase):
         )
 
         self.assertEqual(result, {"DI001": 2})
-        adapter.assert_called_once_with(
+        ingestor.assert_called_once_with(
             "input/module_i.txt",
             module_definition,
             namespace="landing",
@@ -29,9 +29,14 @@ class IngestApiTests(unittest.TestCase):
             file_date=None,
         )
 
-    def test_missing_ingestor_path_has_clear_error(self):
-        module_definition = replace(
-            get_module_definition("module_i"), ingestor_path=None
+    @patch("jobs.etls.ingestion.import_module")
+    def test_resolves_gtr_ingestor_from_application(self, import_module):
+        ingestor = Mock()
+        import_module.return_value = SimpleNamespace(ingest_module=ingestor)
+
+        result = _load_ingestor(get_module_definition("module_a1"))
+
+        self.assertIs(result, ingestor)
+        import_module.assert_called_once_with(
+            "jobs.etls.ingestors.ingest_gtr_module"
         )
-        with self.assertRaisesRegex(ValueError, "no ingestor_path configured"):
-            ingest("input/file.txt", module_definition)

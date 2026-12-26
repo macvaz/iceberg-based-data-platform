@@ -9,4 +9,4 @@ file:
     envio: {source: path, capture: submission}
     orden_linea: {source: line_number}
     tipo_registro: {source: line, start: 1, length: 5}
-    registro: {source: line, start: 6, length: 495}
+    registro: {source: line, start: 6, length: 695}

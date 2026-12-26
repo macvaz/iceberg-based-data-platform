@@ -20,7 +20,7 @@ from jobs.catalog.spark_session import create_spark_connect_session
 from jobs.data_generator.helpers import expression_domain_value
 
 _MODULE_I = get_module_definition("module_i")
-_DECLARATIONS_FILE = get_file_definition("declaraciones.parquet")
+_DECLARATIONS_FILE = get_file_definition("crg", "declaraciones.parquet")
 _MAX_SPARK_SEED = (1 << 63) - 1
 
 

@@ -1,5 +1,3 @@
-"""Module-specific ingestion adapters."""
+"""Application-specific module ingestors."""
 
-from .module_i import ingest_module_i
-
-__all__ = ("ingest_module_i",)
+__all__ = ()

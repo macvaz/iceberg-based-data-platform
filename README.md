@@ -177,7 +177,7 @@ s3://lakehouse/
 │       └── di003/
 ├── staging/
 │   ├── input/<YYYYMMDD>/E<entity_id>-MODULE<module_id>-S<submission_id>.txt
-│   ├── temp/<YYYYMMDD>/
+│   ├── temp/<YYYYMMDD>/<APP>/<MODULE>
 │   │       ├── declaraciones.parquet
 │   │       ├── declaraciones_invalidas.parquet
 │   │       └── validaciones_modulos.parquet
@@ -484,13 +484,16 @@ uv run --package jobs jobs truncate <namespace>
 # bin/generate-data.sh 6 1000000 1000 20260910
 bin/generate-data.sh <number_of_files> <valid_records> <wrong_records> <YYYYMMDD>
 
-# Extract declarations and identify files with records out of order
-uv run --package jobs jobs declarations --date <YYYYMMDD>
+# Collect declarations and convert to parquet
+# uv run --package jobs jobs collect --date 20260910 --module Modulo_I
+uv run --package jobs jobs collect --date <YYYYMMDD> --module <MODULE>
 
 # Raw ingestion & record-level validation
-uv run --package jobs jobs ingest --date <YYYYMMDD>
+# uv run --package jobs jobs ingest --date 20260910 --module Modulo_I
+uv run --package jobs jobs ingest --date <YYYYMMDD> --module <MODULE>
 
 # Consolidates operations in raw into exposed.operaciones_titular
+# uv run --package jobs consolidate --date 20260910
 uv run --package jobs consolidate --date <YYYYMMDD>
 
 # Write detailed or risk-dimension-aggregated holder reports to staging/reports/

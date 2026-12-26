@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from datamodel.modules.registry import get_module_definition
 from jobs.catalog.catalog_management import SparkCatalog
-from jobs.etls.ingestors.module_i import _spark_read_path, ingest_module_i
+from jobs.etls.ingestors.ingest_crg_module import _spark_read_path, ingest_module
 from pyspark.sql import SparkSession
 
 MODULE_I_DEFINITION = get_module_definition("module_i")
@@ -118,7 +118,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             source = self._write_declarations(directory)
             catalog = SparkCatalog(self.spark)
             with patch.object(catalog, "write") as write:
-                counts = ingest_module_i(
+                counts = ingest_module(
                     source,
                     MODULE_I_DEFINITION,
                     namespace="analytics",
@@ -178,7 +178,7 @@ class ModuleIIngestionTests(unittest.TestCase):
             )
             catalog = SparkCatalog(self.spark)
             with patch.object(catalog, "write") as write:
-                counts = ingest_module_i(
+                counts = ingest_module(
                     source + "-with-invalid",
                     MODULE_I_DEFINITION,
                     spark=self.spark,
@@ -199,7 +199,7 @@ class ModuleIIngestionTests(unittest.TestCase):
                 source
             )
             with self.assertRaisesRegex(ValueError, "missing required columns"):
-                ingest_module_i(source, MODULE_I_DEFINITION, spark=self.spark)
+                ingest_module(source, MODULE_I_DEFINITION, spark=self.spark)
 
 
 if __name__ == "__main__":

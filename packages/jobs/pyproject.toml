@@ -15,7 +15,7 @@ dependencies = [
 jobs = "jobs.cli:main"
 consolidate = "jobs.cli:consolidate_risk_main"
 reports = "jobs.cli:reports_main"
-declarations = "jobs.cli:declarations_main"
+collect = "jobs.cli:collect_main"
 prepare-declarations = "jobs.cli:prepare_declarations_main"
 drop-tables = "jobs.cli:drop_tables_main"
 

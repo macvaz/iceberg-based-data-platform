@@ -22,7 +22,7 @@ def ingest(
     catalog: SparkCatalog | None = None,
     file_date: str | None = None,
 ) -> dict[str, int]:
-    """Ingest one or more sources using the module's declared adapter."""
+    """Ingest one or more sources using the module application's adapter."""
     ingestor = _load_ingestor(module_definition)
     return ingestor(
         source,
@@ -36,29 +36,21 @@ def ingest(
 
 
 def _load_ingestor(module_definition: ModuleDefinition) -> Any:
-    path = module_definition.ingestor_path
-    if not path:
-        raise ValueError(
-            f"Module {module_definition.name!r} has no ingestor_path configured"
-        )
-    try:
-        module_path, attribute = path.split(":", maxsplit=1)
-    except ValueError as error:
-        raise ValueError(
-            f"Invalid ingestor_path for module {module_definition.name!r}: {path!r}"
-        ) from error
+    application = module_definition.application.lower()
+    module_path = f"jobs.etls.ingestors.ingest_{application}_module"
+    attribute = "ingest_module"
 
     try:
         ingestor = getattr(import_module(module_path), attribute)
     except (ImportError, AttributeError) as error:
         raise ValueError(
-            f"Unable to load ingestor for module {module_definition.name!r} "
-            f"from {path!r}"
+            f"Unable to load {application.upper()} ingestor for module "
+            f"{module_definition.name!r} from {module_path}:{attribute}"
         ) from error
     if not callable(ingestor):
         raise TypeError(
-            f"Ingestor for module {module_definition.name!r} at {path!r} "
-            "is not callable"
+            f"Ingestor for module {module_definition.name!r} at "
+            f"{module_path}:{attribute} is not callable"
         )
     return ingestor
 

@@ -34,11 +34,22 @@ class ValidationRunnerTests(unittest.TestCase):
 
         results.write.mode.assert_called_once_with("overwrite")
         writer.parquet.assert_called_once_with(
-            "s3a://lakehouse/staging/temp/20240101/validaciones_modulos.parquet"
+            "s3a://lakehouse/staging/temp/20240101/CRG/Modulo_I/"
+            "validaciones_modulos.parquet"
         )
         self.assertEqual(
             [name for name, _, _ in results.mock_calls],
             ["write.mode", "write.mode().parquet"],
+        )
+
+    def test_stores_gtr_validation_results_in_gtr_staging_directory(self):
+        results = Mock()
+        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+            store_results(self.spark, results, "20240101", application="gtr")
+
+        results.write.mode.return_value.parquet.assert_called_once_with(
+            "s3a://test-bucket/staging/temp/20240101/GTR/Modulo_A1/"
+            "validaciones_modulos.parquet"
         )
 
     @classmethod
@@ -314,13 +325,16 @@ class ValidationRunnerTests(unittest.TestCase):
                     "jobs.validations.engine.validation.store_results"
                 ) as store_results,
             ):
-                result = run_formulas(self.spark, formulas_path, "20240101")
+                result = run_formulas(
+                    self.spark, formulas_path, "20240101", application="gtr"
+                )
                 results = store_results.call_args.args[1]
                 rows = results.collect()
 
         self.assertIsNone(result)
         table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
         store_results.assert_called_once()
+        self.assertEqual(store_results.call_args.kwargs, {"application": "gtr"})
         self.assertEqual(
             {
                 (row.fproceso, row.codigo_titular): row.validaciones_incumplidas
@@ -331,7 +345,6 @@ class ValidationRunnerTests(unittest.TestCase):
                 (202402, "holder-2"): ["R1", "R2"],
             },
         )
-        self.assertEqual(store_results.call_args.kwargs, {})
 
     def test_all_passing_batch_still_overwrites_previous_failures(self):
         with tempfile.TemporaryDirectory() as directory:

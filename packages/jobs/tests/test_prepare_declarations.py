@@ -3,8 +3,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from jobs.etls.prepare_declarations import _source_for_date, prepare_declarations
+from datamodel.files import get_file_definition
+from datamodel.modules.registry import get_module_definition
+from jobs.etls.prepare_declarations import (
+    _default_output_path,
+    _source_for_date,
+    prepare_declarations,
+)
 from pyspark.sql import SparkSession
+
+CRG_MODULE_DEFINITION = get_module_definition("module_i")
+GTR_MODULE_DEFINITION = get_module_definition("module_a1")
 
 
 class LoadFilesTests(unittest.TestCase):
@@ -57,6 +66,7 @@ class LoadFilesTests(unittest.TestCase):
 
             result = prepare_declarations(
                 str(root / "*" / "*.txt"),
+                module_definition=CRG_MODULE_DEFINITION,
                 file_date="20261224",
                 output_path=output_path,
                 spark=self.spark,
@@ -91,6 +101,7 @@ class LoadFilesTests(unittest.TestCase):
 
             prepare_declarations(
                 str(root / "*" / "*.txt"),
+                module_definition=CRG_MODULE_DEFINITION,
                 file_date="20261224",
                 output_path=output_path,
                 spark=self.spark,
@@ -116,6 +127,7 @@ class LoadFilesTests(unittest.TestCase):
 
             prepare_declarations(
                 str(root / "*" / "*.txt"),
+                module_definition=CRG_MODULE_DEFINITION,
                 file_date="20261224",
                 output_path=output_path,
                 spark=self.spark,
@@ -128,6 +140,104 @@ class LoadFilesTests(unittest.TestCase):
                 [(row.entity, row.module) for row in invalid_rows], [("0049", "I")]
             )
             self.assertFalse((root / "declarationes_validas.parquet").exists())
+
+    def test_checks_record_order_across_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write_source(
+                root,
+                "20261224",
+                "E0100-MODULEa1-S1.txt",
+                ["00" + "A" * 698, "21" + "B" * 698, "80" + "T" * 698],
+            )
+            self._write_source(
+                root,
+                "20261224",
+                "E0101-MODULEa1-S2.txt",
+                ["00" + "A" * 698, "80" + "T" * 698, "21" + "B" * 698],
+            )
+            self._write_source(
+                root,
+                "20261224",
+                "E0049-MODULEi-S7.txt",
+                [
+                    "DI000" + self._header_register("202609", "0123"),
+                    "DI002" + "A" * 495,
+                    "DI001" + "B" * 495,
+                    "ZI990" + "T" * 495,
+                ],
+            )
+
+            prepare_declarations(
+                str(root / "*" / "*.txt"),
+                module_definition=CRG_MODULE_DEFINITION,
+                file_date="20261224",
+                output_path=str(root / "declaraciones.parquet"),
+                spark=self.spark,
+            )
+
+            invalid_rows = self.spark.read.parquet(
+                str(root / "declaraciones_invalidas.parquet")
+            ).collect()
+            self.assertEqual(
+                {(row.entity, row.module) for row in invalid_rows},
+                {("0049", "I"), ("0101", "A1")},
+            )
+
+    def test_prepares_gtr_declarations_with_gtr_schema_and_staging_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = "R" * 698
+            self._write_source(
+                root,
+                "20261224",
+                "E0100-MODULEa1-S1.txt",
+                ["21" + payload],
+            )
+            output_path = str(root / "gtr-declarations.parquet")
+
+            with patch(
+                "jobs.etls.prepare_declarations._default_output_path",
+                return_value=output_path,
+            ) as default_output:
+                result = prepare_declarations(
+                    str(root / "*" / "*.txt"),
+                    module_definition=GTR_MODULE_DEFINITION,
+                    file_date="20261224",
+                    spark=self.spark,
+                )
+
+            self.assertEqual(result, output_path)
+            default_output.assert_called_once_with(
+                "20261224",
+                get_file_definition("gtr", "declaraciones.parquet"),
+                GTR_MODULE_DEFINITION,
+            )
+            rows = self.spark.read.parquet(output_path).collect()
+            self.assertEqual(
+                [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
+                 for row in rows],
+                [("0100", "A1", "21", payload)],
+            )
+            self.assertEqual(
+                self.spark.read.parquet(
+                    str(root / "declaraciones_invalidas.parquet")
+                ).collect(),
+                [],
+            )
+
+    def test_gtr_default_output_uses_application_and_module_staging_directories(self):
+        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+            output_path = _default_output_path(
+                "20261224",
+                get_file_definition("gtr", "declaraciones.parquet"),
+                GTR_MODULE_DEFINITION,
+            )
+
+        self.assertEqual(
+            output_path,
+            "s3a://test-bucket/staging/temp/20261224/GTR/Modulo_A1/declaraciones.parquet",
+        )
 
     def test_date_narrows_source_prefix_but_preserves_explicit_globs(self):
         self.assertEqual(
@@ -153,7 +263,12 @@ class LoadFilesTests(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(FileNotFoundError, "No source files match"):
-                prepare_declarations(directory, file_date="20261224", spark=self.spark)
+                prepare_declarations(
+                    directory,
+                    module_definition=CRG_MODULE_DEFINITION,
+                    file_date="20261224",
+                    spark=self.spark,
+                )
 
     def test_default_output_is_written_under_matching_date_folder(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -172,6 +287,8 @@ class LoadFilesTests(unittest.TestCase):
                 / "staging"
                 / "temp"
                 / "20261224"
+                / "CRG"
+                / "Modulo_I"
                 / "declaraciones.parquet"
             )
 
@@ -181,6 +298,7 @@ class LoadFilesTests(unittest.TestCase):
             ) as default_output:
                 result = prepare_declarations(
                     str(root / "*" / "*.txt"),
+                    module_definition=CRG_MODULE_DEFINITION,
                     file_date="20261224",
                     spark=self.spark,
                 )
