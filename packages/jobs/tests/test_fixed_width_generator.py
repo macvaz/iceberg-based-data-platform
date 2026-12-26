@@ -61,7 +61,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             row.value
             for row in _module_i_dataframe(
                 self.spark,
-                {"21": 1},
+                {"21": 2},
                 seed=1,
                 entity="1234",
                 file_date="20261226",
@@ -83,11 +83,16 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             .collect()
         ]
 
-        self.assertEqual([line[:2] for line in a1_lines], ["00", "21", "80"])
+        self.assertEqual([line[:2] for line in a1_lines], ["00", "21", "21", "80"])
         self.assertTrue(all(len(line) == 700 for line in a1_lines))
-        self.assertEqual([line[:5] for line in module_i_lines], [
-            "DI000", "DI001", "DI002", "DI003", "ZI990"
-        ])
+        self.assertEqual(a1_lines[1][26:37], "ES00000001V")
+        self.assertEqual(a1_lines[2][26:37], "ES00000002V")
+        self.assertEqual(
+            [line[:5] for line in module_i_lines],
+            ["DI000", "DI001", "DI002", "DI003", "ZI990"],
+        )
+        self.assertEqual(module_i_lines[2][77:88], "ES00000001V")
+        self.assertEqual(module_i_lines[3][77:88], "ES00000001V")
         self.assertNotEqual(a1_lines, module_i_lines)
 
     def test_di000_uses_the_declared_fixed_entity_name(self):
@@ -166,7 +171,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
 
         self.assertEqual(value, " " * field.length)
 
-    def test_unspecified_module_i_string_uses_its_field_name(self):
+    def test_unspecified_string_uses_schema_field_name(self):
         field = FileField(
             record_type="DI001",
             field_number="99",
@@ -183,23 +188,41 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             .value
         )
 
-        self.assertEqual(value, "campo_prueba".ljust(field.length))
-
-    def test_unspecified_gtr_a1_string_uses_its_field_name(self):
-        field = next(
-            field
-            for field in _MODULE_A1.fields
-            if field.record_type == "21" and field.field_name == "referencia_envio"
-        )
-
-        value = (
-            self.spark.range(1)
-            .select(_field_expression(field, 0, 1, "1234").alias("value"))
-            .first()
-            .value
-        )
-
         self.assertEqual(value, field.field_name[: field.length].ljust(field.length))
+
+    def test_record_type_and_entity_values_are_schema_driven(self):
+        record_type_field = FileField(
+            record_type="AB123",
+            field_number="1",
+            field_name="unrelated_name",
+            field_format="X(05)",
+            start_position=1,
+            length=5,
+            value_from="record_type",
+        )
+        entity_field = FileField(
+            record_type="AB123",
+            field_number="2",
+            field_name="another_unrelated_name",
+            field_format="X(04)",
+            start_position=6,
+            length=4,
+            value_from="entity",
+        )
+
+        values = (
+            self.spark.range(1)
+            .select(
+                _field_expression(record_type_field, 0, 1, "1234").alias(
+                    "record_type"
+                ),
+                _field_expression(entity_field, 1, 1, "1234").alias("entity"),
+            )
+            .first()
+        )
+
+        self.assertEqual(values.record_type, "AB123")
+        self.assertEqual(values.entity, "1234")
 
     def test_declared_domains_and_numeric_fields_are_formatted(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}

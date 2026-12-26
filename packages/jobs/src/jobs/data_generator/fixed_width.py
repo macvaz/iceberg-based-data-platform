@@ -335,6 +335,8 @@ def _module_i_dataframe(
                 operation_index = F.when(
                     local_index < matched_count, matched_index
                 ).otherwise(unmatched_index)
+        elif record_type in module_definition.detail_record_types:
+            operation_index = F.col("id") - record_starts[record_type]
         fields = sorted(
             (
                 field
@@ -395,40 +397,26 @@ def _field_expression(
     file_date: str | None = None,
 ):
     if field.value_from is not None:
-        if file_date is None or len(file_date) != 8 or not file_date.isdigit():
-            raise ValueError(
-                f"Field {field.field_name!r} requires file_date in YYYYMMDD format"
+        if field.value_from in {"file_date", "file_year_month"}:
+            if file_date is None or len(file_date) != 8 or not file_date.isdigit():
+                raise ValueError(
+                    f"Field {field.field_name!r} requires file_date in YYYYMMDD format"
+                )
+            value = (
+                file_date
+                if field.value_from == "file_date"
+                else file_date[:6]
             )
-        value = (
-            file_date
-            if field.value_from == "file_date"
-            else file_date[:6]
-        )
+        elif field.value_from == "record_type":
+            value = field.record_type
+        else:
+            value = entity
         return F.rpad(F.lit(value), field.length, " ")
     if field.fixed_value is not None:
         # A configured literal overrides domain- and expression-based values.
         return F.rpad(F.lit(field.fixed_value), field.length, " ")
     if field.domain_expr == "EMPTY":
         return F.lit(" " * field.length)
-    if field.field_name == "tipo_registro":
-        return F.lit(field.record_type)
-    if field.field_name in {"codigo_entidad", "entidad_declarante"}:
-        return F.rpad(F.lit(entity), field.length, " ")
-    if (
-        field.field_name == "codigo_operacion"
-        and operation_index is not None
-        and field.domain_expr
-    ):
-        # Operation codes are ordinals, not random values: start at 1 and keep
-        # the same sequence for every run, independent of the generation seed.
-        value = expression_domain_value(
-            field.domain_expr,
-            operation_index + F.lit(1),
-        )
-        return F.rpad(value, field.length, " ")
-    if field.field_name.startswith("reservado"):
-        return F.lit(" " * field.length)
-
     random_index = F.xxhash64(
         F.col("id"),
         F.lit(seed),
@@ -442,11 +430,11 @@ def _field_expression(
         )
         return F.rpad(value, field.length, " ")
     if field.domain_expr:
-        if field.field_name == "codigo_titular_riesgo":
-            holder_index = operation_index if operation_index is not None else F.col("id")
+        if field.sequence_start is not None:
+            sequence_index = operation_index if operation_index is not None else F.col("id")
             value = expression_domain_value(
                 field.domain_expr,
-                holder_index + F.lit(1),
+                sequence_index + F.lit(field.sequence_start),
                 seed=0,
             )
             return F.rpad(value, field.length, " ")

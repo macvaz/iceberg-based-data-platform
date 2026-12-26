@@ -345,14 +345,36 @@ def file_fields_from_yaml(
             if value_from is not None and value_from not in {
                 "file_date",
                 "file_year_month",
+                "record_type",
+                "entity",
             }:
                 raise ValueError(
-                    "File field value_from must be 'file_date' or 'file_year_month'"
+                    "File field value_from must be 'file_date', "
+                    "'file_year_month', 'record_type', or 'entity'"
                 )
             if value_from is not None and "fixed_value" in field:
                 raise ValueError(
                     "File field cannot define both value_from and fixed_value"
                 )
+            sequence_start = field.get("sequence_start")
+            if sequence_start is not None:
+                if (
+                    isinstance(sequence_start, bool)
+                    or not isinstance(sequence_start, int)
+                    or sequence_start < 0
+                ):
+                    raise ValueError(
+                        "File field sequence_start must be a non-negative integer"
+                    )
+                if not field.get("domain_expr") or field["domain_expr"] == "EMPTY":
+                    raise ValueError(
+                        "File field sequence_start requires a non-empty domain_expr"
+                    )
+                if value_from is not None or "fixed_value" in field or domain_name:
+                    raise ValueError(
+                        "File field sequence_start cannot be combined with "
+                        "value_from, fixed_value, or domain"
+                    )
             domain: tuple[DomainValue, ...] = ()
             if domain_name:
                 try:
