@@ -123,7 +123,7 @@ def generate_dataframe(
         ).cast("long")
         groups = groups.withColumn("_group_size", group_size).withColumn(
             "_row_in_group",
-            F.explode(F.sequence(F.lit(0), F.col("_group_size") - 1)),
+            F.explode(F.sequence(F.lit(1), F.col("_group_size"))),
         )
         base = groups
     elif row_count:

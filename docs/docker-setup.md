@@ -211,7 +211,7 @@ the filename convention declared by `declarations.parquet`:
 
 ```bash
 uv run --package jobs jobs generate-fixed-width \
-  --entity 1234 --module I --date 20261224 --records 500 --seed 7
+  --entity 1234 --module I --date 20261224 --records 500
 ```
 
 The command publishes the generated data as

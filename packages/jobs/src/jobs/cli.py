@@ -87,7 +87,6 @@ def _parser() -> argparse.ArgumentParser:
     generate.add_argument(
         "--mode", choices=("append", "overwrite", "create"), default="append"
     )
-    generate.add_argument("--seed", type=int)
     generate.add_argument(
         "--fproceso",
         type=int,
@@ -142,8 +141,6 @@ def _parser() -> argparse.ArgumentParser:
             "for each record type."
         ),
     )
-    fixed_width.add_argument("--seed", type=int)
-
     ingest = commands.add_parser(
         "ingest",
         help="Ingest a declarations Parquet dataset into raw tables.",
@@ -211,7 +208,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     merge.add_argument("table_name", help="Name of a registered table definition.")
     merge.add_argument("--namespace", default="modeled")
-    merge.add_argument("--seed", type=int)
     merge.add_argument(
         "--fproceso",
         type=int,
@@ -392,7 +388,6 @@ def _run_command(args: argparse.Namespace) -> int:
             submission=args.submission,
             risk_records=args.records,
             wrong_records=args.wrong_records,
-            seed=args.seed,
         )
         print(f"Wrote fixed-width records to {destination}")
     elif args.command == "create-table":
@@ -406,7 +401,6 @@ def _run_command(args: argparse.Namespace) -> int:
         generate_and_merge(
             args.table_name,
             namespace=args.namespace,
-            seed=args.seed,
             fproceso=args.fproceso,
         )
         print(f"Merged 1,000 generated rows into {args.namespace}.{args.table_name}")
@@ -416,7 +410,6 @@ def _run_command(args: argparse.Namespace) -> int:
             row_count=args.row_count,
             namespace=args.namespace,
             mode=args.mode,
-            seed=args.seed,
             fproceso=args.fproceso,
         )
         print(

@@ -275,8 +275,6 @@ class EtlCliTests(unittest.TestCase):
                 "250",
                 "--mode",
                 "overwrite",
-                "--seed",
-                "7",
                 "--fproceso",
                 "202603",
             ]
@@ -287,7 +285,6 @@ class EtlCliTests(unittest.TestCase):
             row_count=250,
             namespace="modeled",
             mode="overwrite",
-            seed=7,
             fproceso=202603,
         )
 
@@ -315,8 +312,6 @@ class EtlCliTests(unittest.TestCase):
                 "10",
                 "--wrong-records",
                 "3",
-                "--seed",
-                "7",
             ]
         )
 
@@ -329,7 +324,6 @@ class EtlCliTests(unittest.TestCase):
             submission=7,
             risk_records=10,
             wrong_records=3,
-            seed=7,
         )
 
     @patch("jobs.cli.prepare_declarations")
@@ -610,13 +604,12 @@ class EtlCliTests(unittest.TestCase):
 
     @patch("jobs.cli.generate_and_merge")
     def test_merge_generates_rows_with_default_fproceso(self, generate_and_merge):
-        result = main(["merge", "operaciones_titular", "--seed", "7"])
+        result = main(["merge", "operaciones_titular"])
 
         self.assertEqual(result, 0)
         generate_and_merge.assert_called_once_with(
             "operaciones_titular",
             namespace="modeled",
-            seed=7,
             fproceso=None,
         )
 
@@ -637,9 +630,27 @@ class EtlCliTests(unittest.TestCase):
         generate_and_merge.assert_called_once_with(
             "operaciones_titular",
             namespace="analytics",
-            seed=None,
             fproceso=202604,
         )
+
+    def test_generation_commands_do_not_accept_seed(self):
+        for command in (
+            ["generate-data", "operaciones_titular", "--row-count", "1"],
+            [
+                "generate-fixed-width",
+                "--entity",
+                "1234",
+                "--module",
+                "I",
+                "--date",
+                "20261224",
+                "--records",
+                "1",
+            ],
+            ["merge", "operaciones_titular"],
+        ):
+            with self.subTest(command=command), self.assertRaises(SystemExit):
+                main([*command, "--seed", "7"])
 
 
 if __name__ == "__main__":

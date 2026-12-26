@@ -351,7 +351,12 @@ def _field_expression(
         and operation_index is not None
         and field.domain_expr
     ):
-        value = expression_domain_value(field.domain_expr, operation_index, seed)
+        # Operation codes are ordinals, not random values: start at 1 and keep
+        # the same sequence for every run, independent of the generation seed.
+        value = expression_domain_value(
+            field.domain_expr,
+            operation_index + F.lit(1),
+        )
         return F.rpad(value, field.length, " ")
     if field.field_name.startswith("reservado"):
         return F.lit(" " * field.length)

@@ -122,7 +122,9 @@ def expression_domain_capacity(expression: str) -> int:
     return capacity
 
 
-def expression_domain_value(expression: str, index: Any, seed: int | None) -> Any:
+def expression_domain_value(
+    expression: str, index: Any, seed: int | None = None
+) -> Any:
     """Build a Spark expression mapping an index to a unique N/L pattern value."""
     from pyspark.sql import functions as F
 

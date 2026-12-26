@@ -256,6 +256,10 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         for code in codes_by_type["DI001"]:
             with self.subTest(operation_code=code):
                 self.assertRegex(code.strip(), regex)
+        self.assertEqual(
+            codes_by_type["DI001"],
+            ["OP" + "0" * 57 + str(index) for index in range(1, 4)],
+        )
         self.assertEqual(codes_by_type["DI002"], codes_by_type["DI001"])
         self.assertEqual(codes_by_type["DI003"], codes_by_type["DI002"])
 
