@@ -221,23 +221,26 @@ The high-level data flows are the following:
         ReportFiles["reports/ <br/><br/> parquet"]
     end
 
-    Prepare(("1. Declaration<br/>  ETL"))
-    Ingest(("2. Ingestion<br/> ETL"))
+    subgraph CollectionIngestion["MODULE-BASED ETLs"]
+        Collect(("1. Collection<br/>ETL"))
+        Ingest(("2. Ingestion<br/>ETL"))
+    end
 
     subgraph Raw["RAW · Iceberg"]
-        DI["di001 <br />di002 <br /> di003"]
+        DI["- di001 <br /> - di002 <br /> - di003 <br/> - gtr21"]
     end
 
     Consolidate(("3. Consolidation <br>ETL"))
 
     subgraph Exposed["EXPOSED · Iceberg"]
-        Detailed["operaciones_<br/>titular"]
+        direction TB
+        Detailed["<div style='text-align: left'>- operaciones_<br/>titular<br/>- titulares</div>"]
     end
 
     ReportETL(("4. Reports<br/>ETL"))
 
-    Input -->|"source files"| Prepare
-    Prepare -->|"declarations"| Temp
+    Input -->|"source files"| Collect
+    Collect -->|"declarations"| Temp
     Temp -->|"valid declarations"| Ingest
     Ingest -->|"valid records"| DI
     Ingest -->|"output files"| Output
@@ -251,7 +254,7 @@ The high-level data flows are the following:
 
 | ETL process | Description |
 |---|---|
-| 1. Declaration | Reads fixed-width source files, extracts declaration fields to Parquet, and flags wrong declarations. |
+| 1. Collection | Reads fixed-width source files, extracts declaration fields to Parquet, and flags wrong declarations. |
 | 2. Ingestion | Parses valid declarations, applies record-level checks, and writes valid records to the structured RAW Iceberg tables. |
 | 3. Consolidation | Validates coherence intra and inter modules. Combines RAW records into operations, then merges valid operations into the EXPOSED Iceberg table. |
 | 4. Reports | Reads holder-level operations from EXPOSED and writes detailed or aggregated holder reports as Parquet. |
@@ -562,7 +565,7 @@ The observed execution time of the different ETLs are:
 
 | ETL process | Execution time |
 |---|---:|
-| Declaration ETL | 2m 21.47s |
+| Collection ETL | 2m 21.47s |
 | Ingestion ETL | 2m 50.99s |
 | Consolidation ETL | 3m 18.52s |
 | Reports ETL `ESO12600332`, period `202609` | 0m 03.85s |
