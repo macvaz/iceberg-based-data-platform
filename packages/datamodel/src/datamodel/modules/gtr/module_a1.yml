@@ -9,16 +9,17 @@ fields:
   # Registro 00 — Cabecera de entidad (700 posiciones)
   - {record: '00', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2, value_from: record_type}
   - {record: '00', number: '2.1', name: fecha_referencia, format: '9(08)', start: 3, length: 8, value_from: file_date}
-  - {record: '00', number: '2.2', name: numero_referencia, format: '9(02)', start: 11, length: 2}
-  - {record: '00', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6, value_from: entity}
-  - {record: '00', number: '4', name: nombre_entidad_declarante, format: 'X(60)', start: 19, length: 60}
-  - {record: '00', number: '5', name: reservado, format: 'X(622)', start: 79, length: 622, domain_expr: EMPTY}
+  - {record: '00', number: '2.2', name: numero_referencia, format: '9(02)', start: 11, length: 2, domain_expr: EMPTY}
+  - {record: '00', number: '3', name: entidad_declarante, format: 'X(04)', start: 13, length: 4, value_from: entity}
+  - {record: '00', number: '4', name: reservado_entidad, format: 'X(03)', start: 17, length: 3, domain_expr: EMPTY}
+  - {record: '00', number: '5', name: nombre_entidad_declarante, format: 'X(60)', start: 20, length: 60}
+  - {record: '00', number: '6', name: reservado, format: 'X(621)', start: 80, length: 621, domain_expr: EMPTY}
 
   # Registro 21 — Alta de persona (700 posiciones)
   - {record: '21', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2, value_from: record_type}
-  - {record: '21', number: '2', name: referencia_envio, format: 'X(10)', start: 3, length: 10}
-  - {record: '21', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6, value_from: entity}
-  - {record: '21', number: '4', name: reservado_4, format: 'X(01)', start: 19, length: 1, domain_expr: EMPTY}
+  - {record: '21', number: '2', name: referencia_envio, format: 'X(10)', start: 3, length: 10, value_from: file_date}
+  - {record: '21', number: '3', name: entidad_declarante, format: 'X(04)', start: 13, length: 4, value_from: entity}
+  - {record: '21', number: '4', name: reservado_4, format: 'X(03)', start: 17, length: 3, domain_expr: EMPTY}
   - {record: '21', number: '5', name: fecha_proceso, format: 'X(06)', start: 20, length: 6, value_from: file_year_month}
   - {record: '21', number: '6', name: reservado_6, format: 'X(01)', start: 26, length: 1, domain_expr: EMPTY}
   - {record: '21', number: '7', name: codigo_persona_cip, format: 'X(11)', start: 27, length: 11, domain_expr: TITULAR_EXPR, sequence_start: 1}
@@ -100,6 +101,6 @@ fields:
   # Registro 80 — Finalización de declaración (700 posiciones)
   - {record: '80', number: '1', name: tipo_registro, format: '9(02)', start: 1, length: 2, value_from: record_type}
   - {record: '80', number: '2', name: reservado_2, format: 'X(10)', start: 3, length: 10, domain_expr: EMPTY}
-  - {record: '80', number: '3', name: entidad_declarante, format: 'X(06)', start: 13, length: 6, value_from: entity}
-  - {record: '80', number: '4', name: reservado_4, format: 'X(06)', start: 19, length: 6, domain_expr: EMPTY}
+  - {record: '80', number: '3', name: entidad_declarante, format: 'X(04)', start: 13, length: 4, value_from: entity}
+  - {record: '80', number: '4', name: reservado_4, format: 'X(08)', start: 17, length: 8, domain_expr: EMPTY}
   - {record: '80', number: '5', name: resto, format: 'X(676)', start: 25, length: 676}

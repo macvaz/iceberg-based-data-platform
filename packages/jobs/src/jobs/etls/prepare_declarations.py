@@ -49,9 +49,18 @@ def prepare_declarations(
     lines = lines.filter(
         F.regexp_extract("__source_path", java_pattern, date_capture) == file_date
     )
+    module_capture = source_pattern.groupindex["module"]
+    module_code = module_definition.name.rsplit("_", 1)[-1].upper()
+    lines = lines.filter(
+        F.upper(
+            F.regexp_extract("__source_path", java_pattern, module_capture)
+        )
+        == module_code
+    )
     if lines.limit(1).count() == 0:
         raise FileNotFoundError(
-            f"No source files match {definition.name!r} under {source}"
+            f"No source files match module {module_code!r} for "
+            f"{definition.name!r} under {source}"
         )
     lines = _add_source_line_numbers(lines)
     if output_path is None:

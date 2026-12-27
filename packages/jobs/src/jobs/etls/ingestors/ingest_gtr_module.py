@@ -11,6 +11,7 @@ from pyspark.sql import functions as F
 
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.catalog.spark_session import create_spark_connect_session
+from jobs.validations.engine.gtr_record_level import full_record, split_gtr_record_level
 
 _DECLARATION_KEYS = ("presentadora", "modulo", "fecha_envio", "envio")
 _RECORD_TYPE_LENGTH = 2
@@ -26,7 +27,7 @@ def ingest_module(
     catalog: SparkCatalog | None = None,
     file_date: str | None = None,
 ) -> dict[str, int]:
-    """Parse GTR details from declarations Parquet and write raw rows."""
+    """Validate and parse GTR details, without module-level/L2/L3 filtering."""
     del file_date  # Prepared declaration paths are already date-scoped.
     paths = [source] if isinstance(source, str) else list(source)
     if not paths:
@@ -36,7 +37,14 @@ def ingest_module(
     catalog = catalog or SparkCatalog(spark)
     declarations = spark.read.parquet(*(_spark_read_path(path) for path in paths))
 
-    required = {*_DECLARATION_KEYS, "orden_linea", "tipo_registro", "registro"}
+    required = {
+        *_DECLARATION_KEYS,
+        "orden_linea",
+        "tipo_registro",
+        "referencia_envio",
+        "entidad_declarante",
+        "registro",
+    }
     missing = required.difference(declarations.columns)
     if missing:
         raise ValueError(
@@ -53,7 +61,7 @@ def ingest_module(
             for field in module_definition.fields
             if field.record_type == record_type
         )
-        parsed = _parse_records(
+        valid, _invalid = split_gtr_record_level(
             declarations.where(
                 F.substring(F.col("tipo_registro"), 1, _RECORD_TYPE_LENGTH)
                 == record_type
@@ -61,6 +69,7 @@ def ingest_module(
             detail_fields,
             record_type,
         )
+        parsed = _parse_records(valid, detail_fields, record_type)
         output = _cast_to_table_schema(parsed, table_definition)
         counts[record_type] = output.count()
         catalog.write(table_name, namespace, output, mode=mode)
@@ -72,26 +81,22 @@ def _parse_records(
     fields: Sequence[object],
     record_type: str,
 ) -> DataFrame:
-    """Extract fields by their positions in the complete fixed-width record."""
-    full_record = F.concat(F.col("tipo_registro"), F.col("registro"))
-    expressions = [
-        F.col(key) for key in _DECLARATION_KEYS
-    ] + [F.lit(record_type).alias("tipo_registro")]
+    """Extract fields by position from the reassembled fixed-width record."""
+    record = full_record()
+    expressions = [F.col(key) for key in _DECLARATION_KEYS] + [
+        F.lit(record_type).alias("tipo_registro")
+    ]
     for field in fields:
         if field.field_name == "tipo_registro":
             continue
-        raw = F.trim(
-            F.substring(full_record, field.start_position, field.length)
-        )
+        raw = F.trim(F.substring(record, field.start_position, field.length))
         value = F.when(raw == "", F.lit(None)).otherwise(raw)
         if field.fixed_value is not None:
             value = F.coalesce(value, F.lit(field.fixed_value))
         if field.field_format.startswith("9("):
             value = value.cast("long")
         output_name = (
-            "fproceso"
-            if field.field_name == "fecha_proceso"
-            else field.field_name
+            "fproceso" if field.field_name == "fecha_proceso" else field.field_name
         )
         expressions.append(value.alias(output_name))
     return dataframe.select(*expressions)

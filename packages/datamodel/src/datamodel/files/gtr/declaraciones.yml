@@ -10,7 +10,5 @@ file:
     orden_linea: {source: line_number}
     tipo_registro: {source: line, format: '9(02)', start: 1, length: 2}
     referencia_envio: {source: line, format: 'X(10)', start: 3, length: 10}
-    entidad_declarante: {source: line, format: 'X(06)', start: 13, length: 6}
-    fecha_proceso: {source: line, format: 'X(06)', start: 20, length: 6}
-    codigo_persona_cip: {source: line, format: 'X(11)', start: 27, length: 11, domain_expr: TITULAR_EXPR}
-    registro: {source: line, start: 39, length: 663}
+    entidad_declarante: {source: line, format: 'X(04)', start: 13, length: 4}
+    registro: {source: line, start: 17, length: 684}

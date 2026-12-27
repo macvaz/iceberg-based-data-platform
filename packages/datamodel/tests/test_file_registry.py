@@ -80,7 +80,7 @@ class FileRegistryTests(unittest.TestCase):
             ],
         )
 
-    def test_loads_gtr_declarations_with_requested_record_fields(self):
+    def test_loads_gtr_declarations_with_common_record_fields(self):
         definition = get_file_definition("gtr", "declaraciones.parquet")
 
         self.assertEqual(definition.application, "gtr")
@@ -95,8 +95,6 @@ class FileRegistryTests(unittest.TestCase):
                 "tipo_registro",
                 "referencia_envio",
                 "entidad_declarante",
-                "fecha_proceso",
-                "codigo_persona_cip",
                 "registro",
             ],
         )
@@ -108,19 +106,9 @@ class FileRegistryTests(unittest.TestCase):
             [
                 ("tipo_registro", "9(02)", 1, 2),
                 ("referencia_envio", "X(10)", 3, 10),
-                ("entidad_declarante", "X(06)", 13, 6),
-                ("fecha_proceso", "X(06)", 20, 6),
-                ("codigo_persona_cip", "X(11)", 27, 11),
-                ("registro", None, 39, 663),
+                ("entidad_declarante", "X(04)", 13, 4),
+                ("registro", None, 17, 684),
             ],
-        )
-        self.assertEqual(
-            next(
-                field.domain_expr
-                for field in definition.fields
-                if field.name == "codigo_persona_cip"
-            ),
-            "TITULAR_EXPR",
         )
         self.assertEqual(
             [item.name for item in list_file_definitions("gtr")],

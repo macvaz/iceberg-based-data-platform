@@ -141,7 +141,7 @@ class LoadFilesTests(unittest.TestCase):
             )
             self.assertFalse((root / "declarationes_validas.parquet").exists())
 
-    def test_checks_record_order_across_modules(self):
+    def test_collects_only_the_selected_module_from_mixed_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self._write_source(
@@ -181,18 +181,26 @@ class LoadFilesTests(unittest.TestCase):
             ).collect()
             self.assertEqual(
                 {(row.entity, row.module) for row in invalid_rows},
-                {("0049", "I"), ("0101", "A1")},
+                {("0049", "I")},
+            )
+            rows = self.spark.read.parquet(
+                str(root / "declaraciones.parquet")
+            ).collect()
+            self.assertEqual({row.modulo for row in rows}, {"I"})
+            self.assertEqual(
+                {row.presentadora for row in rows},
+                {"0049"},
             )
 
     def test_prepares_gtr_declarations_with_gtr_schema_and_staging_layout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            payload = "R" * 699
+            payload = "R" * 684
             self._write_source(
                 root,
                 "20261224",
                 "E0100-MODULEa1-S1.txt",
-                ["21" + payload],
+                ["21" + " " * 14 + payload],
             )
             output_path = str(root / "gtr-declarations.parquet")
 
@@ -217,13 +225,45 @@ class LoadFilesTests(unittest.TestCase):
             self.assertEqual(
                 [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
                  for row in rows],
-                [("0100", "A1", "21", payload[36:])],
+                [("0100", "A1", "21", payload)],
             )
             self.assertEqual(
                 self.spark.read.parquet(
                     str(root / "declaraciones_invalidas.parquet")
                 ).collect(),
                 [],
+            )
+
+    def test_gtr_collection_ignores_other_module_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write_source(
+                root,
+                "20261224",
+                "E0100-MODULEa1-S1.txt",
+                ["21" + " " * 14 + "A" * 684],
+            )
+            self._write_source(
+                root,
+                "20261224",
+                "E0101-MODULEi-S2.txt",
+                ["DI001" + "I" * 495],
+            )
+            output_path = str(root / "gtr-declarations.parquet")
+
+            prepare_declarations(
+                str(root / "*" / "*.txt"),
+                module_definition=GTR_MODULE_DEFINITION,
+                file_date="20261224",
+                output_path=output_path,
+                spark=self.spark,
+            )
+
+            rows = self.spark.read.parquet(output_path).collect()
+            self.assertEqual(
+                [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
+                 for row in rows],
+                [("0100", "A1", "21", "A" * 684)],
             )
 
     def test_gtr_default_output_uses_application_and_module_staging_directories(self):

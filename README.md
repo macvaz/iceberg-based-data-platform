@@ -494,10 +494,12 @@ bin/generate-data.sh <module_id> <number_of_files> <valid_records> <wrong_record
 
 # Collect declarations and convert to parquet
 # uv run --package jobs jobs collect --date 20260910 --module Modulo_I
+# uv run --package jobs jobs collect --date 20260910 --module Modulo_A1
 uv run --package jobs jobs collect --date <YYYYMMDD> --module <MODULE>
 
 # Raw ingestion & record-level validation
 # uv run --package jobs jobs ingest --date 20260910 --module Modulo_I
+# uv run --package jobs jobs ingest --date 20260910 --module Modulo_A1
 uv run --package jobs jobs ingest --date <YYYYMMDD> --module <MODULE>
 
 # Consolidates operations in raw into exposed.operaciones_titular

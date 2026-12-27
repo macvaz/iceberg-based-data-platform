@@ -34,6 +34,26 @@ dependency.
 
 ## Execute validations
 
+### GTR raw ingestion
+
+GTR A1 ingestion applies its own field-level checks before parsing and appending
+to `raw.gtr21`; CRG formulas are not applied to GTR. The checks cover the original
+700-character record length, numeric-only fields, space-filled reserved fields,
+mandatory common fields, person-code/process syntax, and configured finite code
+domains (including mandatory `domicilio_informado` in `S`/`N`). Invalid source rows
+are excluded before numeric casts or configured defaults can hide malformed data.
+Blank-to-NULL parsing is unchanged.
+
+These checks are **not full BdE acceptance validation**. Dynamic `domain_ref`
+membership (ISO countries and CNAE), cross-field semantic controls, external BdE
+registers and cross-record/module controls are not evaluated by this path.
+In particular, no Level 2/3 validation results filter the raw load.
+`split_gtr_record_level` returns rejected source rows with
+`validaciones_incumplidas` for diagnostics; ingestion returns the written count
+per record type, just like the CRG adapter.
+
+### Module-level execution
+
 The `validate-modules` command evaluates the built-in module-level formula CSV
 against its referenced Spark/Iceberg tables and replaces
 the Parquet dataset at
