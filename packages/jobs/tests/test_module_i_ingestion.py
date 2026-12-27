@@ -1,9 +1,11 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from datamodel.modules.registry import get_module_definition
+from datamodel.tables.registry import get_table_definition
 from jobs.catalog.catalog_management import SparkCatalog
 from jobs.etls.ingestors.ingest_crg_module import _spark_read_path, ingest_module
 from pyspark.sql import SparkSession
@@ -191,6 +193,41 @@ class ModuleIIngestionTests(unittest.TestCase):
                 ["di001", "di002", "di003"],
             )
             self.assertTrue(all(call.args[2].count() == 1 for call in write.call_args_list))
+
+    def test_writes_to_raw_tables_declared_in_module_metadata(self):
+        mapping = {
+            "DI001": "custom_operations",
+            "DI002": "custom_direct_holders",
+            "DI003": "custom_indirect_holders",
+        }
+        module = replace(MODULE_I_DEFINITION, raw_tables=mapping)
+        definitions = {
+            mapping[record_type]: get_table_definition(original_table)
+            for record_type, original_table in MODULE_I_DEFINITION.raw_tables.items()
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            source = self._write_declarations(directory)
+            catalog = SparkCatalog(self.spark)
+            with (
+                patch(
+                    "jobs.etls.ingestors.ingest_crg_module.get_table_definition",
+                    side_effect=definitions.__getitem__,
+                ) as get_definition,
+                patch.object(catalog, "write") as write,
+            ):
+                counts = ingest_module(
+                    source, module, spark=self.spark, catalog=catalog
+                )
+
+            self.assertEqual(counts, {"DI001": 1, "DI002": 1, "DI003": 1})
+            self.assertEqual(
+                [call.args[0] for call in get_definition.call_args_list],
+                list(mapping.values()),
+            )
+            self.assertEqual(
+                [call.args[:2] for call in write.call_args_list],
+                [(table, "raw") for table in mapping.values()],
+            )
 
     def test_rejects_parquet_missing_required_columns(self):
         with tempfile.TemporaryDirectory() as directory:

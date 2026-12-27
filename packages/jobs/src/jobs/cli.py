@@ -36,7 +36,6 @@ from jobs.etls.prepare_declarations import (
 from jobs.etls.reports import generate_report
 from jobs.staging import application_staging_directory
 from jobs.timing import report_execution_time
-
 from jobs.validations.engine.validation import submit as submit_validation
 
 MODULE_VALIDATION_FORMULAS = (
@@ -143,7 +142,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     ingest = commands.add_parser(
         "ingest",
-        help="Ingest a declarations Parquet dataset into raw tables.",
+        help="Replace only the selected module's raw tables from declarations Parquet.",
     )
     ingest.add_argument(
         "source",
@@ -330,9 +329,8 @@ def _run_command(args: argparse.Namespace) -> int:
             invalid_source = write_invalid_declarations(source)
             print(f"Wrote invalid declarations to {invalid_source}")
         catalog = SparkCatalog()
-        for namespace, definition in _table_definitions_by_namespace():
-            if namespace == "raw":
-                catalog.delete_table_rows(definition.name, namespace)
+        for table_name in dict.fromkeys(module_definition.raw_tables.values()):
+            catalog.delete_table_rows(table_name, "raw")
         try:
             counts = ingest(
                 source,

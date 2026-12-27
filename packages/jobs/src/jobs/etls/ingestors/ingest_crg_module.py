@@ -65,7 +65,7 @@ def ingest_module(
     formulas = load_formulas(_FORMULAS_PATH)
     counts: dict[str, int] = {}
     for record_type in module_definition.detail_record_types:
-        table_name = record_type.lower()
+        table_name = module_definition.raw_tables[record_type]
         table_definition = get_table_definition(table_name)
         detail_fields = tuple(
             field

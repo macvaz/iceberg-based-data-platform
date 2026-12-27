@@ -1,5 +1,6 @@
 """Registry of fixed-width file modules provided by this package."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any
@@ -9,6 +10,7 @@ from commons.datamodel.definitions import FileField
 from commons.datamodel.tables_from_yaml import file_fields_from_yaml
 
 from datamodel.domains import DOMAIN_EXPRESSIONS, DOMAIN_OPTIONS
+from datamodel.tables.registry import list_table_definitions_by_namespace
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +23,7 @@ class ModuleDefinition:
     fields: tuple[FileField, ...]
     header_record_type: str
     detail_record_types: tuple[str, ...]
+    raw_tables: Mapping[str, str]
     trailer_record_type: str
     record_order: tuple[str, ...]
 
@@ -35,6 +38,34 @@ def _string_tuple(value: Any, name: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value:
         raise ValueError(f"Module metadata {name!r} must be a non-empty list")
     return tuple(_string(item, name) for item in value)
+
+
+def _raw_tables(value: Any, detail_record_types: tuple[str, ...]) -> dict[str, str]:
+    """Require an explicit registered raw target for every detail record type."""
+    if not isinstance(value, dict) or not value:
+        raise ValueError("Module metadata 'raw_tables' must be a non-empty mapping")
+    tables = {
+        _string(record_type, "raw_tables record type"): _string(
+            table_name, "raw_tables table name"
+        )
+        for record_type, table_name in value.items()
+    }
+    if set(tables) != set(detail_record_types):
+        raise ValueError(
+            "Module metadata 'raw_tables' must map exactly the detail_record_types"
+        )
+    registered = {
+        definition.name
+        for namespace, definition in list_table_definitions_by_namespace()
+        if namespace == "raw"
+    }
+    unknown = set(tables.values()) - registered
+    if unknown:
+        raise ValueError(
+            "Module metadata 'raw_tables' references unregistered raw tables: "
+            + ", ".join(sorted(unknown))
+        )
+    return tables
 
 
 def _load_module(resource: Any) -> ModuleDefinition:
@@ -56,6 +87,9 @@ def _load_module(resource: Any) -> ModuleDefinition:
             domain_options=DOMAIN_OPTIONS,
             domain_exprs=DOMAIN_EXPRESSIONS,
         )
+        detail_record_types = _string_tuple(
+            metadata["detail_record_types"], "detail_record_types"
+        )
         return ModuleDefinition(
             name=name,
             display_name=_string(metadata["name"], "name"),
@@ -64,9 +98,8 @@ def _load_module(resource: Any) -> ModuleDefinition:
             header_record_type=_string(
                 metadata["header_record_type"], "header_record_type"
             ),
-            detail_record_types=_string_tuple(
-                metadata["detail_record_types"], "detail_record_types"
-            ),
+            detail_record_types=detail_record_types,
+            raw_tables=_raw_tables(metadata["raw_tables"], detail_record_types),
             trailer_record_type=_string(
                 metadata["trailer_record_type"], "trailer_record_type"
             ),

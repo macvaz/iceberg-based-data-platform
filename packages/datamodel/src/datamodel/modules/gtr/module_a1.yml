@@ -3,6 +3,8 @@ module:
   name: Modulo_A1
   header_record_type: '00'
   detail_record_types: ['21']
+  raw_tables:
+    '21': gtr21
   trailer_record_type: '80'
   record_order: ['00', '21', '80']
 fields:

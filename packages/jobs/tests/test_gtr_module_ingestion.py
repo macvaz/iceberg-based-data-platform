@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -214,6 +215,28 @@ class GtrModuleIngestionTests(unittest.TestCase):
         self.assertIn("GTR21_RESERVED_reservado_4", violations[3])
         self.assertIn("GTR21_REQUIRED_sector_institucional", violations[4])
         self.assertIn("GTR21_LENGTH", violations[5])
+
+    def test_writes_to_raw_table_declared_in_module_metadata(self):
+        module = replace(GTR_MODULE_DEFINITION, raw_tables={"21": "custom_people"})
+        with tempfile.TemporaryDirectory() as directory:
+            source = str(Path(directory) / "declaraciones.parquet")
+            self.spark.createDataFrame([self._declaration_record("21")]).write.parquet(
+                source
+            )
+            catalog = SparkCatalog(self.spark)
+            with (
+                patch(
+                    "jobs.etls.ingestors.ingest_gtr_module.get_table_definition",
+                    return_value=get_table_definition("gtr21"),
+                ) as get_definition,
+                patch.object(catalog, "write") as write,
+            ):
+                counts = ingest(source, module, spark=self.spark, catalog=catalog)
+
+            self.assertEqual(counts, {"21": 1})
+            get_definition.assert_called_once_with("custom_people")
+            write.assert_called_once()
+            self.assertEqual(write.call_args.args[:2], ("custom_people", "raw"))
 
 
 if __name__ == "__main__":

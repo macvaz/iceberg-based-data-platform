@@ -1,5 +1,6 @@
 import unittest
 from contextlib import redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -8,8 +9,8 @@ from datamodel.tables.registry import get_table_definition
 from jobs.cli import (
     MODULE_VALIDATION_FORMULAS,
     _table_definitions_by_namespace,
-    consolidate_risk_main,
     collect_main,
+    consolidate_risk_main,
     drop_tables_main,
     main,
     prepare_declarations_main,
@@ -471,7 +472,6 @@ class EtlCliTests(unittest.TestCase):
                 ("di001", "raw"),
                 ("di002", "raw"),
                 ("di003", "raw"),
-                ("gtr21", "raw"),
             ],
         )
         self.assertEqual(
@@ -480,11 +480,12 @@ class EtlCliTests(unittest.TestCase):
                 ("delete_rows", ("di001", "raw")),
                 ("delete_rows", ("di002", "raw")),
                 ("delete_rows", ("di003", "raw")),
-                ("delete_rows", ("gtr21", "raw")),
                 (
                     "ingest",
-                    "s3a://lakehouse/staging/temp/20261224/CRG/Modulo_I/"
-                    "declaraciones.parquet",
+                    (
+                        "s3a://lakehouse/staging/temp/20261224/CRG/Modulo_I/"
+                        "declaraciones.parquet"
+                    ),
                 ),
             ],
         )
@@ -495,7 +496,7 @@ class EtlCliTests(unittest.TestCase):
     def test_ingest_module_selects_application(
         self, write_invalid_declarations, ingest, catalog_type
     ):
-        ingest.return_value = {"DI001": 1}
+        ingest.return_value = {"21": 1}
 
         self.assertEqual(
             main(
@@ -522,6 +523,71 @@ class EtlCliTests(unittest.TestCase):
             mode="append",
             catalog=catalog_type.return_value,
             file_date="20261224",
+        )
+        catalog_type.return_value.delete_table_rows.assert_called_once_with("gtr21", "raw")
+
+    @patch("jobs.cli._table_definitions_by_namespace")
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli.ingest")
+    def test_ingest_explicit_source_only_clears_selected_module_raw_tables(
+        self, ingest, catalog_type, discover_definitions
+    ):
+        ingest.return_value = {}
+        unrelated_crg = Mock()
+        unrelated_crg.name = "di004"
+        unrelated_gtr = Mock()
+        unrelated_gtr.name = "gtr22"
+        discover_definitions.return_value = (
+            ("raw", get_table_definition("di001")),
+            ("raw", get_table_definition("di002")),
+            ("raw", get_table_definition("di003")),
+            ("raw", get_table_definition("gtr21")),
+            ("raw", unrelated_crg),
+            ("raw", unrelated_gtr),
+            ("curated", get_table_definition("di001")),
+            ("curated", get_table_definition("gtr21")),
+        )
+        for module, expected_tables in (
+            ("Modulo_I", ("di001", "di002", "di003")),
+            ("Modulo_A1", ("gtr21",)),
+        ):
+            with self.subTest(module=module):
+                catalog = catalog_type.return_value
+                catalog.reset_mock()
+                self.assertEqual(main(["ingest", "input/", "--module", module]), 0)
+                self.assertEqual(
+                    [call.args for call in catalog.delete_table_rows.call_args_list],
+                    [(table, "raw") for table in expected_tables],
+                )
+                catalog.truncate_table.assert_not_called()
+                catalog.drop_tables.assert_not_called()
+        discover_definitions.assert_not_called()
+
+    @patch("jobs.cli._module_definition_by_display_name")
+    @patch("jobs.cli.SparkCatalog")
+    @patch("jobs.cli.ingest")
+    def test_ingest_cleanup_uses_declared_raw_table_mapping(
+        self, ingest, catalog_type, get_module
+    ):
+        # Deliberately use a target that cannot be inferred from GTR/type 21.
+        module = replace(
+            get_module_definition("module_a1"), raw_tables={"21": "custom_people"}
+        )
+        get_module.return_value = module
+        ingest.return_value = {"21": 1}
+
+        self.assertEqual(main(["ingest", "input/", "--module", "Modulo_A1"]), 0)
+
+        catalog_type.return_value.delete_table_rows.assert_called_once_with(
+            "custom_people", "raw"
+        )
+        ingest.assert_called_once_with(
+            "input/",
+            module,
+            namespace="raw",
+            mode="append",
+            catalog=catalog_type.return_value,
+            file_date=None,
         )
 
     def test_ingest_requires_date_when_source_is_omitted(self):

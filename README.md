@@ -498,6 +498,7 @@ bin/generate-data.sh <module_id> <number_of_files> <valid_records> <wrong_record
 uv run --package jobs jobs collect --date <YYYYMMDD> --module <MODULE>
 
 # Raw ingestion & record-level validation
+# Empties only the selected module's raw tables; other modules are unchanged.
 # uv run --package jobs jobs ingest --date 20260910 --module Modulo_I
 # uv run --package jobs jobs ingest --date 20260910 --module Modulo_A1
 uv run --package jobs jobs ingest --date <YYYYMMDD> --module <MODULE>
@@ -509,6 +510,17 @@ uv run --package jobs consolidate --date <YYYYMMDD>
 # Write detailed or risk-dimension-aggregated holder reports to staging/reports/
 uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
+```
+
+Each module YAML declares `module.raw_tables`, mapping detail record types to
+registered raw table names. Both ingestion and its pre-load cleanup use this
+mapping, without inferring table names from the application or record type.
+For example, `packages/datamodel/src/datamodel/modules/gtr/module_a1.yml` declares:
+
+```yaml
+module:
+  raw_tables:
+    '21': gtr21
 ```
 
 ### 6.4 Query API endpoints
