@@ -108,6 +108,12 @@ can use `run_formulas(spark, path)` with an existing `SparkSession` to persist
 the batch results. `run_validation(spark, id, expression)` remains a lower-level
 single-rule evaluator that returns a Spark DataFrame for internal use and tests.
 
+Consolidation plugins can pass `module_id` to `run_formulas` to select only that
+module's `MODULE_ID` rows, `module` to use the selected module's staging directory,
+and `source_overrides` to evaluate the exact same DataFrames as the transformation.
+The `operaciones_titular` plugin uses these options so custom source namespaces
+and raw-table mappings apply to both validation and consolidation.
+
 Module I ingestion writes valid records to `raw`, copies rejected original lines
 to `staging/temp/entity/<entity>/module/<module>/record-level-validations/`.
 These record-level copies are text, not Parquet, and are separate from the
@@ -118,7 +124,9 @@ business keys.
 After ingestion and module validation, run
 `uv run --package jobs jobs consolidate --date <YYYYMMDD> --module Modulo_I`
 to populate validated operation/holder
-risk amounts. Consolidation runs the module-level validations, reads the
+risk amounts. The module YAML selects the `operaciones_titular` plugin and its
+default destination, `exposed.operaciones_titular`. The plugin runs Module I's
+module-level validations, reads the
 resulting validation-results dataset, and excludes any operation with an L2
 failure together with all of its holders. Validation rules guarantee the
 required operation/holder data for operations that pass; the only nullable

@@ -1,8 +1,10 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from datamodel.modules.registry import get_module_definition
 from jobs.validations.engine.validation import (
     _expression_column,
     _load_formula_rules,
@@ -20,6 +22,43 @@ from pyspark.sql.types import ArrayType, IntegerType, StringType
 
 
 class ValidationRunnerTests(unittest.TestCase):
+    def test_module_scoped_results_use_the_selected_module_not_application_default(
+        self,
+    ):
+        module = replace(
+            get_module_definition("module_i"), display_name="Modulo_Custom"
+        )
+        results = Mock()
+        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+            store_results(self.spark, results, "20260320", module=module)
+        results.write.mode.return_value.parquet.assert_called_once_with(
+            "s3a://test-bucket/staging/temp/20260320/CRG/Modulo_Custom/"
+            "validaciones_modulos.parquet"
+        )
+
+    def test_module_formula_filter_does_not_execute_other_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "formulas.csv"
+            path.write_text(
+                "VALIDATION_ID;MODULE_ID;EXPRESSION\n"
+                "R1;I;T(orders).amount >= 0\n"
+                "R2;A1;T(unrelated).amount >= 0\n",
+                encoding="utf-8",
+            )
+            with (
+                patch.object(self.spark, "table", return_value=self.dataframe) as table,
+                patch("jobs.validations.engine.validation.store_results"),
+            ):
+                run_formulas(self.spark, path, "20260320", module_id="I")
+            table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
+            with self.assertRaisesRegex(ValueError, "No validations configured"):
+                _load_formula_rules(path, module_id="missing")
+            path.write_text(
+                "VALIDATION_ID;EXPRESSION\nR1;T(orders).amount >= 0\n", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "requires MODULE_ID"):
+                _load_formula_rules(path, module_id="I")
+
     @patch("jobs.validations.engine.validation._create_spark_connect_session")
     def test_uses_configured_spark_connect_server(self, create_session):
         create_spark_session()
@@ -334,7 +373,9 @@ class ValidationRunnerTests(unittest.TestCase):
         self.assertIsNone(result)
         table.assert_called_once_with("`iceberg_catalog`.`raw`.`orders`")
         store_results.assert_called_once()
-        self.assertEqual(store_results.call_args.kwargs, {"application": "gtr"})
+        self.assertEqual(
+            store_results.call_args.kwargs, {"application": "gtr", "module": None}
+        )
         self.assertEqual(
             {
                 (row.fproceso, row.codigo_titular): row.validaciones_incumplidas

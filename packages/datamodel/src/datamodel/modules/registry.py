@@ -14,6 +14,22 @@ from datamodel.tables.registry import list_table_definitions_by_namespace
 
 
 @dataclass(frozen=True, slots=True)
+class ConsolidationTarget:
+    """A registered datamart and its default namespace."""
+
+    namespace: str
+    table: str
+
+
+@dataclass(frozen=True, slots=True)
+class ConsolidationDefinition:
+    """A consolidation plugin selected by a module."""
+
+    plugin: str
+    target: ConsolidationTarget
+
+
+@dataclass(frozen=True, slots=True)
 class ModuleDefinition:
     """A named fixed-width module schema and its record layout."""
 
@@ -26,6 +42,7 @@ class ModuleDefinition:
     raw_tables: Mapping[str, str]
     trailer_record_type: str
     record_order: tuple[str, ...]
+    consolidations: tuple[ConsolidationDefinition, ...] = ()
 
 
 def _string(value: Any, name: str) -> str:
@@ -68,6 +85,36 @@ def _raw_tables(value: Any, detail_record_types: tuple[str, ...]) -> dict[str, s
     return tables
 
 
+def _consolidations(value: Any) -> tuple[ConsolidationDefinition, ...]:
+    """Validate declarative destinations without depending on the jobs package."""
+    if not isinstance(value, list):
+        raise TypeError("Module metadata 'consolidations' must be a list")
+    registered = {
+        (namespace, definition.name)
+        for namespace, definition in list_table_definitions_by_namespace()
+    }
+    definitions = []
+    targets = set()
+    for entry in value:
+        if not isinstance(entry, dict) or not isinstance(entry.get("target"), dict):
+            raise TypeError("Each consolidation requires a plugin and target mapping")
+        plugin = _string(entry.get("plugin"), "consolidations.plugin")
+        target = ConsolidationTarget(
+            namespace=_string(
+                entry["target"].get("namespace"), "consolidations.target.namespace"
+            ),
+            table=_string(entry["target"].get("table"), "consolidations.target.table"),
+        )
+        key = (target.namespace, target.table)
+        if key not in registered:
+            raise ValueError(f"Unregistered consolidation target: {'.'.join(key)}")
+        if key in targets:
+            raise ValueError(f"Duplicate consolidation target: {'.'.join(key)}")
+        targets.add(key)
+        definitions.append(ConsolidationDefinition(plugin=plugin, target=target))
+    return tuple(definitions)
+
+
 def _load_module(resource: Any) -> ModuleDefinition:
     source = resource.read_text(encoding="utf-8")
     try:
@@ -104,6 +151,7 @@ def _load_module(resource: Any) -> ModuleDefinition:
                 metadata["trailer_record_type"], "trailer_record_type"
             ),
             record_order=_string_tuple(metadata["record_order"], "record_order"),
+            consolidations=_consolidations(metadata.get("consolidations", [])),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid module schema {resource}: {error}") from error
@@ -143,6 +191,8 @@ def list_module_definitions() -> tuple[ModuleDefinition, ...]:
 
 __all__ = (
     "MODULE_DEFINITIONS",
+    "ConsolidationDefinition",
+    "ConsolidationTarget",
     "ModuleDefinition",
     "get_module_definition",
     "list_module_definitions",

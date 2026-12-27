@@ -26,7 +26,9 @@ class _Relation:
     attribution: str
 
 
-def _load_formula_rules(formulas_csv: str | Path) -> list[_FormulaRule]:
+def _load_formula_rules(
+    formulas_csv: str | Path, *, module_id: str | None = None
+) -> list[_FormulaRule]:
     """Read formulas, including optional relation references."""
     path = Path(formulas_csv)
     with path.open(newline="", encoding="utf-8") as formulas_file:
@@ -38,12 +40,19 @@ def _load_formula_rules(formulas_csv: str | Path) -> list[_FormulaRule]:
             raise ValueError(
                 f"Formula CSV is missing required column(s): {', '.join(sorted(missing))}"
             )
+        if module_id is not None and "MODULE_ID" not in reader.fieldnames:
+            raise ValueError("Module-scoped formula CSV requires MODULE_ID")
         formula_rows = list(reader)
 
     if not formula_rows:
         raise ValueError(f"Formula CSV contains no validations: {path}")
     formulas = []
     for line_number, formula in enumerate(formula_rows, start=2):
+        if (
+            module_id is not None
+            and (formula.get("MODULE_ID") or "").strip() != module_id
+        ):
+            continue
         validation_id = (formula.get("VALIDATION_ID") or "").strip()
         expression = (formula.get("EXPRESSION") or "").strip()
         if not validation_id or not expression:
@@ -52,6 +61,8 @@ def _load_formula_rules(formulas_csv: str | Path) -> list[_FormulaRule]:
             )
         relation_id = (formula.get("RELATION_ID") or "").strip() or None
         formulas.append(_FormulaRule(validation_id, expression, relation_id))
+    if not formulas:
+        raise ValueError(f"No validations configured for module ID {module_id!r}")
     return formulas
 
 

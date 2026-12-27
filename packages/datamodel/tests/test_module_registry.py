@@ -4,10 +4,68 @@ from importlib.resources import files
 from pathlib import Path
 
 import yaml
-from datamodel.modules.registry import _load_module, get_module_definition
+from datamodel.modules.registry import (
+    ConsolidationDefinition,
+    ConsolidationTarget,
+    _load_module,
+    get_module_definition,
+)
 
 
 class ModuleRegistryTests(unittest.TestCase):
+    def test_module_i_declares_its_datamart_plugin(self):
+        self.assertEqual(
+            get_module_definition("module_i").consolidations,
+            (
+                ConsolidationDefinition(
+                    plugin="operaciones_titular",
+                    target=ConsolidationTarget("exposed", "operaciones_titular"),
+                ),
+            ),
+        )
+        self.assertEqual(get_module_definition("module_a1").consolidations, ())
+
+    def test_consolidation_metadata_is_validated(self):
+        valid = {
+            "plugin": "operaciones_titular",
+            "target": {"namespace": "exposed", "table": "operaciones_titular"},
+        }
+        for value in (
+            None,
+            {},
+            [None],
+            [{}],
+            [{**valid, "plugin": ""}],
+            [{**valid, "target": "exposed.operaciones_titular"}],
+            [{**valid, "target": {"namespace": "", "table": "operaciones_titular"}}],
+            [{**valid, "target": {"namespace": "raw", "table": "operaciones_titular"}}],
+            [{**valid, "target": {"namespace": "exposed", "table": "missing"}}],
+            [valid, valid],
+        ):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                data = self._module_yaml()
+                data["module"]["consolidations"] = value
+                resource = Path(directory) / "module_custom.yml"
+                resource.write_text(yaml.safe_dump(data), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    _load_module(resource)
+
+    def test_consolidations_are_loaded_from_yaml(self):
+        data = self._module_yaml()
+        data["module"]["consolidations"] = [
+            {
+                "plugin": "operaciones_titular",
+                "target": {"namespace": "exposed", "table": "operaciones_titular"},
+            }
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            resource = Path(directory) / "module_custom.yml"
+            resource.write_text(yaml.safe_dump(data), encoding="utf-8")
+            definition = _load_module(resource).consolidations[0]
+        self.assertEqual(definition.plugin, "operaciones_titular")
+        self.assertEqual(definition.target.namespace, "exposed")
+        self.assertEqual(definition.target.table, "operaciones_titular")
+
     @staticmethod
     def _module_yaml():
         resource = files("datamodel.modules").joinpath("gtr", "module_a1.yml")

@@ -1,6 +1,6 @@
 """Evaluate rule batches against Spark tables and shape violation results."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import reduce
 from operator import or_
 
@@ -25,10 +25,23 @@ from jobs.validations.engine.formulas import _FormulaRule, _Relation
 from jobs.validations.engine.parser import ColumnReference, parse_expression
 
 
+def _read_source(
+    spark: SparkSession,
+    schema: str,
+    table: str,
+    source_overrides: Mapping[tuple[str, str], DataFrame] | None,
+) -> DataFrame:
+    if source_overrides is not None and (schema, table) in source_overrides:
+        return source_overrides[(schema, table)]
+    return spark.table(_table_identifier(schema, table))
+
+
 def _run_rules(
     spark: SparkSession,
     formulas: Sequence[tuple[str, str] | _FormulaRule],
     relations: dict[str, _Relation] | None = None,
+    *,
+    source_overrides: Mapping[tuple[str, str], DataFrame] | None = None,
 ) -> DataFrame:
     """Evaluate rules together, sharing one table scan per source table."""
     rules_by_table: dict[tuple[str, str], list[tuple[str, Column]]] = {}
@@ -66,7 +79,7 @@ def _run_rules(
 
     failures = []
     for (schema, table), rules in rules_by_table.items():
-        dataframe = spark.table(_table_identifier(schema, table))
+        dataframe = _read_source(spark, schema, table, source_overrides)
         process_column = "fproceso" if "fproceso" in dataframe.columns else "proceso"
         holder_column = (
             "codigo_titular"
@@ -154,7 +167,9 @@ def _run_rules(
             violated_validations.alias("validaciones_incumplidas"),
         )
         for holder_table in ("di002", "di003"):
-            holder_dataframe = spark.table(_table_identifier(schema, holder_table))
+            holder_dataframe = _read_source(
+                spark, schema, holder_table, source_overrides
+            )
             holder_column = "codigo_titular_riesgo"
             holder_process_column = (
                 "fproceso" if "fproceso" in holder_dataframe.columns else "proceso"
@@ -201,7 +216,7 @@ def _run_rules(
         sources = {}
         next_column = 0
         for alias, (schema, table) in parsed.bindings:
-            source = spark.table(_table_identifier(schema, table))
+            source = _read_source(spark, schema, table, source_overrides)
             selections = []
             for source_column in source.columns:
                 internal_name = f"_validation_column_{next_column}"
@@ -222,7 +237,7 @@ def _run_rules(
             )
 
         owner_alias, (owner_schema, owner_table) = parsed.bindings[0]
-        owner_source = spark.table(_table_identifier(owner_schema, owner_table))
+        owner_source = _read_source(spark, owner_schema, owner_table, source_overrides)
         process_column = "fproceso" if "fproceso" in owner_source.columns else "proceso"
         holder_column = (
             "codigo_titular"
@@ -282,7 +297,9 @@ def _run_rules(
     for validation_id, expression, relation_id in relation_rules:
         relation = relations[relation_id]
         if relation_id not in relation_frames:
-            relation_frames[relation_id] = _build_relation_frame(spark, relation)
+            relation_frames[relation_id] = _build_relation_frame(
+                spark, relation, source_overrides=source_overrides
+            )
         joined, column_names, relation, owner_columns = relation_frames[relation_id]
         parsed = parse_expression(expression)
         references = list(
@@ -365,7 +382,10 @@ def _run_rules(
 
 
 def _build_relation_frame(
-    spark: SparkSession, relation: _Relation
+    spark: SparkSession,
+    relation: _Relation,
+    *,
+    source_overrides: Mapping[tuple[str, str], DataFrame] | None = None,
 ) -> tuple[DataFrame, dict[tuple[str, str], str], _Relation, dict[str, str]]:
     """Build one joined relation and resolve its columns to internal names."""
     column_names: dict[tuple[str, str], str] = {}
@@ -373,7 +393,7 @@ def _build_relation_frame(
     owner_columns: dict[str, str] = {}
     next_column = 0
     for alias, (schema, table) in relation.expression.bindings:
-        source = spark.table(_table_identifier(schema, table))
+        source = _read_source(spark, schema, table, source_overrides)
         selections = []
         for source_column in source.columns:
             internal_name = f"_relation_column_{next_column}"

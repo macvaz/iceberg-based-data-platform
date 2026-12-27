@@ -88,8 +88,8 @@ class EtlCliTests(unittest.TestCase):
             definition, "analytics"
         )
 
-    @patch("jobs.cli.consolidate_risk")
-    def test_consolidate_risk_passes_namespaces(self, consolidate):
+    @patch("jobs.cli.consolidate_module", return_value={})
+    def test_consolidate_module_passes_namespaces(self, consolidate):
         self.assertEqual(
             main(
                 [
@@ -108,9 +108,9 @@ class EtlCliTests(unittest.TestCase):
         )
         consolidate.assert_called_once_with(
             file_date="20260320",
+            module=get_module_definition("module_i"),
             source_namespace="staging.raw",
             target_namespace="analytics",
-            application="crg",
         )
 
     def test_consolidate_requires_a_valid_date(self):
@@ -125,15 +125,15 @@ class EtlCliTests(unittest.TestCase):
         for module_args in ([], ["--module", "unknown"]):
             with (
                 self.subTest(module_args=module_args),
-                patch("jobs.cli.consolidate_risk") as consolidate,
+                patch("jobs.cli.consolidate_module") as consolidate,
                 self.assertRaises(SystemExit) as raised,
             ):
                 main(["consolidate", "--date", "20260320", *module_args])
             self.assertEqual(raised.exception.code, 2)
             consolidate.assert_not_called()
 
-    @patch("jobs.cli.consolidate_risk")
-    def test_consolidate_module_selects_application(self, consolidate):
+    @patch("jobs.cli.consolidate_module", return_value={})
+    def test_consolidate_passes_the_selected_module(self, consolidate):
         with redirect_stderr(StringIO()) as errors:
             self.assertEqual(
                 main(["consolidate", "--date", "20260320", "--module", "Modulo_A1"]),
@@ -143,12 +143,12 @@ class EtlCliTests(unittest.TestCase):
         self.assertEqual(errors.getvalue(), "")
         consolidate.assert_called_once_with(
             file_date="20260320",
+            module=get_module_definition("module_a1"),
             source_namespace="raw",
-            target_namespace="exposed",
-            application="gtr",
+            target_namespace=None,
         )
 
-    @patch("jobs.cli.consolidate_risk")
+    @patch("jobs.cli.consolidate_module")
     def test_consolidate_rejects_application_that_does_not_match_module(self, consolidate):
         with self.assertRaisesRegex(ValueError, "belongs to application crg, not gtr"):
             main(
@@ -182,7 +182,7 @@ class EtlCliTests(unittest.TestCase):
             self.assertIs(definition, get_table_definition(definition.name))
 
     @patch("jobs.cli.load_env_file")
-    @patch("jobs.cli.consolidate_risk")
+    @patch("jobs.cli.consolidate_module", return_value={})
     def test_consolidation_uses_defaults_and_loads_environment(
         self, consolidate, load_environment
     ):
@@ -193,9 +193,9 @@ class EtlCliTests(unittest.TestCase):
         load_environment.assert_called_once_with()
         consolidate.assert_called_once_with(
             file_date="20260320",
+            module=get_module_definition("module_i"),
             source_namespace="raw",
-            target_namespace="exposed",
-            application="crg",
+            target_namespace=None,
         )
 
     @patch(
@@ -215,15 +215,42 @@ class EtlCliTests(unittest.TestCase):
             "analytics",
         ],
     )
-    @patch("jobs.cli.consolidate_risk")
+    @patch("jobs.cli.consolidate_module", return_value={})
     def test_consolidation_forwards_command_line_options(self, consolidate):
         self.assertEqual(main(), 0)
         consolidate.assert_called_once_with(
             file_date="20260320",
+            module=get_module_definition("module_a1"),
             source_namespace="staging.raw",
             target_namespace="analytics",
-            application="gtr",
         )
+
+    @patch(
+        "jobs.cli.consolidate_module",
+        return_value={
+            "analytics.operaciones_titular": Mock(),
+            "analytics.other": Mock(),
+        },
+    )
+    def test_consolidation_prints_actual_destinations(self, consolidate):
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(
+                main(["consolidate", "--date", "20260320", "--module", "Modulo_I"]),
+                0,
+            )
+        self.assertIn(
+            "Merged validated data into analytics.operaciones_titular",
+            output.getvalue(),
+        )
+        self.assertIn("Merged validated data into analytics.other", output.getvalue())
+
+    @patch("jobs.etls.consolidate.SparkCatalog")
+    def test_consolidation_rejects_unconfigured_module_before_spark(self, catalog):
+        with self.assertRaisesRegex(
+            ValueError, "Consolidation not supported.*Modulo_A1"
+        ):
+            main(["consolidate", "--date", "20260320", "--module", "Modulo_A1"])
+        catalog.assert_not_called()
 
     @patch("jobs.cli.SparkCatalog")
     @patch("jobs.cli._table_definitions_by_namespace")

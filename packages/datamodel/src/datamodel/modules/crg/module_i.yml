@@ -7,6 +7,11 @@ module:
     DI001: di001
     DI002: di002
     DI003: di003
+  consolidations:
+    - plugin: operaciones_titular
+      target:
+        namespace: exposed
+        table: operaciones_titular
   trailer_record_type: ZI990
   record_order: [DI000, DI001, DI002, DI003, ZI990]
 fields:

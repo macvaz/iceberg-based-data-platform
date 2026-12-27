@@ -1,13 +1,15 @@
 import unittest
+from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
+from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
-from jobs.etls.consolidate import (
+from jobs.consolidation.plugins.operaciones_titular import (
     _MODULE_VALIDATION_FORMULAS,
     _load_module_validation_failures,
     build_operaciones_titular_dataframe,
-    consolidate_risk,
 )
+from jobs.etls.consolidate import consolidate_module
 from pyspark.sql import SparkSession
 
 
@@ -146,11 +148,11 @@ class OperacionesTitularTests(unittest.TestCase):
         with (
             patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
             patch(
-                "jobs.etls.consolidate.run_formulas",
+                "jobs.consolidation.plugins.operaciones_titular.run_formulas",
                 side_effect=lambda *_args, **_kwargs: events.append("validate"),
             ) as run_formulas,
             patch(
-                "jobs.etls.consolidate._load_module_validation_failures",
+                "jobs.consolidation.plugins.operaciones_titular._load_module_validation_failures",
                 side_effect=lambda *_args, **_kwargs: (
                     events.append("load_failures"),
                     failures,
@@ -161,14 +163,25 @@ class OperacionesTitularTests(unittest.TestCase):
                 side_effect=lambda *_args, **_kwargs: events.append("merge"),
             ) as merge,
         ):
-            consolidate_risk(file_date="20260320", spark=self.spark)
+            module = get_module_definition("module_i")
+            consolidate_module(file_date="20260320", module=module, spark=self.spark)
             merged = merge.call_args.args[0].collect()
             replace_keys = merge.call_args.kwargs["replace_keys"].collect()
         self.assertEqual(table.call_args_list, [call(name) for name in tables])
         run_formulas.assert_called_once_with(
-            self.spark, _MODULE_VALIDATION_FORMULAS, "20260320", application="crg"
+            self.spark,
+            _MODULE_VALIDATION_FORMULAS,
+            "20260320",
+            application="crg",
+            module=module,
+            module_id="I",
+            source_overrides={
+                ("raw", "di001"): self.operations,
+                ("raw", "di002"): self.direct,
+                ("raw", "di003"): self.indirect,
+            },
         )
-        load_failures.assert_called_once_with(self.spark, "20260320", "crg")
+        load_failures.assert_called_once_with(self.spark, "20260320", module)
         self.assertEqual(events, ["validate", "load_failures", "merge"])
         self.assertEqual(len(merged), 5)
         self.assertNotIn("validaciones_incumplidas", merged[0].asDict())
@@ -207,7 +220,9 @@ class OperacionesTitularTests(unittest.TestCase):
     def test_module_validation_failures_are_loaded_from_the_requested_date(self):
         spark = Mock()
         with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
-            failures = _load_module_validation_failures(spark, "20260320")
+            failures = _load_module_validation_failures(
+                spark, "20260320", get_module_definition("module_i")
+            )
 
         self.assertIs(failures, spark.read.parquet.return_value)
         spark.read.parquet.assert_called_once_with(
@@ -215,11 +230,57 @@ class OperacionesTitularTests(unittest.TestCase):
             "validaciones_modulos.parquet"
         )
 
+    def test_custom_sources_are_used_for_transformation_and_real_validations(self):
+        module = replace(
+            get_module_definition("module_i"),
+            raw_tables={
+                "DI001": "operations_input",
+                "DI002": "direct_input",
+                "DI003": "indirect_input",
+            },
+        )
+        tables = {
+            "`iceberg_catalog`.`staging`.`raw`.`operations_input`": self.operations,
+            "`iceberg_catalog`.`staging`.`raw`.`direct_input`": self.direct,
+            "`iceberg_catalog`.`staging`.`raw`.`indirect_input`": self.indirect,
+        }
+        with (
+            patch.object(self.spark, "table", side_effect=tables.__getitem__) as table,
+            patch("jobs.validations.engine.validation.store_results") as store,
+            patch(
+                "jobs.consolidation.plugins.operaciones_titular._load_module_validation_failures",
+                side_effect=lambda *_args: store.call_args.args[1],
+            ),
+            patch("jobs.etls.consolidate.merge_dataframe") as merge,
+        ):
+            consolidate_module(
+                "20260320",
+                module,
+                source_namespace="staging.raw",
+                target_namespace="analytics",
+                spark=self.spark,
+            )
+            rows = merge.call_args.args[0].collect()
+            replacement_keys = merge.call_args.kwargs["replace_keys"].collect()
+        self.assertEqual(table.call_args_list, [call(name) for name in tables])
+        self.assertEqual(len(rows), 5)
+        self.assertFalse(
+            any(
+                row.entidad == "E1"
+                and row.fproceso == 202603
+                and row.codigo_operacion in {"BAD", "NO_HOLDER"}
+                for row in rows
+            )
+        )
+        self.assertEqual(len(replacement_keys), 6)
+        self.assertEqual(merge.call_args.args[2], "analytics")
+        self.assertIs(store.call_args.kwargs["module"], module)
+
     def test_gtr_module_validation_failures_use_gtr_staging_directory(self):
         spark = Mock()
         with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
             failures = _load_module_validation_failures(
-                spark, "20260320", application="gtr"
+                spark, "20260320", get_module_definition("module_a1")
             )
 
         self.assertIs(failures, spark.read.parquet.return_value)

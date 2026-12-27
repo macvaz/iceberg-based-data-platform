@@ -116,7 +116,7 @@ class CommandTimingTests(unittest.TestCase):
                 self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
 
     @patch("jobs.timing.perf_counter", side_effect=[10.0, 12.5])
-    @patch("jobs.cli.consolidate_risk")
+    @patch("jobs.cli.consolidate_module", return_value={})
     def test_consolidation_reports_execution_time(self, consolidate, clock):
         with redirect_stdout(StringIO()) as output:
             self.assertEqual(
@@ -179,7 +179,7 @@ class CommandTimingTests(unittest.TestCase):
         self.assertEqual(clock.call_count, 2)
 
     @patch("jobs.timing.perf_counter", side_effect=[10.0, 12.5])
-    @patch("jobs.cli.consolidate_risk", side_effect=RuntimeError("Spark job failed"))
+    @patch("jobs.cli.consolidate_module", side_effect=RuntimeError("Spark job failed"))
     def test_failed_job_still_reports_execution_time(self, consolidate, clock):
         with (
             redirect_stdout(StringIO()) as output,

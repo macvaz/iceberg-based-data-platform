@@ -27,7 +27,7 @@ from jobs.data_generator import (
     generate_fixed_width_file,
 )
 from jobs.date_utils import validate_file_date
-from jobs.etls.consolidate import consolidate_risk
+from jobs.etls.consolidate import consolidate_module
 from jobs.etls.ingestion import ingest
 from jobs.etls.prepare_declarations import (
     prepare_declarations,
@@ -230,7 +230,7 @@ def _parser() -> argparse.ArgumentParser:
         help="Application whose module validations are being run (default: crg).",
     )
     detailed = commands.add_parser(
-        "consolidate", help="Consolidate validated operation/holder risk."
+        "consolidate", help="Consolidate a module into its configured datamarts."
     )
     detailed.add_argument(
         "--date",
@@ -244,7 +244,7 @@ def _parser() -> argparse.ArgumentParser:
         choices=tuple(
             definition.display_name for definition in list_module_definitions()
         ),
-        help="Module definition whose validation results are consumed.",
+        help="Module definition whose consolidation plugins are executed.",
     )
     detailed.add_argument(
         "--application",
@@ -255,7 +255,11 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     detailed.add_argument("--source-namespace", default="raw")
-    detailed.add_argument("--target-namespace", default="exposed")
+    detailed.add_argument(
+        "--target-namespace",
+        default=None,
+        help="Override the destination namespaces declared by the module.",
+    )
 
     reports = commands.add_parser(
         "reports", help="Write a detailed or aggregated holder report as Parquet."
@@ -325,13 +329,14 @@ def _run_command(args: argparse.Namespace) -> int:
                 f"Module {args.module} belongs to application "
                 f"{module_definition.application}, not {args.application}"
             )
-        consolidate_risk(
+        results = consolidate_module(
             file_date=args.date,
+            module=module_definition,
             source_namespace=args.source_namespace,
             target_namespace=args.target_namespace,
-            application=module_definition.application,
         )
-        print(f"Merged validated risk into {args.target_namespace}.operaciones_titular")
+        for destination in results:
+            print(f"Merged validated data into {destination}")
         return 0
     if args.command == "reports":
         destination = generate_report(
