@@ -239,10 +239,20 @@ def _parser() -> argparse.ArgumentParser:
         help="Validation date in YYYYMMDD format.",
     )
     detailed.add_argument(
+        "--module",
+        required=True,
+        choices=tuple(
+            definition.display_name for definition in list_module_definitions()
+        ),
+        help="Module definition whose validation results are consumed.",
+    )
+    detailed.add_argument(
         "--application",
         choices=("crg", "gtr"),
-        default="crg",
-        help="Application whose validation results are consumed (default: crg).",
+        help=(
+            "Application whose validation results are consumed "
+            "(defaults to --module's application)."
+        ),
     )
     detailed.add_argument("--source-namespace", default="raw")
     detailed.add_argument("--target-namespace", default="exposed")
@@ -306,11 +316,20 @@ def _run_command(args: argparse.Namespace) -> int:
             ]
         )
     if args.command == "consolidate":
+        module_definition = _module_definition_by_display_name(args.module)
+        if (
+            args.application is not None
+            and args.application != module_definition.application
+        ):
+            raise ValueError(
+                f"Module {args.module} belongs to application "
+                f"{module_definition.application}, not {args.application}"
+            )
         consolidate_risk(
             file_date=args.date,
             source_namespace=args.source_namespace,
             target_namespace=args.target_namespace,
-            application=args.application,
+            application=module_definition.application,
         )
         print(f"Merged validated risk into {args.target_namespace}.operaciones_titular")
         return 0
@@ -415,11 +434,6 @@ def _run_command(args: argparse.Namespace) -> int:
             f"{args.namespace}.{args.table_name}"
         )
     return 0
-
-
-def consolidate_risk_main(argv: Sequence[str] | None = None) -> int:
-    """Run operation/holder-risk consolidation as a standalone console command."""
-    return main(["consolidate", *(sys.argv[1:] if argv is None else argv)])
 
 
 def reports_main(argv: Sequence[str] | None = None) -> int:

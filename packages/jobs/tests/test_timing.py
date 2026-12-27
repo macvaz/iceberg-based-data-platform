@@ -3,7 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest.mock import patch
 
-from jobs.cli import consolidate_risk_main, main
+from jobs.cli import main
 from jobs.timing import report_execution_time
 from jobs.validations.engine.validation import main as validation_main
 
@@ -100,7 +100,7 @@ class CommandTimingTests(unittest.TestCase):
             ["ingest"],
             ["merge", "di001"],
             ["validate-modules", "--date", "20261224"],
-            ["consolidate", "--date", "20261224"],
+            ["consolidate", "--date", "20261224", "--module", "Modulo_I"],
         )
         for argv in commands:
             with (
@@ -117,9 +117,12 @@ class CommandTimingTests(unittest.TestCase):
 
     @patch("jobs.timing.perf_counter", side_effect=[10.0, 12.5])
     @patch("jobs.cli.consolidate_risk")
-    def test_standalone_consolidation_reports_execution_time(self, consolidate, clock):
+    def test_consolidation_reports_execution_time(self, consolidate, clock):
         with redirect_stdout(StringIO()) as output:
-            self.assertEqual(consolidate_risk_main(["--date", "20260320"]), 0)
+            self.assertEqual(
+                main(["consolidate", "--date", "20260320", "--module", "Modulo_I"]),
+                0,
+            )
 
         consolidate.assert_called_once()
         self.assertEqual(output.getvalue().count("Execution time:"), 1)
@@ -182,7 +185,7 @@ class CommandTimingTests(unittest.TestCase):
             redirect_stdout(StringIO()) as output,
             self.assertRaisesRegex(RuntimeError, "Spark job failed"),
         ):
-            main(["consolidate", "--date", "20261224"])
+            main(["consolidate", "--date", "20261224", "--module", "Modulo_I"])
 
         self.assertEqual(output.getvalue(), "Execution time: 0m 02.50s\n")
         consolidate.assert_called_once()

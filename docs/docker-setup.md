@@ -204,7 +204,7 @@ s3://lakehouse/lab/parquet/operaciones_titular.parquet
 ```
 
 The Parquet upload is optional; operation/holder-risk consolidation writes
-Iceberg data to `exposed.operaciones_titular` through `consolidate`.
+Iceberg data to `exposed.operaciones_titular` through `jobs consolidate`.
 
 Generate a CRG Module I fixed-width file in the date staging directory using
 the filename convention declared by `declarations.parquet`:

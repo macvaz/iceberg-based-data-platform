@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 import duckdb
+from datamodel.defaults import DEFAULT_HOLDER_ID
 from fastapi import APIRouter, HTTPException, Query
 
 from ..models import ReportResponse
@@ -20,7 +21,7 @@ router = APIRouter()
 )
 def holder_report(
     titular: str = Query(
-        "ESO12600332", min_length=1, description="Holder identifier"
+        DEFAULT_HOLDER_ID, min_length=1, description="Holder identifier"
     ),
     fproceso: int = Query(
         202609, ge=201001, le=209912, description="Reporting period"

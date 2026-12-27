@@ -13,7 +13,6 @@ dependencies = [
 
 [project.scripts]
 jobs = "jobs.cli:main"
-consolidate = "jobs.cli:consolidate_risk_main"
 reports = "jobs.cli:reports_main"
 collect = "jobs.cli:collect_main"
 prepare-declarations = "jobs.cli:prepare_declarations_main"

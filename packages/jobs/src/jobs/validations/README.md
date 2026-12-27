@@ -116,7 +116,8 @@ module-level validation-results dataset. Ingestion does not write to
 business keys.
 
 After ingestion and module validation, run
-`uv run --package jobs consolidate` to populate validated operation/holder
+`uv run --package jobs jobs consolidate --date <YYYYMMDD> --module Modulo_I`
+to populate validated operation/holder
 risk amounts. Consolidation runs the module-level validations, reads the
 resulting validation-results dataset, and excludes any operation with an L2
 failure together with all of its holders. Validation rules guarantee the

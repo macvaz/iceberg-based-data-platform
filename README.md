@@ -503,14 +503,17 @@ uv run --package jobs jobs collect --date <YYYYMMDD> --module <MODULE>
 # uv run --package jobs jobs ingest --date 20260910 --module Modulo_A1
 uv run --package jobs jobs ingest --date <YYYYMMDD> --module <MODULE>
 
-# Consolidates operations in raw into exposed.operaciones_titular
-# uv run --package jobs consolidate --date 20260910
-uv run --package jobs consolidate --date <YYYYMMDD>
+# Consolidates raw tables into datamarts
+# uv run --package jobs jobs consolidate --date 20260910 --module Modulo_I
+uv run --package jobs jobs consolidate --date <YYYYMMDD> --module <MODULE>
 
 # Write detailed or risk-dimension-aggregated holder reports to staging/reports/
+# uv run --package jobs reports 20260910 ES00000001V detailed
 uv run --package jobs reports <fproceso> <codigo_titular> detailed
 uv run --package jobs reports <fproceso> <codigo_titular> aggregated
 ```
+
+Consolidation is available only through the `jobs consolidate` subcommand.
 
 Each module YAML declares `module.raw_tables`, mapping detail record types to
 registered raw table names. Both ingestion and its pre-load cleanup use this
