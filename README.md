@@ -343,6 +343,31 @@ These metadata definitions support generic processes such as:
   to build consistent updates or merges.
 * **Formula engines** for validating regulatory financial reporting.
 
+### 3.4 Local test fixtures
+
+The root-level [`fixtures/`](fixtures/) folder contains small, reproducible
+datasets for the jobs unit tests. It mirrors the pipeline stages using local
+files rather than S3 objects or Iceberg tables:
+
+| Folder | Format | Purpose |
+|---|---|---|
+| `fixtures/modules/` | Fixed-width text | CRG Module I and GTR Module A1 declaration inputs, organized by application and date. |
+| `fixtures/tmp/` | Parquet | Expected prepared declarations and invalid-declaration results, organized by date, application, and module. |
+| `fixtures/raw/` | Parquet | Expected ingestion outputs: `di001`, `di002`, `di003`, and `gtr21`. |
+| `fixtures/exposed/` | Parquet | Expected `operaciones_titular` transformation output; also used as input to report tests. |
+
+Tests compare schemas and complete row contents against the stored Parquet
+files without depending on row order. They use a local Spark session and
+temporary output directories, so no Docker services, S3, or database is needed.
+Run them from the project root:
+
+```bash
+uv run --package jobs pytest packages/jobs/tests -q
+```
+
+See [`fixtures/README.md`](fixtures/README.md) for the detailed layout and fixed
+timestamp used in exposed-output comparisons.
+
 ## 4. Docker architecture
 
 This section describes how the platform components interact and how to run the

@@ -1,8 +1,7 @@
-import os
-import tempfile
-import unittest
+from collections import defaultdict
 from unittest.mock import patch
 
+import pytest
 from jobs.etls.reports import (
     _AMOUNT_COLUMNS,
     _RISK_KEYS,
@@ -10,122 +9,96 @@ from jobs.etls.reports import (
     generate_report,
     report_output_path,
 )
-from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql.types import StructType
+
+PERIOD = 202612
+HOLDER = "ES00000001V"
 
 
-class ReportsTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.spark = (
-            SparkSession.builder.master("local[1]")
-            .appName("reports-tests")
-            .config("spark.sql.shuffle.partitions", "1")
-            .getOrCreate()
+@pytest.fixture
+def operations(read_fixture):
+    return read_fixture("exposed/operaciones_titular.parquet")
+
+
+def _expected_aggregated(spark, operations):
+    """Use Python sums as an independent oracle, not the report transform."""
+    keys = ["fproceso", "codigo_titular", *_RISK_KEYS]
+    totals = defaultdict(lambda: [0] * len(_AMOUNT_COLUMNS))
+    for row in operations.collect():
+        if row.fproceso == PERIOD and row.codigo_titular == HOLDER:
+            amounts = totals[tuple(row[column] for column in keys)]
+            for index, column in enumerate(_AMOUNT_COLUMNS):
+                amounts[index] += row[column]
+    columns = [*keys, *_AMOUNT_COLUMNS]
+    schema = StructType([operations.schema[column] for column in columns])
+    return spark.createDataFrame(
+        [(*key, *amounts) for key, amounts in totals.items()], schema
+    )
+
+
+def test_detailed_report_filters_fixture_by_holder_and_period(
+    operations, assert_frames_equal
+):
+    # A second period for the same holder must not leak into the report.
+    other_period = operations.withColumn("fproceso", F.lit(202611))
+    actual = build_report_dataframe(
+        operations.unionByName(other_period), PERIOD, HOLDER, "detailed"
+    )
+    expected = operations.where(F.col("codigo_titular") == HOLDER)
+
+    assert_frames_equal(actual, expected)
+
+
+def test_aggregated_report_sums_fixture_amounts_across_operations(
+    spark, operations, assert_frames_equal
+):
+    # Reuse fixture dimensions with a different operation to exercise summation.
+    extra_operation = operations.where(F.col("codigo_titular") == HOLDER).withColumn(
+        "codigo_operacion", F.lit("ADDITIONAL-OPERATION")
+    )
+    source = operations.unionByName(extra_operation).unionByName(
+        operations.withColumn("fproceso", F.lit(202611))
+    )
+
+    actual = build_report_dataframe(source, PERIOD, HOLDER, "aggregated")
+
+    assert_frames_equal(actual, _expected_aggregated(spark, source))
+
+
+@pytest.mark.parametrize("report_type", ["detailed", "aggregated"])
+def test_unknown_holder_has_no_report_rows(operations, report_type):
+    assert build_report_dataframe(
+        operations, PERIOD, "UNKNOWN-HOLDER", report_type
+    ).isEmpty()
+
+
+def test_invalid_report_type_is_rejected(operations):
+    with pytest.raises(ValueError, match="report_type"):
+        build_report_dataframe(operations, PERIOD, HOLDER, "summary")
+
+
+def test_output_path_uses_bucket_and_holder_period_filename():
+    assert report_output_path(202603, "H123", "aggregated", bucket="test-bucket") == (
+        "s3a://test-bucket/staging/reports/H123-202603-aggregated.report.parquet"
+    )
+
+
+@pytest.mark.parametrize("report_type", ["detailed", "aggregated"])
+def test_generate_report_reads_exposed_fixture_and_writes_local_parquet(
+    spark, operations, assert_frames_equal, tmp_path, report_type
+):
+    destination = str(tmp_path / "holder.report.parquet")
+    with patch.object(spark, "table", return_value=operations) as table:
+        result = generate_report(
+            PERIOD, HOLDER, report_type, output_path=destination, spark=spark
         )
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.spark.stop()
-
-    def _operations(self):
-        dimensions = {
-            "tipo_producto": "V19",
-            "naturaleza_intervencion": "T11",
-            "relacion_solidaria_colectiva": "T09",
-            "numero_participantes": 2,
-            "moneda": "EUR",
-            "plazo_residual": "L08",
-            "tipo_garantia_real_principal": "G13",
-            "cobertura_garantia_real": "E14",
-            "tipo_garantia_personal_principal": "G01",
-            "cobertura_garantia_personal": "E15",
-            "situacion_operacion": "I16",
-        }
-        rows = []
-        for period, holder, operation, product, amount in (
-            (202603, "H1", "OP1", "V19", 10),
-            (202603, "H1", "OP2", "V19", 20),
-            (202603, "H1", "OP3", "V20", 30),
-            (202603, "H2", "OP4", "V19", 40),
-            (202604, "H1", "OP5", "V19", 50),
-        ):
-            row = {
-                "fproceso": period,
-                "codigo_titular": holder,
-                "codigo_operacion": operation,
-                **(dimensions | {"tipo_producto": product}),
-            }
-            row.update({column: amount for column in _AMOUNT_COLUMNS})
-            rows.append(row)
-        return self.spark.createDataFrame(rows)
-
-    def test_detailed_report_filters_matching_holder_and_period(self):
-        detailed = build_report_dataframe(
-            self._operations(), 202603, "H1", "detailed"
-        )
-
-        rows = detailed.collect()
-        self.assertEqual(
-            {row.codigo_operacion for row in rows}, {"OP1", "OP2", "OP3"}
-        )
-        self.assertTrue(
-            all(
-                row.fproceso == 202603 and row.codigo_titular == "H1"
-                for row in rows
-            )
-        )
-
-    def test_aggregated_report_sums_amounts_by_risk_keys(self):
-        aggregated = build_report_dataframe(
-            self._operations(), 202603, "H1", "aggregated"
-        )
-
-        rows = aggregated.collect()
-        by_product = {row.tipo_producto: row for row in rows}
-        self.assertEqual(set(by_product), {"V19", "V20"})
-        self.assertEqual(by_product["V19"].riesgo_directo_dispuesto_total, 30)
-        self.assertEqual(by_product["V20"].riesgo_directo_dispuesto_total, 30)
-        self.assertEqual(by_product["V19"].riesgo_indirecto_no_dispuesto, 30)
-        self.assertEqual(
-            set(aggregated.columns),
-            {"fproceso", "codigo_titular", *_RISK_KEYS, *_AMOUNT_COLUMNS},
-        )
-
-    def test_invalid_report_type_is_rejected(self):
-        operations = self._operations()
-        with self.assertRaisesRegex(ValueError, "report_type"):
-            build_report_dataframe(operations, 202603, "H1", "summary")
-
-    def test_output_path_uses_bucket_and_holder_period_filename(self):
-        self.assertEqual(
-            report_output_path(
-                202603, "H123", "aggregated", bucket="test-bucket"
-            ),
-            "s3a://test-bucket/staging/reports/H123-202603-aggregated.report.parquet",
-        )
-
-    def test_generate_report_reads_exposed_table_and_writes_parquet(self):
-        operations = self._operations()
-        with tempfile.TemporaryDirectory() as temp_dir:
-            destination = os.path.join(temp_dir, "holder.report.parquet")
-            with patch.object(
-                self.spark, "table", return_value=operations
-            ) as table:
-                result = generate_report(
-                    202603,
-                    "H1",
-                    "aggregated",
-                    output_path=destination,
-                    spark=self.spark,
-                )
-
-            self.assertEqual(result, destination)
-            table.assert_called_once_with(
-                "`iceberg_catalog`.`exposed`.`operaciones_titular`"
-            )
-            written = self.spark.read.parquet(destination).collect()
-            self.assertEqual(len(written), 2)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert result == destination
+    table.assert_called_once_with("`iceberg_catalog`.`exposed`.`operaciones_titular`")
+    expected = (
+        operations.where(F.col("codigo_titular") == HOLDER)
+        if report_type == "detailed"
+        else _expected_aggregated(spark, operations)
+    )
+    assert_frames_equal(spark.read.parquet(destination), expected)

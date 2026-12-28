@@ -1,8 +1,7 @@
-import tempfile
-import unittest
-from pathlib import Path
+import shutil
 from unittest.mock import patch
 
+import pytest
 from datamodel.files import get_file_definition
 from datamodel.modules.registry import get_module_definition
 from jobs.etls.prepare_declarations import (
@@ -10,351 +9,203 @@ from jobs.etls.prepare_declarations import (
     _source_for_date,
     prepare_declarations,
 )
-from pyspark.sql import SparkSession
 
-CRG_MODULE_DEFINITION = get_module_definition("module_i")
-GTR_MODULE_DEFINITION = get_module_definition("module_a1")
+MODULES = [("CRG", "module_i"), ("GTR", "module_a1")]
+FILE_DATE = "20261224"
 
 
-class LoadFilesTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.spark = (
-            SparkSession.builder.master("local[1]")
-            .appName("prepare-declarations-tests")
-            .config("spark.sql.shuffle.partitions", "1")
-            .getOrCreate()
+@pytest.mark.parametrize(("application", "module_name"), MODULES)
+def test_prepares_declarations_from_module_fixtures(
+    spark,
+    fixtures_root,
+    read_fixture,
+    assert_frames_equal,
+    tmp_path,
+    application,
+    module_name,
+):
+    module = get_module_definition(module_name)
+    output = tmp_path / "declaraciones.parquet"
+    expected_root = f"tmp/{FILE_DATE}/{application}/{module.display_name}"
+
+    # Running twice also checks overwrite behavior without touching the fixtures.
+    for _ in range(2):
+        result = prepare_declarations(
+            str(fixtures_root / "modules" / application),
+            module_definition=module,
+            file_date=FILE_DATE,
+            output_path=str(output),
+            spark=spark,
         )
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.spark.stop()
+        assert result == str(output)
+        assert_frames_equal(
+            spark.read.parquet(result),
+            read_fixture(f"{expected_root}/declaraciones.parquet"),
+        )
+        assert_frames_equal(
+            spark.read.parquet(str(tmp_path / "declaraciones_invalidas.parquet")),
+            read_fixture(f"{expected_root}/declaraciones_invalidas.parquet"),
+        )
+        assert not (tmp_path / "declarationes_validas.parquet").exists()
 
-    @staticmethod
-    def _write_source(directory: Path, file_date: str, filename: str, lines: list[str]):
-        source_directory = directory / file_date
-        source_directory.mkdir(parents=True, exist_ok=True)
-        source_file = source_directory / filename
-        source_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return source_file
 
-    @staticmethod
-    def _header_register(process: str, entity: str) -> str:
-        chars = [" "] * 500
-        chars[16:22] = process
-        chars[22:26] = entity
-        return "".join(chars)[5:]
-
-    def test_extracts_path_and_fixed_width_fields_to_parquet(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            register_type = "DI001"
-            register = "R" * 495
-            header = self._header_register("202609", "0123")
-            matching = self._write_source(
-                root,
-                "20261224",
-                "E0049-MODULEi-S7.txt",
-                ["DI000" + header, register_type + register, "ZI990" + "T" * 495],
-            )
-            self._write_source(
-                root, "20261223", "E0050-MODULEii-S2.txt", ["DI002" + "S" * 495]
-            )
-            # A path that does not satisfy the declared filename pattern is ignored.
-            self._write_source(root, "20261224", "notes.txt", ["unmatched"])
-            output_path = str(root / "output.parquet")
-
-            result = prepare_declarations(
-                str(root / "*" / "*.txt"),
-                module_definition=CRG_MODULE_DEFINITION,
-                file_date="20261224",
-                output_path=output_path,
-                spark=self.spark,
-            )
-
-            self.assertEqual(result, output_path)
-            rows = self.spark.read.parquet(output_path).collect()
-            self.assertEqual(len(rows), 3)
-            row = next(row for row in rows if row.tipo_registro == register_type)
-            self.assertEqual(row.presentadora, "0049")
-            self.assertEqual(row.modulo, "I")
-            self.assertEqual(str(row.fecha_envio), "2026-12-24")
-            self.assertEqual(row.envio, "7")
-            self.assertEqual(row.tipo_registro, register_type)
-            self.assertEqual(row.registro, register)
-            self.assertEqual(
-                {
-                    row.tipo_registro: row.orden_linea
-                    for row in rows
-                },
-                {"DI000": 1, "DI001": 2, "ZI990": 3},
-            )
-            self.assertEqual(
-                {row.tipo_registro for row in rows}, {"DI000", "DI001", "ZI990"}
-            )
-            self.assertTrue(matching.exists())
-            invalid_rows = self.spark.read.parquet(
-                str(root / "declaraciones_invalidas.parquet")
-            ).collect()
-            self.assertEqual(invalid_rows, [])
-            self.assertFalse((root / "declarationes_validas.parquet").exists())
-
-            prepare_declarations(
-                str(root / "*" / "*.txt"),
-                module_definition=CRG_MODULE_DEFINITION,
-                file_date="20261224",
-                output_path=output_path,
-                spark=self.spark,
-            )
-            self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 3)
-            self.assertFalse((root / "declarationes_validas.parquet").exists())
-
-    def test_writes_entity_and_module_for_unordered_declaration(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._write_source(
-                root,
-                "20261224",
-                "E0049-MODULEi-S7.txt",
-                [
-                    "DI000" + self._header_register("202609", "0123"),
-                    "DI002" + "A" * 495,
-                    "DI001" + "B" * 495,
-                    "ZI990" + "T" * 495,
-                ],
-            )
-            output_path = str(root / "declaraciones.parquet")
-
-            prepare_declarations(
-                str(root / "*" / "*.txt"),
-                module_definition=CRG_MODULE_DEFINITION,
-                file_date="20261224",
-                output_path=output_path,
-                spark=self.spark,
-            )
-
-            invalid_rows = self.spark.read.parquet(
-                str(root / "declaraciones_invalidas.parquet")
-            ).collect()
-            self.assertEqual(
-                [(row.entity, row.module) for row in invalid_rows], [("0049", "I")]
-            )
-            self.assertFalse((root / "declarationes_validas.parquet").exists())
-
-    def test_collects_only_the_selected_module_from_mixed_source(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._write_source(
-                root,
-                "20261224",
-                "E0100-MODULEa1-S1.txt",
-                ["00" + "A" * 698, "21" + "B" * 698, "80" + "T" * 698],
-            )
-            self._write_source(
-                root,
-                "20261224",
-                "E0101-MODULEa1-S2.txt",
-                ["00" + "A" * 698, "80" + "T" * 698, "21" + "B" * 698],
-            )
-            self._write_source(
-                root,
-                "20261224",
-                "E0049-MODULEi-S7.txt",
-                [
-                    "DI000" + self._header_register("202609", "0123"),
-                    "DI002" + "A" * 495,
-                    "DI001" + "B" * 495,
-                    "ZI990" + "T" * 495,
-                ],
-            )
-
-            prepare_declarations(
-                str(root / "*" / "*.txt"),
-                module_definition=CRG_MODULE_DEFINITION,
-                file_date="20261224",
-                output_path=str(root / "declaraciones.parquet"),
-                spark=self.spark,
-            )
-
-            invalid_rows = self.spark.read.parquet(
-                str(root / "declaraciones_invalidas.parquet")
-            ).collect()
-            self.assertEqual(
-                {(row.entity, row.module) for row in invalid_rows},
-                {("0049", "I")},
-            )
-            rows = self.spark.read.parquet(
-                str(root / "declaraciones.parquet")
-            ).collect()
-            self.assertEqual({row.modulo for row in rows}, {"I"})
-            self.assertEqual(
-                {row.presentadora for row in rows},
-                {"0049"},
-            )
-
-    def test_prepares_gtr_declarations_with_gtr_schema_and_staging_layout(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            payload = "R" * 684
-            self._write_source(
-                root,
-                "20261224",
-                "E0100-MODULEa1-S1.txt",
-                ["21" + " " * 14 + payload],
-            )
-            output_path = str(root / "gtr-declarations.parquet")
-
-            with patch(
-                "jobs.etls.prepare_declarations._default_output_path",
-                return_value=output_path,
-            ) as default_output:
-                result = prepare_declarations(
-                    str(root / "*" / "*.txt"),
-                    module_definition=GTR_MODULE_DEFINITION,
-                    file_date="20261224",
-                    spark=self.spark,
+@pytest.mark.parametrize(("application", "module_name"), MODULES)
+def test_filters_source_files_by_date_module_and_filename(
+    spark,
+    fixtures_root,
+    read_fixture,
+    assert_frames_equal,
+    tmp_path,
+    application,
+    module_name,
+):
+    module = get_module_definition(module_name)
+    for source in (fixtures_root / "modules").glob(f"*/{FILE_DATE}/*.txt"):
+        # Only the module code is case-insensitive in the filename contract.
+        destination = (
+            tmp_path
+            / FILE_DATE
+            / (
+                source.name.replace("MODULEI", "MODULEi").replace(
+                    "MODULEA1", "MODULEa1"
                 )
+            )
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        previous_day = tmp_path / "20261223" / source.name
+        previous_day.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, previous_day)
+    (tmp_path / FILE_DATE / "notes.txt").write_text("not a module", encoding="utf-8")
+    output = tmp_path / "output" / "declaraciones.parquet"
 
-            self.assertEqual(result, output_path)
-            default_output.assert_called_once_with(
-                "20261224",
-                get_file_definition("gtr", "declaraciones.parquet"),
-                GTR_MODULE_DEFINITION,
-            )
-            rows = self.spark.read.parquet(output_path).collect()
-            self.assertEqual(
-                [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
-                 for row in rows],
-                [("0100", "A1", "21", payload)],
-            )
-            self.assertEqual(
-                self.spark.read.parquet(
-                    str(root / "declaraciones_invalidas.parquet")
-                ).collect(),
-                [],
-            )
+    prepare_declarations(
+        str(tmp_path / "*" / "*.txt"),
+        module_definition=module,
+        file_date=FILE_DATE,
+        output_path=str(output),
+        spark=spark,
+    )
 
-    def test_gtr_collection_ignores_other_module_files(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._write_source(
-                root,
-                "20261224",
-                "E0100-MODULEa1-S1.txt",
-                ["21" + " " * 14 + "A" * 684],
-            )
-            self._write_source(
-                root,
-                "20261224",
-                "E0101-MODULEi-S2.txt",
-                ["DI001" + "I" * 495],
-            )
-            output_path = str(root / "gtr-declarations.parquet")
+    expected_root = f"tmp/{FILE_DATE}/{application}/{module.display_name}"
+    assert_frames_equal(
+        spark.read.parquet(str(output)),
+        read_fixture(f"{expected_root}/declaraciones.parquet"),
+    )
+    assert_frames_equal(
+        spark.read.parquet(str(output.parent / "declaraciones_invalidas.parquet")),
+        read_fixture(f"{expected_root}/declaraciones_invalidas.parquet"),
+    )
 
-            prepare_declarations(
-                str(root / "*" / "*.txt"),
-                module_definition=GTR_MODULE_DEFINITION,
-                file_date="20261224",
-                output_path=output_path,
-                spark=self.spark,
-            )
 
-            rows = self.spark.read.parquet(output_path).collect()
-            self.assertEqual(
-                [(row.presentadora, row.modulo, row.tipo_registro, row.registro)
-                 for row in rows],
-                [("0100", "A1", "21", "A" * 684)],
-            )
+@pytest.mark.parametrize(("application", "module_name"), MODULES)
+def test_rejects_unordered_fixture_declarations(
+    spark,
+    fixtures_root,
+    read_fixture,
+    assert_frames_equal,
+    tmp_path,
+    application,
+    module_name,
+):
+    module = get_module_definition(module_name)
+    source = next((fixtures_root / "modules" / application / FILE_DATE).glob("*.txt"))
+    lines = source.read_text(encoding="utf-8").splitlines()
+    if application == "CRG":
+        first = next(i for i, line in enumerate(lines) if line.startswith("DI001"))
+        second = next(i for i, line in enumerate(lines) if line.startswith("DI002"))
+    else:
+        first, second = len(lines) - 2, len(lines) - 1
+    lines[first], lines[second] = lines[second], lines[first]
+    changed_source = tmp_path / FILE_DATE / source.name
+    changed_source.parent.mkdir()
+    changed_source.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    output = tmp_path / "output" / "declaraciones.parquet"
 
-    def test_gtr_default_output_uses_application_and_module_staging_directories(self):
-        with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
-            output_path = _default_output_path(
-                "20261224",
-                get_file_definition("gtr", "declaraciones.parquet"),
-                GTR_MODULE_DEFINITION,
-            )
+    prepare_declarations(
+        str(tmp_path),
+        module_definition=module,
+        file_date=FILE_DATE,
+        output_path=str(output),
+        spark=spark,
+    )
 
-        self.assertEqual(
-            output_path,
-            "s3a://test-bucket/staging/temp/20261224/GTR/Modulo_A1/declaraciones.parquet",
+    invalid = spark.read.parquet(str(output.parent / "declaraciones_invalidas.parquet"))
+    schema = read_fixture(
+        f"tmp/{FILE_DATE}/{application}/{module.display_name}/declaraciones_invalidas.parquet"
+    ).schema
+    expected = spark.createDataFrame(
+        [("0049", module_name.rsplit("_", 1)[-1].upper())], schema
+    )
+    assert_frames_equal(invalid, expected)
+    assert spark.read.parquet(str(output)).count() == len(lines)
+
+
+@pytest.mark.parametrize(("application", "module_name"), MODULES)
+def test_default_destination_uses_application_and_module_layout(
+    spark,
+    fixtures_root,
+    read_fixture,
+    assert_frames_equal,
+    tmp_path,
+    application,
+    module_name,
+):
+    module = get_module_definition(module_name)
+    definition = get_file_definition(application.lower(), "declaraciones.parquet")
+    relative_output = (
+        f"tmp/{FILE_DATE}/{application}/{module.display_name}/declaraciones.parquet"
+    )
+    output = tmp_path / relative_output
+
+    with patch(
+        "jobs.etls.prepare_declarations._default_output_path", return_value=str(output)
+    ) as default_output:
+        result = prepare_declarations(
+            str(fixtures_root / "modules" / application),
+            module_definition=module,
+            file_date=FILE_DATE,
+            spark=spark,
         )
 
-    def test_date_narrows_source_prefix_but_preserves_explicit_globs(self):
-        self.assertEqual(
-            _source_for_date("s3://lakehouse/staging/input/", "20260910"),
-            "s3://lakehouse/staging/input/20260910",
+    default_output.assert_called_once_with(FILE_DATE, definition, module)
+    assert result == str(output)
+    assert (output / "_SUCCESS").exists()
+    assert_frames_equal(spark.read.parquet(result), read_fixture(relative_output))
+    with patch.dict("os.environ", {"ICEBERG_CATALOG_BUCKET": "test-bucket"}):
+        assert _default_output_path(FILE_DATE, definition, module) == (
+            f"s3a://test-bucket/staging/temp/{FILE_DATE}/"
+            f"{application}/{module.display_name}/declaraciones.parquet"
         )
-        self.assertEqual(
-            _source_for_date("s3://lakehouse/staging/input/20260910/", "20260910"),
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("s3://lakehouse/staging/input/", "s3://lakehouse/staging/input/20260910"),
+        (
             "s3://lakehouse/staging/input/20260910/",
+            "s3://lakehouse/staging/input/20260910/",
+        ),
+        ("/tmp/input/*/*.txt", "/tmp/input/*/*.txt"),
+    ],
+)
+def test_date_narrows_source_prefix_but_preserves_explicit_globs(source, expected):
+    assert _source_for_date(source, "20260910") == expected
+
+
+@pytest.mark.parametrize(("application", "module_name"), MODULES)
+def test_raises_when_no_sources_match(spark, tmp_path, application, module_name):
+    source = tmp_path / FILE_DATE
+    source.mkdir()
+    (source / "notes.txt").write_text("not a declaration", encoding="utf-8")
+
+    with pytest.raises(FileNotFoundError, match="No source files match"):
+        prepare_declarations(
+            str(tmp_path),
+            module_definition=get_module_definition(module_name),
+            file_date=FILE_DATE,
+            output_path=str(tmp_path / "output.parquet"),
+            spark=spark,
         )
-        self.assertEqual(
-            _source_for_date("/tmp/input/*/*.txt", "20260910"),
-            "/tmp/input/*/*.txt",
-        )
-
-    def test_raises_when_no_sources_match_the_declared_path(self):
-        with tempfile.TemporaryDirectory() as directory:
-            self._write_source(
-                directory=Path(directory),
-                file_date="20261224",
-                filename="notes.txt",
-                lines=["not a declaration file"],
-            )
-
-            with self.assertRaisesRegex(FileNotFoundError, "No source files match"):
-                prepare_declarations(
-                    directory,
-                    module_definition=CRG_MODULE_DEFINITION,
-                    file_date="20261224",
-                    spark=self.spark,
-                )
-
-    def test_default_output_is_written_under_matching_date_folder(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._write_source(
-                root,
-                "20261224",
-                "E0049-MODULEi-S7.txt",
-                [
-                    "DI000" + self._header_register("202609", "0123"),
-                    "DI001" + "R" * 495,
-                ],
-            )
-            output_path = str(
-                root
-                / "staging"
-                / "temp"
-                / "20261224"
-                / "CRG"
-                / "Modulo_I"
-                / "declaraciones.parquet"
-            )
-
-            with patch(
-                "jobs.etls.prepare_declarations._default_output_path",
-                return_value=output_path,
-            ) as default_output:
-                result = prepare_declarations(
-                    str(root / "*" / "*.txt"),
-                    module_definition=CRG_MODULE_DEFINITION,
-                    file_date="20261224",
-                    spark=self.spark,
-                )
-
-            self.assertEqual(result, output_path)
-            default_output.assert_called_once()
-            self.assertEqual(default_output.call_args.args[0], "20261224")
-            self.assertTrue((Path(output_path) / "_SUCCESS").exists())
-            self.assertEqual(len(self.spark.read.parquet(output_path).collect()), 2)
-            invalid_path = Path(output_path).parent / "declaraciones_invalidas.parquet"
-            self.assertTrue((invalid_path / "_SUCCESS").exists())
-            self.assertEqual(len(self.spark.read.parquet(str(invalid_path)).collect()), 0)
-            self.assertFalse(
-                (Path(output_path).parent / "declarationes_validas.parquet").exists()
-            )
-
-
-if __name__ == "__main__":
-    unittest.main()

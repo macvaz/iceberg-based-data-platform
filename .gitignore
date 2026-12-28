@@ -9,6 +9,4 @@ wheels/
 # Virtual environments
 .venv
 
-# Detailed-risk Parquet source
-operaciones_titular.parquet
 *.crdownload
