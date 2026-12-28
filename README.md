@@ -72,6 +72,7 @@ The main source code, tests, and project configuration are organized as follows:
 │   │   └── spark-defaults.conf
 │   └── s3.json                  # SeaweedFS S3 configuration
 ├── docs/                        # Architecture, setup, and usage guides
+├── fixtures/                    # Sample module files and expected values of ETLs
 ├── notebooks/                   # Interactive examples and benchmarks
 ├── pyproject.toml
 ├── uv.lock
