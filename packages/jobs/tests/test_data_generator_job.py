@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from datamodel.defaults import (
     DEFAULT_FPROCESO,
@@ -44,7 +44,7 @@ class DataGeneratorJobTests(unittest.TestCase):
         catalog_type.assert_called_once_with(session)
         generate_dataframe.assert_called_once()
         self.assertEqual(
-            generate_dataframe.call_args.args[:2], (session, unittest.mock.ANY)
+            generate_dataframe.call_args.args[:2], (session, ANY)
         )
         self.assertEqual(
             generate_dataframe.call_args.kwargs["field_values"],

@@ -223,7 +223,7 @@ def _domains_for_imports(
     resolved = dict(domains or {})
     for option_name in imports:
         try:
-            option_domains = domain_options[option_name]  # type: ignore[index]
+            option_domains = (domain_options or {})[option_name]
         except (KeyError, TypeError) as error:
             raise ValueError(
                 f"Unknown domain options import: {option_name!r}"

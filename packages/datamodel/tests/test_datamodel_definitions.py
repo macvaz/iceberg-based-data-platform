@@ -1,6 +1,7 @@
 import importlib
 import unittest
 from dataclasses import replace
+from typing import cast
 
 definitions_module = importlib.import_module("commons.datamodel.definitions")
 types_module = importlib.import_module("commons.datamodel.types")
@@ -93,7 +94,8 @@ class DatamodelDefinitionsTests(unittest.TestCase):
     def test_join_fields_must_be_names_or_pairs(self):
         with self.assertRaisesRegex(ValueError, "Join fields must be"):
             definitions_module.RelationshipTarget(
-                table="example", join_fields=(("source_id",),)
+                table="example",
+                join_fields=cast(tuple[definitions_module.JoinField, ...], (("source_id",),)),
             )
 
     def test_raw_relationships_reuse_operation_business_key(self):
@@ -217,13 +219,14 @@ class DatamodelDefinitionsTests(unittest.TestCase):
     def test_int32_bounds_are_validated(self):
         column_definition = definitions_module.ColumnDefinition
 
-        for bounds in (
-            {"min_value": True},
-            {"max_value": 2**31},
-            {"min_value": 3, "max_value": 2},
-        ):
-            with self.subTest(bounds=bounds), self.assertRaises(ValueError):
-                column_definition("value", types_module.int32(), **bounds)
+        with self.subTest(min_value=True), self.assertRaises(ValueError):
+            column_definition(
+                "value", types_module.int32(), min_value=cast(int, True)
+            )
+        with self.subTest(max_value=2**31), self.assertRaises(ValueError):
+            column_definition("value", types_module.int32(), max_value=2**31)
+        with self.subTest(min_value=3, max_value=2), self.assertRaises(ValueError):
+            column_definition("value", types_module.int32(), min_value=3, max_value=2)
 
         with self.assertRaisesRegex(ValueError, "only supported for int32"):
             column_definition("value", types_module.int64(), min_value=0)

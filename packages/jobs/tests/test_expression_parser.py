@@ -3,7 +3,11 @@ import unittest
 from pathlib import Path
 
 from datamodel.tables.registry import get_table_definition
-from jobs.validations.engine.parser import ColumnReference, parse_expression
+from jobs.validations.engine.parser import (
+    ColumnReference,
+    is_column_reference,
+    parse_expression,
+)
 from jobs.validations.engine.validation import _load_relations
 from lark.exceptions import UnexpectedInput
 
@@ -58,7 +62,7 @@ class ExpressionParserTests(unittest.TestCase):
         parsed = parse_expression("T(example_risk).fproceso >= 202601")
 
         references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+            parsed.scan_values(is_column_reference)
         )
         self.assertEqual(
             references,
@@ -69,7 +73,7 @@ class ExpressionParserTests(unittest.TestCase):
         parsed = parse_expression("T(staging.example_risk).fproceso = 202601")
 
         references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+            parsed.scan_values(is_column_reference)
         )
         self.assertEqual(
             references,
@@ -82,7 +86,7 @@ class ExpressionParserTests(unittest.TestCase):
         )
 
         references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+            parsed.scan_values(is_column_reference)
         )
         self.assertEqual(
             references,
@@ -98,7 +102,7 @@ class ExpressionParserTests(unittest.TestCase):
         )
 
         references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+            parsed.scan_values(is_column_reference)
         )
         self.assertEqual(
             references,
@@ -143,7 +147,7 @@ class ExpressionParserTests(unittest.TestCase):
                 self.assertEqual(rule["MODULE_ID"], "I")
                 parsed = parse_expression(rule["EXPRESSION"])
                 references = list(
-                    parsed.scan_values(lambda value: isinstance(value, ColumnReference))
+                    parsed.scan_values(is_column_reference)
                 )
                 for reference in references:
                     self.assertEqual(reference.schema, "raw")

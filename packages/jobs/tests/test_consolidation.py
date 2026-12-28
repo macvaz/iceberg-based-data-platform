@@ -151,20 +151,29 @@ class ConsolidationRunnerTests(unittest.TestCase):
         catalog.assert_not_called()
 
     def test_invalid_date_and_namespaces_are_rejected_before_spark(self):
-        for kwargs in (
-            {"file_date": "20260230"},
-            {"source_namespace": ""},
-            {"source_namespace": "raw..nested"},
-            {"target_namespace": ""},
-            {"target_namespace": ".analytics"},
-        ):
-            arguments = {"file_date": "20260320", "module": self.module, **kwargs}
+        invalid_arguments = (
+            ("20260230", "raw", None),
+            ("20260320", "", None),
+            ("20260320", "raw..nested", None),
+            ("20260320", "raw", ""),
+            ("20260320", "raw", ".analytics"),
+        )
+        for file_date, source_namespace, target_namespace in invalid_arguments:
             with (
-                self.subTest(kwargs=kwargs),
+                self.subTest(
+                    file_date=file_date,
+                    source_namespace=source_namespace,
+                    target_namespace=target_namespace,
+                ),
                 patch("jobs.etls.consolidate.SparkCatalog") as catalog,
                 self.assertRaises(ValueError),
             ):
-                consolidate_module(**arguments)
+                consolidate_module(
+                    file_date,
+                    self.module,
+                    source_namespace=source_namespace,
+                    target_namespace=target_namespace,
+                )
             catalog.assert_not_called()
 
     def test_override_destination_collisions_are_rejected_before_spark(self):

@@ -82,7 +82,10 @@ class IcebergNotebookTests(unittest.TestCase):
                     self.assertIn("/staging/temp", source)
                     self.assertIn("spark.stop()", source)
                 elif path.name == "comet_benchmark.ipynb":
-                    self.assertIn("run_formulas(spark, FORMULAS_CSV)", source)
+                    self.assertIn(
+                        "run_formulas(spark, FORMULAS_CSV, FILE_DATE)",
+                        source,
+                    )
                     self.assertIn("benchmark_results", source)
                     self.assertIn("spark.comet.enabled", source)
                     self.assertIn(

@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import Mock, patch
+from typing import cast
+from unittest.mock import ANY, Mock, patch
 
 from commons.datamodel.definitions import DomainValue, FileField
 from datamodel.modules.registry import get_module_definition
@@ -98,14 +99,15 @@ class FixedWidthGeneratorTests(unittest.TestCase):
     def test_di000_uses_the_declared_fixed_entity_name(self):
         counts = {record_type: 0 for record_type in MODULE_I_DETAIL_RECORD_TYPES}
 
-        header = (
+        row = (
             _module_i_dataframe(
                 self.spark, counts, seed=1, entity="0049", file_date="20261226"
             )
             .orderBy("sequence")
             .first()
-            .value
         )
+        assert row is not None
+        header = row.value
 
         name_field = next(
             field
@@ -116,6 +118,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         self.assertEqual(header[6:14], "20261226")
         self.assertEqual(header[14:16], "00")
         self.assertEqual(header[16:22], "202612")
+        assert name_field.fixed_value is not None
         self.assertEqual(
             header[name_field.start_position - 1 : name_field.end_position],
             name_field.fixed_value.ljust(name_field.length),
@@ -134,7 +137,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             fixed_value="FIXED",
         )
 
-        value = (
+        row = (
             self.spark.range(1)
             .select(
                 _field_expression(
@@ -146,8 +149,9 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                 ).alias("value")
             )
             .first()
-            .value
         )
+        assert row is not None
+        value = row.value
 
         self.assertEqual(value, "FIXED     ")
 
@@ -162,12 +166,13 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             domain_expr="EMPTY",
         )
 
-        value = (
+        row = (
             self.spark.range(1)
             .select(_field_expression(field, 0, 1, "1234").alias("value"))
             .first()
-            .value
         )
+        assert row is not None
+        value = row.value
 
         self.assertEqual(value, " " * field.length)
 
@@ -181,12 +186,13 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             length=16,
         )
 
-        value = (
+        row = (
             self.spark.range(1)
             .select(_field_expression(field, 0, 1, "1234").alias("value"))
             .first()
-            .value
         )
+        assert row is not None
+        value = row.value
 
         self.assertEqual(value, field.field_name[: field.length].ljust(field.length))
 
@@ -220,6 +226,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
             )
             .first()
         )
+        assert values is not None
 
         self.assertEqual(values.record_type, "AB123")
         self.assertEqual(values.entity, "1234")
@@ -495,7 +502,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
         ordered.coalesce.assert_called_once_with(1)
         coalesced.select.assert_called_once_with("value")
         selected.write.mode.assert_called_once_with("overwrite")
-        writer.text.assert_called_once_with(unittest.mock.ANY)
+        writer.text.assert_called_once_with(ANY)
         temporary_path = writer.text.call_args.args[0]
         self.assertRegex(
             temporary_path,
@@ -674,7 +681,7 @@ class FixedWidthGeneratorTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "wrong_records"),
             ):
                 _validated_detail_counts(
-                    None, risk_records=1, wrong_records=wrong_records
+                    None, risk_records=1, wrong_records=cast(int, wrong_records)
                 )
 
     def test_risk_records_require_matching_explicit_di001_count(self):

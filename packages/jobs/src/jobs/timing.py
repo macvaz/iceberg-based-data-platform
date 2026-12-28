@@ -1,6 +1,6 @@
 """Report wall-clock execution time once per command invocation."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from time import perf_counter
@@ -9,7 +9,7 @@ _TIMING_ACTIVE: ContextVar[bool] = ContextVar("command_timing_active", default=F
 
 
 @contextmanager
-def report_execution_time() -> Iterator[None]:
+def report_execution_time() -> Generator[None]:
     """Time the outermost command, including failures, without changing its result."""
     if _TIMING_ACTIVE.get():
         yield

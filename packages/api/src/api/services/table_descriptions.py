@@ -92,6 +92,8 @@ def _deserialize_dtype(dtype: dict[str, Any] | str) -> DataType:
     if dtype.startswith("timestamp[") and dtype.endswith("]"):
         timestamp_type = dtype[len("timestamp[") : -1]
         unit, separator, timezone = timestamp_type.partition(", tz=")
+        if unit not in ("s", "ms", "us", "ns"):
+            raise ValueError("timestamp unit must be s, ms, us, or ns")
         return DataType(
             "timestamp", unit=unit, timezone=timezone if separator else None
         )

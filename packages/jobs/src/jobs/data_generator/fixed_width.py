@@ -93,7 +93,9 @@ def generate_fixed_width_file(
     module_label = module_definition.name.removeprefix("module_")
     output_filename = f"E{entity}-MODULE{module_label}-S{submission}.txt"
     relative_filename = f"{file_date}/{output_filename}"
-    if re.search(_DECLARATIONS_FILE.file_pattern, relative_filename) is None:
+    file_pattern = _DECLARATIONS_FILE.file_pattern
+    assert file_pattern is not None  # Required by the declaration path fields.
+    if re.search(file_pattern, relative_filename) is None:
         raise ValueError(
             "Generated filename does not match the declaraciones.parquet convention"
         )
@@ -365,6 +367,7 @@ def _module_i_dataframe(
             else line_by_type.when(F.col("record_type") == record_type, line)
         )
 
+    assert line_by_type is not None  # Module record_order is non-empty.
     return records.select(
         F.col("id").alias("sequence"),
         line_by_type.otherwise(F.lit("")).alias("value"),

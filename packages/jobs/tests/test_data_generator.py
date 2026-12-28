@@ -23,7 +23,9 @@ class SparkDataGeneratorTests(unittest.TestCase):
                 (1 << 63) - 1,
             )
 
-            generated = spark.range(1).select(value.alias("value")).first().value
+            row = spark.range(1).select(value.alias("value")).first()
+            assert row is not None
+            generated = row.value
             self.assertEqual(generated, "8")
         finally:
             spark.stop()

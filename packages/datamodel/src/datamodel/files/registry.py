@@ -94,7 +94,7 @@ def _load_file_definition(resource: Any) -> FileDefinition:
                 **field,
             )
             if not isinstance(definition_field.domain_expr, str):
-                raise ValueError(
+                raise TypeError(
                     f"Field {field_name!r} domain expression must be a string"
                 )
             if source == "path":

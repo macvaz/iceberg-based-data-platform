@@ -8,6 +8,7 @@ from jobs.validations.engine.catalog import _quote_identifier
 from jobs.validations.engine.parser import (
     ColumnReference,
     ParsedExpression,
+    is_column_reference,
     parse_expression,
 )
 
@@ -117,9 +118,7 @@ def _compile(
 def _expression_column(expression: str) -> tuple[ParsedExpression, Column]:
     """Return a parsed rule and its compiled Spark predicate."""
     parsed = parse_expression(expression)
-    references = list(
-        parsed.scan_values(lambda value: isinstance(value, ColumnReference))
-    )
+    references = list(parsed.scan_values(is_column_reference))
     tables = {(ref.schema, ref.table) for ref in references}
     if not tables and not parsed.bindings:
         raise ValueError("A validation expression must reference a table")

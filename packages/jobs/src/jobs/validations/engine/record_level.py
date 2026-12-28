@@ -9,7 +9,7 @@ from jobs.validations.engine.expressions import (
     _as_column,
     _expression_column,
 )
-from jobs.validations.engine.parser import ColumnReference
+from jobs.validations.engine.parser import is_column_reference
 
 
 def split_record_level(
@@ -21,9 +21,7 @@ def split_record_level(
     violations = []
     for validation_id, expression in formulas:
         parsed, predicate = _expression_column(expression)
-        references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
-        )
+        references = list(parsed.scan_values(is_column_reference))
         table = parsed.bindings[0][1][1] if parsed.bindings else references[0].table
         if table == record_type.lower():
             if len(parsed.bindings) > 1:

@@ -22,7 +22,10 @@ from pyspark.sql.functions import filter as array_filter
 from jobs.validations.engine.catalog import _quote_identifier, _table_identifier
 from jobs.validations.engine.expressions import _as_column, _compile, _expression_column
 from jobs.validations.engine.formulas import _FormulaRule, _Relation
-from jobs.validations.engine.parser import ColumnReference, parse_expression
+from jobs.validations.engine.parser import (
+    is_column_reference,
+    parse_expression,
+)
 
 
 def _read_source(
@@ -66,9 +69,7 @@ def _run_rules(
         if len(parsed.bindings) > 1:
             joined_rules.append((validation_id, parsed))
             continue
-        references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
-        )
+        references = list(parsed.scan_values(is_column_reference))
         if parsed.bindings:
             schema, table = parsed.bindings[0][1]
         else:
@@ -295,6 +296,7 @@ def _run_rules(
         str, tuple[DataFrame, dict[tuple[str, str], str], _Relation, dict[str, str]]
     ] = {}
     for validation_id, expression, relation_id in relation_rules:
+        assert relations is not None  # Checked when collecting relation_rules.
         relation = relations[relation_id]
         if relation_id not in relation_frames:
             relation_frames[relation_id] = _build_relation_frame(
@@ -302,9 +304,7 @@ def _run_rules(
             )
         joined, column_names, relation, owner_columns = relation_frames[relation_id]
         parsed = parse_expression(expression)
-        references = list(
-            parsed.scan_values(lambda value: isinstance(value, ColumnReference))
-        )
+        references = list(parsed.scan_values(is_column_reference))
         for reference in references:
             if (reference.table, reference.attribute) not in column_names:
                 raise ValueError(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from commons.datamodel.definitions import FileField, TableDefinition
 from datamodel.modules.registry import ModuleDefinition
 from datamodel.tables.registry import get_table_definition
 from pyspark.sql import DataFrame, SparkSession
@@ -101,7 +102,7 @@ def ingest_module(
     return counts
 
 
-def _parse_records(dataframe: DataFrame, fields: Sequence[object]) -> DataFrame:
+def _parse_records(dataframe: DataFrame, fields: Sequence[FileField]) -> DataFrame:
     """Extract fields from the fixed-width record remainder after its type."""
     expressions = [F.col(key) for key in _DECLARATION_KEYS]
     expressions.append(F.col("tipo_registro"))
@@ -126,13 +127,16 @@ def _parse_records(dataframe: DataFrame, fields: Sequence[object]) -> DataFrame:
     return dataframe.select(*expressions)
 
 
-def _cast_to_table_schema(dataframe: DataFrame, table_definition: object) -> DataFrame:
+def _cast_to_table_schema(
+    dataframe: DataFrame, table_definition: TableDefinition
+) -> DataFrame:
     """Select table columns and coerce parsed values to their declared types."""
     expressions = []
     for column in table_definition.columns:
         if column.dtype.kind == "string":
             spark_type = "string"
         elif column.dtype.kind == "integer":
+            assert column.dtype.bit_width is not None
             spark_type = {
                 8: "tinyint",
                 16: "smallint",
@@ -140,6 +144,7 @@ def _cast_to_table_schema(dataframe: DataFrame, table_definition: object) -> Dat
                 64: "bigint",
             }[column.dtype.bit_width]
         elif column.dtype.kind == "floating":
+            assert column.dtype.bit_width is not None
             spark_type = "float" if column.dtype.bit_width == 32 else "double"
         else:
             spark_type = column.dtype.kind

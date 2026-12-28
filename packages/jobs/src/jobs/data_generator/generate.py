@@ -69,7 +69,7 @@ def generate_dataframe(
             column = columns_by_name[name]
             fixed_domain = fixed_values.get(name)
             if column.domain_expr:
-                static_domain = [value.code for value in column.domain]
+                static_domain: list[Any] = [value.code for value in column.domain]
                 if column.nullable:
                     static_domain.append(None)
                 if fixed_domain is not None and name in declared:

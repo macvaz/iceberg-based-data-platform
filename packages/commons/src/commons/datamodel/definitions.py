@@ -101,15 +101,17 @@ class ColumnDefinition:
                     "its record size"
                 )
             return self.length
-        if self.dtype.kind == "binary":
+        if self.dtype.kind == "binary" and self.dtype.byte_width is not None:
             return self.dtype.byte_width
         if self.dtype.kind in ("integer", "floating"):
+            assert self.dtype.bit_width is not None  # Validated by DataType.
             return self.dtype.bit_width // 8
         if self.dtype.kind == "timestamp":
             return 8
         if self.dtype.kind == "date":
             return 4
         if self.dtype.kind == "decimal":
+            assert self.dtype.precision is not None  # Validated by DataType.
             return 16 if self.dtype.precision > 18 else 8
         raise ValueError(
             f"Cannot compute a fixed record size for column {self.name!r} "
@@ -226,7 +228,7 @@ class TableDefinition:
         return sum(column.size_bytes for column in self.columns)
 
 
-def _repr_without_none(instance: object) -> str:
+def _repr_without_none(instance: ColumnDefinition | TableDefinition) -> str:
     values = (
         f"{field.name}={value!r}"
         for field in fields(instance)

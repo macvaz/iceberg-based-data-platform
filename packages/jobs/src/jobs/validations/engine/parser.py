@@ -4,8 +4,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import TypeGuard, overload
 
-from lark import Lark, Token, Transformer
+from lark import Lark, Token, Transformer, v_args
 from lark.exceptions import VisitError
 from lark.tree import Tree
 
@@ -20,6 +21,11 @@ class ColumnReference:
     table: str
     attribute: str
     alias: str | None = None
+
+
+def is_column_reference(value: object) -> TypeGuard[ColumnReference]:
+    """Return whether a scanned expression value is a column reference."""
+    return isinstance(value, ColumnReference)
 
 
 @dataclass(frozen=True)
@@ -39,6 +45,14 @@ class ParsedExpression:
     bindings: tuple[tuple[str, tuple[str, str]], ...] = ()
     joins: tuple[JoinClause, ...] = ()
 
+    @overload
+    def scan_values[T](
+        self, predicate: Callable[[object], TypeGuard[T]]
+    ) -> Iterator[T]: ...
+
+    @overload
+    def scan_values(self, predicate: Callable[[object], bool]) -> Iterator[object]: ...
+
     def scan_values(self, predicate: Callable[[object], bool]) -> Iterator[object]:
         """Scan the check expression and join conditions for matching values."""
         nodes = [self.expression, *(join.condition for join in self.joins)]
@@ -51,7 +65,7 @@ class _AliasReference:
     attribute: str
 
 
-class _ReferenceTransformer(Transformer):
+class _ReferenceTransformer(Transformer[Token, ParsedExpression]):
     def qualified_table(self, children: list[Token]) -> tuple[str, str]:
         return str(children[0]), str(children[1])
 
@@ -61,10 +75,11 @@ class _ReferenceTransformer(Transformer):
     def table_source(self, children: list[tuple[str, str]]) -> tuple[str, str]:
         return children[0]
 
+    @v_args(inline=True)
     def table_binding(
-        self, children: list[Token | tuple[str, str]]
+        self, alias: Token, table: tuple[str, str]
     ) -> tuple[str, tuple[str, str]]:
-        return str(children[0]), children[1]
+        return str(alias), table
 
     def left_join(self, _children: list[object]) -> str:
         return "left"
@@ -72,24 +87,27 @@ class _ReferenceTransformer(Transformer):
     def inner_join(self, _children: list[object]) -> str:
         return "inner"
 
-    def join_clause(self, children: list[object]) -> JoinClause:
-        kind, alias, condition = children
+    @v_args(inline=True)
+    def join_clause(self, kind: str, alias: Token, condition: Tree) -> JoinClause:
         return JoinClause(str(kind), str(alias), condition)
 
-    def column_ref(self, children: list[tuple[str, str] | Token]) -> ColumnReference:
-        (schema, table), attribute = children
+    @v_args(inline=True)
+    def column_ref(self, table_source: tuple[str, str], attribute: Token) -> ColumnReference:
+        schema, table = table_source
         return ColumnReference(schema, table, str(attribute))
 
     def alias_ref(self, children: list[Token]) -> _AliasReference:
         return _AliasReference(str(children[0]), str(children[1]))
 
-    def start(self, children: list[object]) -> ParsedExpression:
+    def start(self, children: list[ParsedExpression | Tree]) -> ParsedExpression:
         parsed = children[0]
         if isinstance(parsed, ParsedExpression):
             return parsed
         return ParsedExpression(parsed)
 
-    def aliased_expression(self, children: list[object]) -> ParsedExpression:
+    def aliased_expression(
+        self, children: list[tuple[str, tuple[str, str]] | JoinClause | Tree]
+    ) -> ParsedExpression:
         bindings = []
         joins = []
         expression = None
@@ -120,7 +138,7 @@ class _ReferenceTransformer(Transformer):
             used_aliases = {
                 reference.alias
                 for reference in condition.scan_values(
-                    lambda value: isinstance(value, ColumnReference)
+                    is_column_reference
                 )
             }
             available_aliases = joined_aliases | {join.alias}
@@ -141,9 +159,21 @@ class _ReferenceTransformer(Transformer):
         )
 
 
+@overload
+def _resolve_alias_references(
+    node: Tree, aliases: dict[str, tuple[str, str]]
+) -> Tree: ...
+
+
+@overload
 def _resolve_alias_references(
     node: object, aliases: dict[str, tuple[str, str]]
-) -> Tree | ColumnReference | object:
+) -> object: ...
+
+
+def _resolve_alias_references(
+    node: object, aliases: dict[str, tuple[str, str]]
+) -> object:
     if isinstance(node, _AliasReference):
         try:
             schema, table = aliases[node.alias]
@@ -151,7 +181,7 @@ def _resolve_alias_references(
             raise ValueError(f"Unknown table alias: {node.alias}") from None
         return ColumnReference(schema, table, node.attribute, node.alias)
     if isinstance(node, Tree):
-        return Tree(
+        return Tree[object](
             node.data,
             [_resolve_alias_references(child, aliases) for child in node.children],
             meta=node.meta,

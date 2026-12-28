@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from typing import cast
+from unittest.mock import Mock, patch
 
 from datamodel.modules.registry import get_module_definition
 from datamodel.tables.registry import get_table_definition
@@ -30,13 +31,17 @@ DETAIL_FIELDS = tuple(
 class GtrConnectPredicateTests(unittest.TestCase):
     def test_many_checks_fit_spark_connect_protobuf_depth_limit(self):
         from pyspark.sql.connect import functions as CF
+        from pyspark.sql.connect.client.core import SparkConnectClient
+        from pyspark.sql.connect.column import Column as ConnectColumn
 
         predicate = _all_predicates(
             [CF.col(f"field_{index}") == "valid" for index in range(100)]
         )
         # Building this protobuf fails for a left-nested chain of 100 ANDs,
         # even though the same expression works in classic/local Spark.
-        self.assertTrue(predicate.to_plan(None).SerializeToString())
+        connect_predicate = cast(ConnectColumn, predicate)
+        client = cast(SparkConnectClient, Mock(spec=SparkConnectClient))
+        self.assertTrue(connect_predicate.to_plan(client).SerializeToString())
 
 
 class GtrModuleIngestionTests(unittest.TestCase):

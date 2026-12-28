@@ -67,6 +67,7 @@ def synthetic_key_domain(column: ColumnDefinition, count: int) -> list[Any]:
             for index in range(count)
         ]
     if dtype.kind == "decimal":
+        assert dtype.scale is not None  # Validated by DataType.
         return [
             Decimal(index).quantize(Decimal(1).scaleb(-dtype.scale))
             for index in range(count)
@@ -236,7 +237,7 @@ def column_domain(
     seed: int | None,
     is_business_key: bool,
 ) -> list[Any] | None:
-    values = [value.code for value in column.domain]
+    values: list[str | None] = [value.code for value in column.domain]
     if column.domain_expr:
         expression_count = max(256, row_count * 2) if is_business_key else 256
         values.extend(expression_values(column.domain_expr, expression_count, seed))
