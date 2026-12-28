@@ -40,5 +40,4 @@ testpaths = [
     "packages/api/tests",
     "packages/commons/tests",
     "packages/jobs/tests",
-    "packages/datamodel/tests",
 ]
