@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 import duckdb
 from api.queries.duckdb_query import DuckDBQuery
-from datamodel.defaults import DEFAULT_FPROCESO
+from datamodel.defaults import DEFAULT_FPROCESO, DEFAULT_HOLDER_ID
 from datamodel.tables.registry import get_table_definition
 
 NOTEBOOKS = Path(__file__).resolve().parents[3] / "notebooks"
@@ -23,8 +23,8 @@ class IcebergNotebookTests(unittest.TestCase):
             f"""
             CREATE TABLE iceberg_catalog."bench""namespace".operaciones_titular AS
             SELECT * FROM (VALUES
-                ({DEFAULT_FPROCESO}, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
-                ({DEFAULT_FPROCESO}, 'ESO12600332', TIMESTAMP '2026-03-01', 'P1', 42),
+                ({DEFAULT_FPROCESO}, '{DEFAULT_HOLDER_ID}', TIMESTAMP '2026-03-01', 'P1', 42),
+                ({DEFAULT_FPROCESO}, '{DEFAULT_HOLDER_ID}', TIMESTAMP '2026-03-01', 'P1', 42),
                 ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
                 ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-02', 'P2', 100),
                 ({DEFAULT_FPROCESO}, 'US768685479', TIMESTAMP '2026-03-03', 'P3', 200),
@@ -123,7 +123,7 @@ class IcebergNotebookTests(unittest.TestCase):
             self.execute_cell(cells[0], state)
         self.assertEqual(state["TABLE_NAME"], "operaciones_titular")
         self.assertEqual(state["FPROCESO_VALUE"], DEFAULT_FPROCESO)
-        self.assertEqual(state["HOLDER_ID"], "ESO12600332")
+        self.assertEqual(state["HOLDER_ID"], DEFAULT_HOLDER_ID)
         self.assertEqual(
             state["unordered_dataset"],
             "s3a://notebook-bucket/lab/parquet/operaciones_titular.parquet",

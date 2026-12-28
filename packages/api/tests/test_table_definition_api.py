@@ -2,6 +2,12 @@ import importlib
 import unittest
 from unittest.mock import patch
 
+from datamodel.defaults import (
+    DEFAULT_FILTER_COLUMNS,
+    DEFAULT_FILTER_VALUES,
+    DEFAULT_FPROCESO,
+    DEFAULT_HOLDER_ID,
+)
 from fastapi import HTTPException
 
 api_module = importlib.import_module("api.api")
@@ -30,8 +36,12 @@ class CatalogApiTests(unittest.TestCase):
         self.assertEqual(
             set(report_parameters), {"titular", "fproceso", "type"}
         )
-        self.assertEqual(report_parameters["titular"]["schema"]["default"], "ESO12600332")
-        self.assertEqual(report_parameters["fproceso"]["schema"]["default"], 202609)
+        self.assertEqual(
+            report_parameters["titular"]["schema"]["default"], DEFAULT_HOLDER_ID
+        )
+        self.assertEqual(
+            report_parameters["fproceso"]["schema"]["default"], DEFAULT_FPROCESO
+        )
         self.assertEqual(
             report_parameters["type"]["schema"]["enum"], ["detailed", "aggregated"]
         )
@@ -50,8 +60,8 @@ class CatalogApiTests(unittest.TestCase):
             for parameter in paths["/tables/query"]["get"]["parameters"]
         }
         self.assertEqual(query_defaults["table_name"], "operaciones_titular")
-        self.assertEqual(query_defaults["filter_columns"], "fproceso,codigo_titular")
-        self.assertEqual(query_defaults["values"], "202609,ESO12600332")
+        self.assertEqual(query_defaults["filter_columns"], DEFAULT_FILTER_COLUMNS)
+        self.assertEqual(query_defaults["values"], DEFAULT_FILTER_VALUES)
         self.assertNotIn("namespace", query_parameters)
         self.assertNotIn("/tables", paths)
         self.assertNotIn("/tables/data", paths)
