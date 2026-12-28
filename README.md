@@ -409,7 +409,7 @@ The root-level [`fixtures/`](fixtures/) folder contains small, reproducible
 datasets for the jobs unit tests. It mirrors the pipeline stages using local
 files rather than S3 objects or Iceberg tables:
 
-```text
+```bash
 fixtures/
 ├── README.md
 ├── modules/                             # Fixed-width module inputs
