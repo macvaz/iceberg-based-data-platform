@@ -409,12 +409,37 @@ The root-level [`fixtures/`](fixtures/) folder contains small, reproducible
 datasets for the jobs unit tests. It mirrors the pipeline stages using local
 files rather than S3 objects or Iceberg tables:
 
-| Folder | Format | Purpose |
-|---|---|---|
-| `fixtures/modules/` | Fixed-width text | CRG Module I and GTR Module A1 declaration inputs, organized by application and date. |
-| `fixtures/tmp/` | Parquet | Expected prepared declarations and invalid-declaration results, organized by date, application, and module. |
-| `fixtures/raw/` | Parquet | Expected ingestion outputs: `di001`, `di002`, `di003`, and `gtr21`. |
-| `fixtures/exposed/` | Parquet | Expected `operaciones_titular` transformation output; also used as input to report tests. |
+```text
+fixtures/
+├── README.md
+├── modules/                             # Fixed-width module inputs
+│   ├── CRG/
+│   │   └── 20261224/
+│   │       └── E0049-MODULEI-S7.txt
+│   └── GTR/
+│       └── 20261224/
+│           └── E0049-MODULEA1-S7.txt
+├── tmp/                                 # Expected collection outputs
+│   └── 20261224/
+│       ├── CRG/
+│       │   └── Modulo_I/
+│       │       ├── declaraciones.parquet
+│       │       └── declaraciones_invalidas.parquet
+│       └── GTR/
+│           └── Modulo_A1/
+│               ├── declaraciones.parquet
+│               └── declaraciones_invalidas.parquet
+├── raw/                                 # Expected ingestion outputs
+│   ├── di001.parquet
+│   ├── di002.parquet
+│   ├── di003.parquet
+│   └── gtr21.parquet
+└── exposed/                             # Expected consolidation output
+    └── operaciones_titular.parquet
+```
+
+The exposed fixture also serves as input to report tests; there are no separate
+report fixtures. Each `.parquet` entry is a single file, not an Iceberg table.
 
 Tests compare schemas and complete row contents against the stored Parquet
 files without depending on row order. They use a local Spark session and
