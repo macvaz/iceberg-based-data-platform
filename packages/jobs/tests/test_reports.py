@@ -18,7 +18,7 @@ HOLDER = "ES00000001V"
 
 @pytest.fixture
 def operations(read_fixture):
-    return read_fixture("exposed/operaciones_titular.parquet")
+    return read_fixture("exposed/operaciones_titular.csv")
 
 
 def _expected_aggregated(spark, operations):

@@ -28,9 +28,17 @@ _REQUIRED_FIELDS = {
 
 
 def full_record() -> Column:
-    """Reassemble the four columns produced by GTR declaration staging."""
+    """Reassemble the fixed-width record from staged columns.
+
+    Declaration staging omits reserved positions 17–19 from ``registro``;
+    restore them here so field positions remain aligned with the module layout.
+    """
     return F.concat(
-        "tipo_registro", "referencia_envio", "entidad_declarante", "registro"
+        "tipo_registro",
+        "referencia_envio",
+        "entidad_declarante",
+        F.lit("   "),
+        "registro",
     )
 
 

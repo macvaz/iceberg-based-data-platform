@@ -1,7 +1,7 @@
 file:
   name: declaraciones.parquet
   format: parquet
-  file_pattern: '(?:^|/)(?P<date>\d{8})/E(?P<entity>[^/-]+)-MODULE(?P<module>[^/-]+)-S(?P<submission>\d+)\.txt$'
+  file_pattern: '(?:^|/)(?P<date>\d{8})/E(?P<entity>[^/-]+)-MODULE(?P<module>[^/-]+)-S(?P<submission>\d+)\.dat$'
   fields:
     presentadora: {source: path, capture: entity}
     modulo: {source: path, capture: module}
@@ -11,4 +11,4 @@ file:
     tipo_registro: {source: line, format: '9(02)', start: 1, length: 2}
     referencia_envio: {source: line, format: 'X(10)', start: 3, length: 10}
     entidad_declarante: {source: line, format: 'X(04)', start: 13, length: 4}
-    registro: {source: line, start: 17, length: 684}
+    registro: {source: line, start: 20, length: 681}

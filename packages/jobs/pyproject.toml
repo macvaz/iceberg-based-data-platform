@@ -15,7 +15,6 @@ dependencies = [
 jobs = "jobs.cli:main"
 reports = "jobs.cli:reports_main"
 collect = "jobs.cli:collect_main"
-prepare-declarations = "jobs.cli:prepare_declarations_main"
 drop-tables = "jobs.cli:drop_tables_main"
 
 [build-system]

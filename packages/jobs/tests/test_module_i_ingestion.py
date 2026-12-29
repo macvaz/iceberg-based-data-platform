@@ -10,8 +10,14 @@ from jobs.etls.ingestors.ingest_crg_module import _spark_read_path, ingest_modul
 from pyspark.sql import functions as F
 
 MODULE = get_module_definition("module_i")
-DECLARATIONS = "tmp/20261224/CRG/Modulo_I/declaraciones.parquet"
-COUNTS = {"DI001": 10, "DI002": 10, "DI003": 10}
+DECLARATIONS = "tmp/20261224/CRG/Modulo_I/declaraciones.csv"
+COUNTS = {"DI001": 20, "DI002": 20, "DI003": 20}
+
+
+def _write_declarations_parquet(read_fixture, tmp_path):
+    source = tmp_path / "declaraciones.parquet"
+    read_fixture(DECLARATIONS).write.parquet(str(source))
+    return str(source)
 
 
 @pytest.mark.parametrize("scheme", ["s3", "s3a"])
@@ -22,12 +28,12 @@ def test_s3_source_uses_hadoop_scheme(scheme):
 
 
 def test_ingests_fixture_declarations_to_expected_raw_tables(
-    spark, fixtures_root, read_fixture, assert_frames_equal
+    spark, read_fixture, assert_frames_equal, tmp_path
 ):
     catalog = SparkCatalog(spark)
     with patch.object(catalog, "write") as write:
         counts = ingest(
-            str(fixtures_root / DECLARATIONS),
+            _write_declarations_parquet(read_fixture, tmp_path),
             MODULE,
             namespace="analytics",
             mode="overwrite",
@@ -45,14 +51,26 @@ def test_ingests_fixture_declarations_to_expected_raw_tables(
         table, namespace, actual = call.args
         assert namespace == "analytics"
         assert call.kwargs == {"mode": "overwrite"}
-        assert_frames_equal(actual, read_fixture(f"raw/{table}.parquet"))
+        assert_frames_equal(actual, read_fixture(f"raw/{table}.csv"))
 
 
 def test_header_metadata_is_not_taken_from_filename(
     spark, read_fixture, assert_frames_equal, replace_declaration_fields, tmp_path
 ):
     declarations = read_fixture(DECLARATIONS)
-    header = declarations.where("tipo_registro = 'DI000'").first()
+    header = declarations.where(
+        F.col("tipo_registro") == MODULE.header_record_type
+    ).first()
+    header_entity_field = next(
+        field
+        for field in MODULE.fields
+        if field.record_type == MODULE.header_record_type
+        and field.field_name == "codigo_entidad"
+    )
+    header_entity_start = header_entity_field.start_position - 6
+    original_entity = header["registro"][
+        header_entity_start : header_entity_start + header_entity_field.length
+    ].strip()
     header = replace_declaration_fields(
         header,
         MODULE,
@@ -62,9 +80,10 @@ def test_header_metadata_is_not_taken_from_filename(
         numero_referencia="01",
         nombre_entidad="Entidad de prueba",
     )
-    changed = declarations.where("tipo_registro != 'DI000'").unionByName(
-        spark.createDataFrame([header], declarations.schema)
-    )
+    changed = declarations.where(
+        (F.col("tipo_registro") != MODULE.header_record_type)
+        | (F.col("presentadora") != header["presentadora"])
+    ).unionByName(spark.createDataFrame([header], declarations.schema))
     source = str(tmp_path / "declaraciones.parquet")
     changed.write.parquet(source)
     catalog = SparkCatalog(spark)
@@ -73,15 +92,22 @@ def test_header_metadata_is_not_taken_from_filename(
 
     for call in write.call_args_list:
         table, _, actual = call.args
-        expected = (
-            read_fixture(f"raw/{table}.parquet")
-            .withColumn("codigo_entidad", F.lit("1234"))
-            .withColumn("proceso", F.lit(202603))
-            .withColumn("fecha_referencia", F.lit(20260331))
-            .withColumn("numero_referencia", F.lit(1).cast("tinyint"))
-            .withColumn("nombre_entidad", F.lit("Entidad de prueba"))
+        expected = read_fixture(f"raw/{table}.csv").withColumn(
+            "_is_modified_header", F.col("codigo_entidad") == original_entity
         )
-        assert_frames_equal(actual, expected)
+        overrides = {
+            "codigo_entidad": F.lit("1234"),
+            "proceso": F.lit(202603),
+            "fecha_referencia": F.lit(20260331),
+            "numero_referencia": F.lit(1).cast("tinyint"),
+            "nombre_entidad": F.lit("Entidad de prueba"),
+        }
+        for column, value in overrides.items():
+            expected = expected.withColumn(
+                column,
+                F.when(F.col("_is_modified_header"), value).otherwise(F.col(column)),
+            )
+        assert_frames_equal(actual, expected.drop("_is_modified_header"))
 
 
 def test_invalid_fixture_detail_is_not_written(
@@ -104,12 +130,10 @@ def test_invalid_fixture_detail_is_not_written(
     assert write.call_count == 3
     for call in write.call_args_list:
         table, _, actual = call.args
-        assert_frames_equal(actual, read_fixture(f"raw/{table}.parquet"))
+        assert_frames_equal(actual, read_fixture(f"raw/{table}.csv"))
 
 
-def test_respects_raw_table_mapping(
-    spark, fixtures_root, read_fixture, assert_frames_equal
-):
+def test_respects_raw_table_mapping(spark, read_fixture, assert_frames_equal, tmp_path):
     mapping = {
         "DI001": "custom_operations",
         "DI002": "custom_direct_holders",
@@ -130,7 +154,7 @@ def test_respects_raw_table_mapping(
         patch.object(catalog, "write") as write,
     ):
         counts = ingest_module(
-            str(fixtures_root / DECLARATIONS),
+            _write_declarations_parquet(read_fixture, tmp_path),
             replace(MODULE, raw_tables=mapping),
             spark=spark,
             catalog=catalog,
@@ -145,7 +169,7 @@ def test_respects_raw_table_mapping(
     ]
     for call in write.call_args_list:
         table, _, actual = call.args
-        assert_frames_equal(actual, read_fixture(f"raw/{originals[table]}.parquet"))
+        assert_frames_equal(actual, read_fixture(f"raw/{originals[table]}.csv"))
 
 
 def test_rejects_missing_required_columns(spark, read_fixture, tmp_path):

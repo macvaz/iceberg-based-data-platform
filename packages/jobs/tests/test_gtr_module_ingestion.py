@@ -14,8 +14,14 @@ from jobs.validations.engine.gtr_record_level import (
 )
 
 MODULE = get_module_definition("module_a1")
-DECLARATIONS = "tmp/20261224/GTR/Modulo_A1/declaraciones.parquet"
+DECLARATIONS = "tmp/20261224/GTR/Modulo_A1/declaraciones.csv"
 DETAIL_FIELDS = tuple(field for field in MODULE.fields if field.record_type == "21")
+
+
+def _write_declarations_parquet(read_fixture, tmp_path):
+    source = tmp_path / "declaraciones.parquet"
+    read_fixture(DECLARATIONS).write.parquet(str(source))
+    return str(source)
 
 
 def test_many_checks_fit_spark_connect_protobuf_depth_limit():
@@ -32,12 +38,12 @@ def test_many_checks_fit_spark_connect_protobuf_depth_limit():
 
 
 def test_ingests_fixture_declarations_to_expected_raw_table(
-    spark, fixtures_root, read_fixture, assert_frames_equal
+    spark, read_fixture, assert_frames_equal, tmp_path
 ):
     catalog = SparkCatalog(spark)
     with patch.object(catalog, "write") as write:
         counts = ingest(
-            str(fixtures_root / DECLARATIONS),
+            _write_declarations_parquet(read_fixture, tmp_path),
             MODULE,
             namespace="analytics",
             mode="append",
@@ -45,11 +51,11 @@ def test_ingests_fixture_declarations_to_expected_raw_table(
             catalog=catalog,
         )
 
-    assert counts == {"21": 10}
+    assert counts == {"21": 20}
     write.assert_called_once()
     assert write.call_args.args[:2] == ("gtr21", "analytics")
     assert write.call_args.kwargs == {"mode": "append"}
-    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.parquet"))
+    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.csv"))
 
 
 def test_parses_full_record_and_preserves_blank_as_null(
@@ -116,10 +122,10 @@ def test_ingestion_drops_invalid_fixture_records(
     ).write.parquet(source)
     catalog = SparkCatalog(spark)
     with patch.object(catalog, "write") as write:
-        assert ingest(source, MODULE, spark=spark, catalog=catalog) == {"21": 10}
+        assert ingest(source, MODULE, spark=spark, catalog=catalog) == {"21": 20}
 
     write.assert_called_once()
-    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.parquet"))
+    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.csv"))
 
 
 def test_source_validation_rejects_bad_shape_reserved_and_masked_defaults(
@@ -130,7 +136,7 @@ def test_source_validation_rejects_bad_shape_reserved_and_masked_defaults(
     records = [
         good,
         {**good, "registro": good["registro"][:-1]},
-        replace_declaration_fields(good, MODULE, reservado_4="BAD"),
+        replace_declaration_fields(good, MODULE, reservado_6="X"),
         replace_declaration_fields(good, MODULE, sector_institucional="   "),
         {**good, "registro": None},
     ]
@@ -146,14 +152,12 @@ def test_source_validation_rejects_bad_shape_reserved_and_masked_defaults(
     }
     assert set(violations) == {2, 3, 4, 5}
     assert "GTR21_LENGTH" in violations[2]
-    assert "GTR21_RESERVED_reservado_4" in violations[3]
+    assert "GTR21_RESERVED_reservado_6" in violations[3]
     assert "GTR21_REQUIRED_sector_institucional" in violations[4]
     assert "GTR21_LENGTH" in violations[5]
 
 
-def test_respects_raw_table_mapping(
-    spark, fixtures_root, read_fixture, assert_frames_equal
-):
+def test_respects_raw_table_mapping(spark, read_fixture, assert_frames_equal, tmp_path):
     module = replace(MODULE, raw_tables={"21": "custom_people"})
     catalog = SparkCatalog(spark)
     with (
@@ -164,14 +168,17 @@ def test_respects_raw_table_mapping(
         patch.object(catalog, "write") as write,
     ):
         counts = ingest(
-            str(fixtures_root / DECLARATIONS), module, spark=spark, catalog=catalog
+            _write_declarations_parquet(read_fixture, tmp_path),
+            module,
+            spark=spark,
+            catalog=catalog,
         )
 
-    assert counts == {"21": 10}
+    assert counts == {"21": 20}
     get_definition.assert_called_once_with("custom_people")
     write.assert_called_once()
     assert write.call_args.args[:2] == ("custom_people", "raw")
-    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.parquet"))
+    assert_frames_equal(write.call_args.args[2], read_fixture("raw/gtr21.csv"))
 
 
 def test_rejects_missing_required_columns(spark, read_fixture, tmp_path):

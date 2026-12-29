@@ -17,7 +17,7 @@ TIMESTAMP = datetime(2026, 12, 24, tzinfo=UTC)
 @pytest.fixture
 def raw_tables(read_fixture):
     return {
-        record: read_fixture(f"raw/{record.lower()}.parquet")
+        record: read_fixture(f"raw/{record.lower()}.csv")
         for record in ("DI001", "DI002", "DI003")
     }
 
@@ -33,7 +33,7 @@ def test_transforms_raw_fixtures_to_expected_exposed_rows(
             raw_tables["DI001"], raw_tables["DI002"], raw_tables["DI003"]
         )
 
-    assert_frames_equal(actual, read_fixture("exposed/operaciones_titular.parquet"))
+    assert_frames_equal(actual, read_fixture("exposed/operaciones_titular.csv"))
 
 
 @pytest.mark.parametrize("reject_operation", [False, True])
@@ -45,7 +45,7 @@ def test_plugin_filters_failed_operations_and_keeps_replacement_keys(
     context.module = get_module_definition("module_i")
     context.file_date = "20261224"
     context.source.side_effect = raw_tables.__getitem__
-    expected = read_fixture("exposed/operaciones_titular.parquet")
+    expected = read_fixture("exposed/operaciones_titular.csv")
     operation_keys = (
         raw_tables["DI001"]
         .select(

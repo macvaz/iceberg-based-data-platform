@@ -8,7 +8,6 @@ columns:
   - {name: codigo_operacion, type: string, length: 60}
   - {name: tipo_registro, type: string, length: 5}
   - {name: tipo_declaracion, type: string, length: 1}
-  - {name: reservado_corr, type: string, length: 11}
   - {name: tipo_producto, type: string, length: 3}
   - {name: moneda, type: string, length: 3}
   - {name: plazo_residual, type: string, length: 3}
@@ -17,8 +16,6 @@ columns:
   - {name: tipo_garantia_personal, type: string, length: 3}
   - {name: cobertura_garantia_personal, type: string, length: 3}
   - {name: situacion_operacion, type: string, length: 3}
-  - {name: reservado_notif, type: string, length: 75}
-  - {name: reservado, type: string, length: 324}
   - {name: fecha_referencia, type: int32, length: 8}
   - {name: numero_referencia, type: int8, length: 2}
   - {name: nombre_entidad, type: string, length: 60}

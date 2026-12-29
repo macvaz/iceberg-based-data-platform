@@ -180,7 +180,7 @@ s3://lakehouse/
 |       └── gtr21/
 ├── staging/
 │   ├── input/<YYYYMMDD>/
-│   │       └── E<entity_id>-MODULE<module_id>-S<submission_id>.txt
+│   │       └── E<entity_id>-MODULE<module_id>-S<submission_id>.dat
 │   ├── output/
 │   ├── temp/<YYYYMMDD>/<APP>/<MODULE>/
 │   │       ├── declaraciones.parquet
@@ -415,10 +415,10 @@ fixtures/
 ├── modules/                             # Fixed-width module inputs
 │   ├── CRG/
 │   │   └── 20261224/
-│   │       └── E0049-MODULEI-S7.txt
+│   │       └── E0049-MODULEI-S7.dat
 │   └── GTR/
 │       └── 20261224/
-│           └── E0049-MODULEA1-S7.txt
+│           └── E0049-MODULEA1-S7.dat
 ├── tmp/                                 # Expected collection outputs
 │   └── 20261224/
 │       ├── CRG/
@@ -599,7 +599,7 @@ uv run --package jobs jobs truncate <namespace>
 
 # Generate mocked fixed-width files for sequential entity IDs
 # bin/generate-data.sh Modulo_I 6 1000000 1000 20260910
-# bin/generate-data.sh Modulo_A1 6 1000000 1000 20260910
+# bin/generate-data.sh Modulo_A1 6 999999 1000 20260910
 bin/generate-data.sh <module_id> <number_of_files> <valid_records> <wrong_records> <YYYYMMDD>
 
 # Collect declarations and convert to parquet

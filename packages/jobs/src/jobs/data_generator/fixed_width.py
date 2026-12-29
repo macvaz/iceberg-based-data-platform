@@ -44,7 +44,7 @@ def generate_fixed_width_file(
     ``wrong_records`` adds that many unmatched records of each detail type.
     Spark writes a single part file, which is published using the filename
     declared by ``declaraciones.parquet``:
-    ``<date>/E<entity>-MODULE<module>-S<submission>.txt``.
+    ``<date>/E<entity>-MODULE<module>-S<submission>.dat``.
     """
     module_name = str(module_name)
     if (
@@ -76,7 +76,7 @@ def generate_fixed_width_file(
     if parsed_date.strftime("%Y%m%d") != file_date:
         raise ValueError("file_date must be a valid date in YYYYMMDD format")
     module_label = (
-        module_name[:-4] if module_name.lower().endswith(".txt") else module_name
+        module_name[:-4] if module_name.lower().endswith(".dat") else module_name
     )
     if module_label.lower().startswith(("module-", "module_", "modulo_", "modulo-")):
         module_label = module_label[len("module-") :]
@@ -91,7 +91,7 @@ def generate_fixed_width_file(
     except KeyError as error:
         raise ValueError(f"Unknown module: {module_name}") from error
     module_label = module_definition.name.removeprefix("module_")
-    output_filename = f"E{entity}-MODULE{module_label}-S{submission}.txt"
+    output_filename = f"E{entity}-MODULE{module_label}-S{submission}.dat"
     relative_filename = f"{file_date}/{output_filename}"
     file_pattern = _DECLARATIONS_FILE.file_pattern
     assert file_pattern is not None  # Required by the declaration path fields.

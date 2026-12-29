@@ -1,7 +1,7 @@
 file:
   name: declaraciones.parquet
   format: parquet
-  file_pattern: '(?:^|/)(?P<date>\d{8})/E(?P<entity>[^/-]+)-MODULE(?P<module>[^/-]+)-S(?P<submission>\d+)\.txt$'
+  file_pattern: '(?:^|/)(?P<date>\d{8})/E(?P<entity>[^/-]+)-MODULE(?P<module>[^/-]+)-S(?P<submission>\d+)\.dat$'
   fields: 
     presentadora: {source: path, capture: entity}
     modulo: {source: path, capture: module}

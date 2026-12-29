@@ -22,7 +22,7 @@ _SOURCE_LINE_NUMBER = "__source_line_number"
 _DECLARATION_FILE_KEY = ("presentadora", "modulo", "fecha_envio", "envio")
 
 
-def prepare_declarations(
+def collect(
     source: str = "s3://lakehouse/staging/input/",
     *,
     module_definition: ModuleDefinition,
@@ -40,7 +40,7 @@ def prepare_declarations(
     java_pattern = re.sub(r"\(\?P<[^>]+>", "(", definition.file_pattern)
     _validate_file_date(file_date)
 
-    session = spark or create_spark_connect_session(app_name="prepare-declarations")
+    session = spark or create_spark_connect_session(app_name="collect")
     lines = session.read.text(
         _spark_read_path(_source_for_date(source, file_date))
     ).select(F.col("value"), F.input_file_name().alias("__source_path"))
@@ -52,9 +52,7 @@ def prepare_declarations(
     module_capture = source_pattern.groupindex["module"]
     module_code = module_definition.name.rsplit("_", 1)[-1].upper()
     lines = lines.filter(
-        F.upper(
-            F.regexp_extract("__source_path", java_pattern, module_capture)
-        )
+        F.upper(F.regexp_extract("__source_path", java_pattern, module_capture))
         == module_code
     )
     if lines.limit(1).count() == 0:
@@ -82,9 +80,7 @@ def write_invalid_declarations(
     destination = output_path or _sibling_output_path(
         declarations_path, _INVALID_DECLARATION_NAME
     )
-    session = spark or create_spark_connect_session(
-        app_name="invalid-declarations"
-    )
+    session = spark or create_spark_connect_session(app_name="invalid-declarations")
     _write_invalid_declarations(session, declarations_path, destination)
     return destination
 
@@ -101,12 +97,12 @@ def _write_invalid_declarations(
     rank_expression = None
     for code, definition in definitions.items():
         record_ranks = {
-            record_type: rank for rank, record_type in enumerate(definition.record_order)
+            record_type: rank
+            for rank, record_type in enumerate(definition.record_order)
         }
         for record_type, rank in record_ranks.items():
             condition = (F.upper(F.col("modulo")) == code) & (
-                F.substring(F.col("tipo_registro"), 1, len(record_type))
-                == record_type
+                F.substring(F.col("tipo_registro"), 1, len(record_type)) == record_type
             )
             rank_expression = (
                 F.when(condition, F.lit(rank))
@@ -126,10 +122,7 @@ def _write_invalid_declarations(
         F.col("__record_order_rank").isNull()
         | (
             F.col("__previous_record_order_rank").isNotNull()
-            & (
-                F.col("__record_order_rank")
-                < F.col("__previous_record_order_rank")
-            )
+            & (F.col("__record_order_rank") < F.col("__previous_record_order_rank"))
         )
     )
     invalid.select(
@@ -241,13 +234,6 @@ def _sibling_output_path(source_path: str, output_name: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, sibling_path, "", ""))
 
 
-def _spark_read_path(path: str) -> str:
-    """Use Hadoop's S3A scheme for S3 paths."""
-    if path.startswith("s3://"):
-        return f"s3a://{path[len('s3://') :]}"
-    return path
-
-
 def _validate_file_date(file_date: str) -> None:
     """Require a real calendar date represented exactly as YYYYMMDD."""
     try:
@@ -258,4 +244,4 @@ def _validate_file_date(file_date: str) -> None:
         raise ValueError("file_date must be a valid date in YYYYMMDD format")
 
 
-__all__ = ("prepare_declarations", "write_invalid_declarations")
+__all__ = ("collect", "write_invalid_declarations")

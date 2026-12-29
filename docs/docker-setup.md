@@ -215,7 +215,7 @@ uv run --package jobs jobs generate-fixed-width \
 ```
 
 The command publishes the generated data as
-`s3://${ICEBERG_CATALOG_BUCKET}/staging/input/20261224/E1234-MODULEi-S1.txt`;
+`s3://${ICEBERG_CATALOG_BUCKET}/staging/input/20261224/E1234-MODULEi-S1.dat`;
 it does not create a local copy. Use `--submission` to select a different
 submission number.
 

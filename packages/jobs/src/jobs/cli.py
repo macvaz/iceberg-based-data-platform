@@ -27,12 +27,9 @@ from jobs.data_generator import (
     generate_fixed_width_file,
 )
 from jobs.date_utils import validate_file_date
+from jobs.etls.collect import collect, write_invalid_declarations
 from jobs.etls.consolidate import consolidate_module
 from jobs.etls.ingestion import ingest
-from jobs.etls.prepare_declarations import (
-    prepare_declarations,
-    write_invalid_declarations,
-)
 from jobs.etls.reports import generate_report
 from jobs.staging import application_staging_directory
 from jobs.timing import report_execution_time
@@ -94,7 +91,7 @@ def _parser() -> argparse.ArgumentParser:
 
     fixed_width = commands.add_parser(
         "generate-fixed-width",
-        help="Generate a fixed-width CRG Module I text file.",
+        help="Generate a fixed-width CRG Module I .dat file.",
     )
     fixed_width.add_argument(
         "--entity",
@@ -170,7 +167,6 @@ def _parser() -> argparse.ArgumentParser:
 
     load = commands.add_parser(
         "collect",
-        aliases=["prepare-declarations"],
         help="Collect declared fields from source files and write Parquet.",
     )
     load.add_argument(
@@ -264,7 +260,9 @@ def _parser() -> argparse.ArgumentParser:
     reports = commands.add_parser(
         "reports", help="Write a detailed or aggregated holder report as Parquet."
     )
-    reports.add_argument("fproceso", type=int, help="Reporting period in YYYYMM format.")
+    reports.add_argument(
+        "fproceso", type=int, help="Reporting period in YYYYMM format."
+    )
     reports.add_argument("codigo_titular", help="Holder code.")
     reports.add_argument("type", choices=("detailed", "aggregated"))
     return parser
@@ -369,8 +367,8 @@ def _run_command(args: argparse.Namespace) -> int:
         for record_type, count in counts.items():
             print(f"Ingested {count} {record_type} records from {source}")
         return 0
-    if args.command in ("collect", "prepare-declarations"):
-        destination = prepare_declarations(
+    if args.command == "collect":
+        destination = collect(
             args.source,
             module_definition=_module_definition_by_display_name(args.module),
             file_date=args.date,
@@ -444,11 +442,6 @@ def _run_command(args: argparse.Namespace) -> int:
 def reports_main(argv: Sequence[str] | None = None) -> int:
     """Run holder reporting as a standalone console command."""
     return main(["reports", *(sys.argv[1:] if argv is None else argv)])
-
-
-def prepare_declarations_main(argv: Sequence[str] | None = None) -> int:
-    """Run declared file extraction as a standalone console command."""
-    return main(["collect", *(sys.argv[1:] if argv is None else argv)])
 
 
 def collect_main(argv: Sequence[str] | None = None) -> int:
