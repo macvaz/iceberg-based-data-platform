@@ -583,7 +583,7 @@ The benchmarks were run on a laptop with the following hardware:
 
 Only 6 (out of 8) threads were used in the spark jobs to avoid resource exhaustion.
 
-### Genaring mock data
+### Genarating mock data
 
 A description of the mock data used in this benchmark is the following:
 
