@@ -594,7 +594,7 @@ A description of the mock data used in this benchmark is the following:
 | Total number of records | 18.000.000 (6x3x1M) |
 | Disk space| 9 GBs |
 
-### Runing Spark-based ETLs
+### Running Spark-based ETLs
 
 The observed execution time of the different ETLs are:
 
