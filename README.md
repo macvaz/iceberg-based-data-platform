@@ -344,113 +344,56 @@ These metadata definitions support generic processes such as:
   to build consistent updates or merges.
 * **Formula engines** for validating regulatory financial reporting.
 
-Consolidation is available only through the `jobs consolidate` subcommand.
-
-#### Module raw-table mapping
-
-Each module YAML declares `module.raw_tables`, mapping detail record types to
-registered raw table names. Both ingestion and its pre-load cleanup use this
-mapping, without inferring table names from the application or record type.
-For example, `packages/datamodel/src/datamodel/modules/gtr/module_a1.yml` declares:
-
-```yaml
-module:
-  raw_tables:
-    '21': gtr21
-```
-
-#### Module-driven datamart consolidation
-
-The selected module's YAML declares which consolidation plugins run and which
-datamarts they populate. `Modulo_I` declares the `operaciones_titular` plugin in
-`packages/datamodel/src/datamodel/modules/crg/module_i.yml`:
-
-```yaml
-module:
-  consolidations:
-    - plugin: operaciones_titular
-      target:
-        namespace: exposed
-        table: operaciones_titular
-```
-
-`jobs consolidate --date 20260910 --module Modulo_I` resolves this configuration,
-reads the module's declared raw tables, runs its validations, and writes to
-`exposed.operaciones_titular`. `--source-namespace` changes the namespace used for
-both transformation and validation inputs; `--target-namespace` overrides the
-configured destination namespaces. The date identifies staged validation output;
-it does not filter the raw tables, which retain the ingestion-selected scope.
-Modules without consolidation entries (currently `Modulo_A1`) are rejected
-before Spark starts rather than falling back to Modulo I's transformation.
-
-To add a datamart:
-
-1. Declare its table schema, business key, and partition columns under
-   `packages/datamodel/src/datamodel/tables/<namespace>/`.
-2. Implement a plugin named after the table under
-   `packages/jobs/src/jobs/consolidation/plugins/` and register it in
-   `packages/jobs/src/jobs/consolidation/registry.py`.
-3. Add a `module.consolidations` entry to each input module that should run it.
-
-Plugins implement `build(context)` and declare their `required_record_types`.
-They read inputs with `context.source(record_type)` and return a
-`ConsolidationResult(rows, replace_keys)`; only the shared runner writes Iceberg
-tables. Replacement keys must include rejected source groups so reruns remove
-stale datamart rows. The `operaciones_titular` plugin preserves the existing
-operation/holder aggregation and complete-operation replacement behavior.
-
-A module can declare multiple consolidations. Plugin IDs, source requirements,
-and destinations are checked before execution. Each datamart uses the shared
-writer independently; the job is not a cross-datamart transaction.
+For details on how module YAML drives ingestion and consolidation, see
+[Metadata-driven jobs](docs/metadata-driven-jobs.md).
 
 ### 3.4 Local test fixtures
 
-The root-level [`fixtures/`](fixtures/) folder contains small, reproducible
-datasets for the jobs unit tests. It mirrors the pipeline stages using local
-files rather than S3 objects or Iceberg tables:
+The root-level [`fixtures/`](../fixtures/) folder contains small, reproducible
+datasets for Spark-based job testing. It mirrors the pipeline stages using local files
+rather than S3 objects or Iceberg tables:
 
-```bash
+```text
 fixtures/
 ├── README.md
 ├── modules/                             # Fixed-width module inputs
 │   ├── CRG/
 │   │   └── 20261224/
-│   │       └── E0049-MODULEI-S7.dat
+│   │       ├── E0049-MODULEI-S7.dat
+│   │       └── E2100-MODULEI-S7.dat
 │   └── GTR/
 │       └── 20261224/
-│           └── E0049-MODULEA1-S7.dat
+│           ├── E0049-MODULEA1-S7.dat
+│           └── E2100-MODULEA1-S7.dat
 ├── tmp/                                 # Expected collection outputs
 │   └── 20261224/
-│       ├── CRG/
-│       │   └── Modulo_I/
-│       │       ├── declaraciones.parquet
-│       │       └── declaraciones_invalidas.parquet
-│       └── GTR/
-│           └── Modulo_A1/
-│               ├── declaraciones.parquet
-│               └── declaraciones_invalidas.parquet
+│       ├── CRG/Modulo_I/
+│       │   ├── declaraciones.csv
+│       │   └── declaraciones_invalidas.csv
+│       └── GTR/Modulo_A1/
+│           ├── declaraciones.csv
+│           └── declaraciones_invalidas.csv
 ├── raw/                                 # Expected ingestion outputs
-│   ├── di001.parquet
-│   ├── di002.parquet
-│   ├── di003.parquet
-│   └── gtr21.parquet
+│   ├── di001.csv
+│   ├── di002.csv
+│   ├── di003.csv
+│   └── gtr21.csv
 └── exposed/                             # Expected consolidation output
-    └── operaciones_titular.parquet
+    └── operaciones_titular.csv
 ```
 
-The exposed fixture also serves as input to report tests; there are no separate
-report fixtures. Each `.parquet` entry is a single file, not an Iceberg table.
+Tests compare schemas and complete row contents against the stored files without depending on
+row order. For tesging, managing CSV files instead of parquet files was choosen 
+for easing mantainability of the tests and avoiding uploading binary files to github.
 
-Tests compare schemas and complete row contents against the stored Parquet
-files without depending on row order. They use a local Spark session and
-temporary output directories, so no Docker services, S3, or database is needed.
-Run them from the project root:
+They use a local Spark session and temporary output directories, so no
+Docker services, S3, or database is needed. Run them from the project root:
 
 ```bash
 uv run --package jobs pytest packages/jobs/tests -q
 ```
 
-See [`fixtures/README.md`](fixtures/README.md) for the detailed layout and fixed
+See [`fixtures/README.md`](../fixtures/README.md) for details and the fixed
 timestamp used in exposed-output comparisons.
 
 ## 4. Docker architecture
