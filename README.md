@@ -299,33 +299,6 @@ columns:
 See the complete [`operaciones_titular` YAML schema](packages/datamodel/src/datamodel/tables/exposed/operaciones_titular.yml)
 for all columns and domain references.
 
-The **table registry** discovers packaged YAML files automatically; no Python table module
-or manual registration is needed. Consumers use the existing registry API:
-
-```python
-from datamodel.tables.registry import get_table_definition, list_table_definitions
-
-table = get_table_definition("operaciones_titular")
-tables = list_table_definitions()
-```
-
-Fixed-width modules have a separate registry: **module registry**.
-`ModuleDefinition` describes the physical file layout: fields, record types,
-and their order. The registry discovers packaged module YAML files and resolves
-each module by its YAML filename stem; it is distinct from the Iceberg table
-registry:
-
-```python
-from datamodel.modules.registry import get_module_definition, list_module_definitions
-
-module = get_module_definition("module_i")
-modules = list_module_definitions()
-```
-
-For a complete module schema and examples of using it to generate table
-definitions from file records, see the [CRG Module I YAML](packages/datamodel/src/datamodel/modules/crg/module_i.yml)
-and the [`from_module_to_tables` notebook](notebooks/from_module_to_tables.ipynb).
-
 #### Metadata-driven processes
 
 For both, table and modules, registration makes the declared schema and constraints available
